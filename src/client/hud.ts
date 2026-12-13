@@ -104,6 +104,7 @@ export class Hud {
     this.buildTop();
     this.buildMultiboard();
     this.buildHeroIcon();
+    this.buildObjectives();
     const con = this.buildConsole();
     this.minimapSlot = con.querySelector('.c-map') as HTMLElement;
     this.root.appendChild((this.els.messages = h('div', { id: 'messages' })));
@@ -197,6 +198,113 @@ export class Hud {
   private cost(gold: number): string {
     const ok = this.player.gold >= gold;
     return `<div class="tcost ${ok ? '' : 'short'}">${icon('gold', 'gi gold')} ${gold}</div>`;
+  }
+
+  // ── Objectives tracker (WC3 quest log / MOBA objective timers) ────────────
+  // Always-visible list of what to do next: the next tier, the Manifest Anchor, the enemy gates and the next timed
+  // milestone. Each row has a tooltip that explains the rule in full. Click the title (or press O) to collapse it.
+
+  private buildObjectives(): void {
+    const box = h('div', { id: 'objectives', class: 'wc-frame' });
+    box.innerHTML = `<div class="ob-title"><span>${icon('trophy')} Objectives</span><span class="hk">O</span></div>
+      <div class="ob-row" id="obTier"></div><div class="ob-row" id="obAnchor"></div><div class="ob-row" id="obGates"></div><div class="ob-row" id="obNext"></div>`;
+    this.root.appendChild(box);
+    this.els.objectives = box;
+    if (localStorage.getItem('fa_obj_collapsed') === '1') box.classList.add('collapsed');
+    (box.querySelector('.ob-title') as HTMLElement).onclick = () => this.toggleObjectives();
+    for (const id of ['obTier', 'obAnchor', 'obGates', 'obNext']) this.els[id] = box.querySelector('#' + id)!;
+    const p = this.player;
+    const roman = ['', 'I', 'II', 'III'];
+    this.els.obTier.onclick = () => this.cb.tierUnlock();
+    this.tip(this.els.obTier, () => {
+      if (p.tier >= 3) return `<h4>Tiers</h4>All three tiers unlocked. Spend spare gold on upgrades (U), the Armory (A / D) and your Keystone.`;
+      const next = factionBuildings(p.faction).filter((b) => b.tier === p.tier + 1);
+      return `<h4>Unlock Tier ${roman[p.tier + 1]} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Tiers are how your army grows stronger. Unlocking costs gold once the timer allows it (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Press T, or click the tier button at the top right or this row.\n<b>Tier ${roman[p.tier + 1]} unlocks:</b>\n${next.map((b) => `· ${b.name}${b.kind === 'keystone' ? ` (keystone, from ${fmtTime(C.KEYSTONE_TIME)})` : b.kind === 'income' ? ' (income)' : b.unit ? `: ${UNITS[b.unit].name}` : ''}`).join('\n')}\n· Structure upgrade level ${p.tier} (U on a selected structure)\n· Armory level ${p.tier + 1}`;
+    });
+    this.tip(this.els.obAnchor, () => `<h4>${icon('anchor')} Manifest Anchor</h4>A rune circle in the middle of the field lights up from ${fmtTime(C.ANCHOR_FIRST)}, then every ${C.ANCHOR_INTERVAL / C.TICK_RATE}s, alternating north and south. It lasts ${C.ANCHOR_LIFETIME / C.TICK_RATE}s.\nStand your <b>champion</b> in it for ${C.ANCHOR_CHANNEL / C.TICK_RATE}s with no enemy champion inside to capture it: <b class="goldtxt">+${C.ANCHOR_GOLD} gold</b> and a blessing for your army:\n· <b>Fury</b>: +${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s\n· <b>War-horn</b>: one extra troop per structure on the next wave\n<span class="muted">Anchors captured also break ties at the ${fmtTime(C.MATCH_CAP_TICKS)} time limit.</span>`);
+    this.tip(this.els.obGates, () => `<h4>${icon('gate')} Break the enemy defences</h4>Each lane has an outer gate, then an inner gate, each with a tower behind it. Your troops attack them on their own; your champion helps (at half damage).\n· A gate falling pays <b class="goldtxt">${C.GATE_BOUNTY} gold</b> and knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus\n· A tower falling knocks off ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%\n· Once both gates of a lane are down, troops march on the <b>Nexus</b>. Destroy it to win.\n<span class="muted">From ${fmtTime(C.OVERTIME_START)} sudden death raises structure damage every minute.</span>`);
+    this.tip(this.els.obNext, () => {
+      const rows = this.milestones(this.stateRef?.tick ?? 0).map((m) => `${m.done ? '<span class="muted">' : ''}${fmtTime(m.at)} · <b>${m.name}</b>: ${m.what}${m.done ? '</span>' : ''}`);
+      return `<h4>${icon('hourglass')} Match timeline</h4>${rows.join('\n')}`;
+    });
+  }
+
+  toggleObjectives(): void {
+    const c = this.els.objectives.classList.toggle('collapsed');
+    localStorage.setItem('fa_obj_collapsed', c ? '1' : '0');
+  }
+
+  private milestones(tick: number): { at: number; name: string; what: string; done: boolean }[] {
+    const roman = ['I', 'II', 'III'];
+    const list = [
+      { at: C.ANCHOR_FIRST, name: 'First Manifest Anchor', what: 'capture it with your champion' },
+      { at: C.TIER2_TIME, name: 'Tier II', what: `can be unlocked (T, ${C.TIER2_COST}g)` },
+      { at: C.ULTIMATE_UNLOCK, name: 'Ultimate', what: 'your champion\'s R ability unlocks' },
+      ...C.DOCTRINE_TIMES.map((at, i) => ({ at, name: `Doctrine ${roman[i]}`, what: 'pick one of three army-wide upgrades' })),
+      ...C.TALENT_TIMES.map((at, i) => ({ at, name: `Talent ${roman[i]}`, what: 'change how one champion ability works' })),
+      { at: C.TIER3_TIME, name: 'Tier III', what: `can be unlocked (T, ${C.TIER3_COST}g)` },
+      { at: C.KEYSTONE_TIME, name: 'Keystone', what: 'build your faction\'s keystone (needs Tier III), then G to use it' },
+      { at: C.OVERTIME_START, name: 'Sudden death', what: `structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute` },
+      { at: C.MATCH_CAP_TICKS, name: 'Time limit', what: 'highest Nexus HP wins, then gates, then anchors' },
+    ].sort((a, b) => a.at - b.at);
+    return list.map((m) => ({ ...m, done: tick >= m.at }));
+  }
+
+  private updateObjectives(state: MatchState): void {
+    const p = this.player;
+    const roman = ['', 'I', 'II', 'III'];
+    const set = (el: HTMLElement, html: string, cls = '') => {
+      if (el.dataset.k !== html + cls) {
+        el.dataset.k = html + cls;
+        el.innerHTML = html;
+        el.className = `ob-row ${cls}`;
+      }
+    };
+    // Tier
+    if (p.tier >= 3) set(this.els.obTier, `${icon('tier')}<div><b>Tier III</b> reached<small>All structures unlocked</small></div>`, 'done');
+    else {
+      const t = tierUnlockTime(p);
+      const cost = tierUnlockCost(p);
+      const next = factionBuildings(p.faction).filter((b) => b.tier === p.tier + 1 && b.kind !== 'keystone').map((b) => b.name.split(' ')[0]);
+      if (state.tick < t) {
+        const prev = p.tier === 1 ? 0 : C.TIER2_TIME;
+        const pct = Math.round((100 * (state.tick - prev)) / (t - prev));
+        set(this.els.obTier, `${icon('tier')}<div><b>Tier ${roman[p.tier + 1]}</b> in ${fmtTime(t - state.tick)}<small>Unlocks ${next.join(', ')}</small><i class="ob-bar"><i style="width:${pct}%"></i></i></div>`);
+      } else if (p.gold < cost) set(this.els.obTier, `${icon('tier')}<div><b>Tier ${roman[p.tier + 1]}</b> available: <span class="goldtxt">${cost}g</span><small>Save ${cost - Math.floor(p.gold)} more gold, then press T</small></div>`);
+      else set(this.els.obTier, `${icon('tier')}<div><b>Press T</b>: unlock Tier ${roman[p.tier + 1]} (${cost}g)<small>Unlocks ${next.join(', ')}</small></div>`, 'ready');
+    }
+    // Manifest Anchor
+    const a = state.anchors.find((x) => x.active);
+    if (a) {
+      const where = a.y < 32 ? 'north' : 'south';
+      const mine = a.channelTeam === p.team;
+      const theirs = a.channelTeam >= 0 && !mine;
+      const prog = a.channelStart >= 0 ? Math.min(100, Math.round((100 * (state.tick - a.channelStart)) / C.ANCHOR_CHANNEL)) : 0;
+      set(
+        this.els.obAnchor,
+        `${icon('anchor')}<div><b>Anchor</b> active, ${where} centre · ${fmtTime(a.despawnTick - state.tick)}<small>${mine ? 'Capturing…' : theirs ? '<span class="bad">The enemy is capturing it!</span>' : `Send your champion: +${C.ANCHOR_GOLD}g and a blessing`}</small>${a.channelStart >= 0 ? `<i class="ob-bar ${theirs ? 'enemy' : ''}"><i style="width:${prog}%"></i></i>` : ''}</div>`,
+        theirs ? 'alert' : 'ready',
+      );
+    } else if (state.tick < C.MATCH_CAP_TICKS) {
+      const where = state.anchorSide % 2 === 0 ? 'north' : 'south';
+      set(this.els.obAnchor, `${icon('anchor')}<div><b>Anchor</b> in ${fmtTime(Math.max(0, state.nextAnchorTick - state.tick))}<small>${where} centre · captured ${state.teams[p.team].anchorsCaptured} – ${state.teams[1 - p.team].anchorsCaptured}</small></div>`);
+    }
+    // Gates
+    const enemy = 1 - p.team;
+    const gates = state.entities.filter((e) => e.kind === 'structure' && e.team === enemy && e.structureType === 'gate');
+    const down = gates.filter((g) => !g.alive).length;
+    const open = ([0, 1] as const).filter((lane) => gates.filter((g) => g.gateLane === lane && !g.alive).length === 2).map((l) => (l ? 'south' : 'north'));
+    const nexus = state.entities.find((e) => e.kind === 'structure' && e.team === enemy && e.structureType === 'nexus');
+    const nx = nexus ? Math.round((100 * nexus.hp) / nexus.maxHp) : 0;
+    set(
+      this.els.obGates,
+      `${icon('gate')}<div><b>Enemy gates</b> ${down}/${gates.length} broken<small>${open.length ? `<span class="goodtxt">The ${open.join(' and ')} lane is open: push the Nexus (${nx}%)</span>` : `Each gate: +${C.GATE_BOUNTY}g, −${Math.round(C.NEXUS_CHIP_GATE * 100)}% enemy Nexus`}</small></div>`,
+      open.length ? 'ready' : '',
+    );
+    // Next milestone
+    const m = this.milestones(state.tick).find((x) => !x.done && !x.name.startsWith('Tier') && !x.name.startsWith('First'));
+    if (m) set(this.els.obNext, `${icon('hourglass')}<div><b>${m.name}</b> in ${fmtTime(m.at - state.tick)}<small>${m.what}</small></div>`, m.at - state.tick < C.sec(15) ? 'soon' : '');
+    else set(this.els.obNext, '', 'hidden');
   }
 
   // ── Multiboard (Castle Fight scoreboard) ──────────────────────────────────
@@ -325,6 +433,7 @@ export class Hud {
 
     if (!force && now - this.lastText < 100) return;
     this.lastText = now;
+    this.updateObjectives(state);
     // A tooltip whose button was replaced or left without a mouseleave must not stick on screen.
     if (this.tipFn && (!this.tipEl || !this.tipEl.isConnected || !this.tipEl.matches(':hover'))) {
       this.tipFn = null;

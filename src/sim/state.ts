@@ -1,6 +1,6 @@
 import { BUILDINGS, CHAMPIONS, UNITS, type UnitDef } from '../content';
 import * as C from './constants';
-import { CHAMPION_SPAWN, GATE_X, LANE_Y, NEXUS_POS, TOWER_POS } from './map';
+import { CHAMPION_SPAWN, GATE_X, LANE_Y, NEXUS_POS, TOWER_POS, entryWaypoint } from './map';
 import type { Entity, Lane, MatchConfig, MatchState, Player, Team, TeamState } from './types';
 
 function baseEntity(state: MatchState, partial: Partial<Entity> & Pick<Entity, 'kind' | 'defId' | 'team' | 'x' | 'y'>): Entity {
@@ -93,7 +93,7 @@ export function spawnUnit(
     aggro: aggroFor(def.range),
     speed: def.speed,
     lane,
-    wp: 0,
+    wp: entryWaypoint(player.team, lane, x, y),
     slot: 0,
     summoned: opts.summoned ?? false,
     construct: def.construct,

@@ -316,3 +316,28 @@ table.stats td.best { color: #fff1c4; font-weight: 700; }
 .popup .choices.doctrines button > span:not(.hk) { font-size: 12px; line-height: 1.35; }
 #multiboard .docs { margin: 1px 0 0 14px; line-height: 0; }
 #multiboard img.doc { width: 16px; height: 16px; margin-right: 3px; border: 1px solid #6d5a33; background: #000; }
+
+/* Objectives tracker (left, under the hero icon) */
+#objectives { position: absolute; top: 120px; left: 8px; width: 250px; zoom: var(--k); padding: 4px 6px 5px; font-size: 12px; pointer-events: auto; }
+#objectives .ob-title { display: flex; justify-content: space-between; align-items: center; font-family: var(--display); color: var(--gold); font-size: 13px; cursor: pointer; padding: 1px 2px 3px; border-bottom: 1px solid #4a3d22; }
+#objectives .ob-title .gi { width: 14px; height: 14px; fill: currentColor; vertical-align: -2px; }
+#objectives .ob-title .hk { font-family: system-ui; font-size: 10px; color: var(--muted); }
+#objectives.collapsed .ob-row { display: none; }
+#objectives .ob-row { display: flex; gap: 6px; align-items: flex-start; padding: 4px 2px; border-bottom: 1px solid #2a2418; line-height: 1.25; cursor: default; }
+#objectives .ob-row:last-child { border-bottom: 0; }
+#objectives .ob-row.hidden { display: none; }
+#objectives .ob-row > .gi { flex: none; width: 18px; height: 18px; fill: var(--gold-dim); margin-top: 1px; }
+#objectives .ob-row > div { flex: 1; min-width: 0; }
+#objectives .ob-row b { color: #fff; }
+#objectives .ob-row small { display: block; color: var(--muted); font-size: 11px; }
+#objectives #obTier { cursor: pointer; }
+#objectives .ob-row.ready > .gi { fill: #9cff7a; }
+#objectives .ob-row.ready b { color: #b8ff9a; }
+#objectives #obTier.ready { animation: nudge 1.1s infinite; border-radius: 3px; }
+#objectives .ob-row.alert > .gi { fill: #ff7a6a; animation: blink 0.8s infinite; }
+#objectives .ob-row.soon b { color: #ffe36b; }
+#objectives .ob-row.done { opacity: 0.65; }
+#objectives .ob-bar { display: block; height: 4px; margin-top: 3px; background: #000; border: 1px solid #3a3020; }
+#objectives .ob-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #7fc8ff, #1c6fc0); }
+#objectives .ob-bar.enemy > i { background: linear-gradient(90deg, #ff9a8a, #b8261a); }
+#objectives .bad { color: #ff8a7a; }

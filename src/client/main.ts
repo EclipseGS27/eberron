@@ -1,5 +1,6 @@
 // Entry point: lobby → loading screen → match → victory/defeat and score screen. WC3-style menus.
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, validateContent } from '../content';
+import { cameraSettings, setCameraSetting } from './settings';
 import { BUILD_COLS, BUILD_ROWS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } from '../sim/types';
 import * as C from '../sim/constants';
@@ -43,7 +44,8 @@ const HELP = `
   <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
   <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, S stop. Abilities Q W E R; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
-  <b>Tiers</b>: T unlocks the next tier (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
+  <b>Objectives panel</b> (top left, O to fold it): your next tier, the Manifest Anchor, the enemy gates and the next match milestone. Hover a row for the full rules.<br>
+  <b>Tiers</b>: T unlocks the next tier, which makes new structures (and stronger troops) available (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
   <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: hover the icons.<br>
   <b>Armory</b>: A researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), D researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your army is near the population cap.<br>
   <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
@@ -51,7 +53,7 @@ const HELP = `
   <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
   <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
   <b>Counters</b> (damage dealt, %):<table class="dmgtab"><tr><th></th><th>Light</th><th>Heavy</th><th>Buildings</th><th>Champion</th></tr>${(['kinetic', 'arcane', 'siege'] as const).map((d) => `<tr><td>${{ kinetic: 'Normal', arcane: 'Magic', siege: 'Siege' }[d]}</td>${(['light', 'heavy', 'structure', 'hero'] as const).map((a) => `<td class="${C.DAMAGE_MULT[d][a] >= 1.1 ? 'hi' : C.DAMAGE_MULT[d][a] <= 0.85 ? 'lo' : ''}">${Math.round(C.DAMAGE_MULT[d][a] * 100)}</td>`).join('')}</tr>`).join('')}</table>Troop tooltips show each unit's matchups, including bonuses like the Clanspear's +30% against heavy armor.<br>
-  <b>Camera</b>: arrows or screen edges to pan, wheel to zoom, Space centre on your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
+  <b>Camera</b>: arrows or screen edges to pan (speed and edge scrolling in Options), hold the middle mouse button and drag to grab the map, wheel to zoom toward the cursor, tap Space to centre on your champion or hold it to follow them, Y to lock the camera to your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
   <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left). Talent and blessing choices: 1 / 2.`;
 
 const TIPS = [
@@ -212,14 +214,28 @@ async function startMatch(): Promise<void> {
 
 function optionsHtml(): string {
   const s = audio.settings;
+  const cam = cameraSettings();
   const row = (k: keyof AudioSettings, label: string) =>
     `<div class="opt"><span>${label}</span><input type="range" min="0" max="100" value="${Math.round((s[k] as number) * 100)}" data-k="${k}"><span data-v="${k}">${Math.round((s[k] as number) * 100)}</span></div>`;
   return `${row('master', 'Master volume')}${row('music', 'Music')}${row('sfx', 'Sound effects')}${row('ui', 'Interface')}
-    <div class="opt"><span>Mute all</span><input type="checkbox" id="mute" ${s.muted ? 'checked' : ''} style="justify-self:start"><span></span></div>`;
+    <div class="opt"><span>Mute all</span><input type="checkbox" id="mute" ${s.muted ? 'checked' : ''} style="justify-self:start"><span></span></div>
+    <div class="wc-h">Camera</div>
+    <div class="opt"><span>Pan speed</span><input type="range" min="40" max="250" value="${Math.round(cam.panSpeed * 100)}" data-cam="panSpeed"><span data-cv="panSpeed">${Math.round(cam.panSpeed * 100)}</span></div>
+    <div class="opt"><span>Zoom speed</span><input type="range" min="40" max="250" value="${Math.round(cam.zoomSpeed * 100)}" data-cam="zoomSpeed"><span data-cv="zoomSpeed">${Math.round(cam.zoomSpeed * 100)}</span></div>
+    <div class="opt"><span>Screen-edge scrolling</span><input type="checkbox" id="edgePan" ${cam.edgePan ? 'checked' : ''} style="justify-self:start"><span></span></div>`;
 }
 
 function bindOptions(root: HTMLElement): void {
-  root.querySelectorAll<HTMLInputElement>('input[type=range]').forEach((inp) => {
+  root.querySelectorAll<HTMLInputElement>('input[data-cam]').forEach((inp) => {
+    inp.oninput = () => {
+      const k = inp.dataset.cam as 'panSpeed' | 'zoomSpeed';
+      setCameraSetting(k, Number(inp.value) / 100);
+      (root.querySelector(`[data-cv="${k}"]`) as HTMLElement).textContent = inp.value;
+    };
+  });
+  const edge = root.querySelector('#edgePan') as HTMLInputElement | null;
+  if (edge) edge.onchange = () => setCameraSetting('edgePan', edge.checked);
+  root.querySelectorAll<HTMLInputElement>('input[type=range][data-k]').forEach((inp) => {
     inp.oninput = () => {
       const k = inp.dataset.k as keyof AudioSettings;
       audio.setVolume(k, Number(inp.value) / 100);

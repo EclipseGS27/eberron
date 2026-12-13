@@ -30,8 +30,8 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 | A / D | Armory research: Weapons / Armor (army-wide, three levels each) |
 | 1 / 2 / 3 (popup open) | Pick a doctrine, talent or Anchor blessing (auto-picks after a timeout) |
 | G | Faction keystone power (the keystone's command-card slot turns into it once built) |
-| Space / F1 / F2 | Centre on hero / base / last structure under attack |
-| Arrows, screen edge, mouse wheel, minimap | Camera (right-click the minimap to move the champion) |
+| Space (tap / hold) / Y / F1 / F2 | Centre on hero / follow hero while held / lock camera to hero / base / last structure under attack |
+| Arrows, screen edge, middle-drag, mouse wheel, minimap | Camera: pans accelerate and glide, middle-drag grabs the ground, the wheel zooms toward the cursor (right-click the minimap to move the champion). Pan/zoom speed and edge scrolling are in Options |
 | P · F10 · F9 · Esc | Pause · game menu (Help, Options with volume sliders, Credits) · help · cancel / deselect |
 
 ## The battlefield

@@ -12,6 +12,7 @@ import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '
 import { audio } from './audio';
 import { Hud, fmtTime } from './hud';
 import { SoundDirector } from './sounds';
+import { cameraSettings } from './settings';
 import { Minimap } from './minimap';
 import type { AssetLibrary } from './render/assets';
 import { EntityView, cellWorld } from './render/entities';
@@ -42,6 +43,11 @@ export class Game {
   private hoverGround: Vector3 | null = null;
   private hoverEntity = -1;
   private keys = new Set<string>();
+  private camVel = { x: 0, z: 0 };
+  private zoomGoal = 17;
+  private camLocked = false;
+  /** Middle-mouse drag: the ground point grabbed when the button went down. */
+  private drag: Vector3 | null = null;
   private ghost: Mesh;
   private rangeRing: Mesh;
   private aoeDisc: Mesh;
@@ -67,6 +73,7 @@ export class Game {
     private onPauseMenu: (tab?: 'menu' | 'help') => void,
   ) {
     this.ui = ui;
+    this.zoomGoal = world.zoom;
     this.ghostTip = document.createElement('div');
     this.ghostTip.id = 'ghostTip';
     ui.appendChild(this.ghostTip);
@@ -141,8 +148,16 @@ export class Game {
   private pacingCalls(): void {
     const t = this.state.tick;
     if (t === C.ULTIMATE_UNLOCK) this.hud.message('Ultimate abilities unlocked (R).', 'good');
-    if (t === C.TIER2_TIME) this.hud.message('Tier II is available.', 'good');
-    if (t === C.TIER3_TIME) this.hud.message('Tier III is available.', 'good');
+    const me = this.state.players[this.me];
+    const tierCall = (n: 2 | 3, cost: number) => {
+      if (me.tier >= n) return;
+      const names = factionBuildings(me.faction).filter((b) => b.tier === n && b.kind !== 'keystone').map((b) => b.name);
+      this.hud.message(`Tier ${n === 2 ? 'II' : 'III'} is available: press T (${cost} gold) to unlock ${names.join(', ')}.`, 'good');
+      if (!this.ended) audio.ui('ui_select', 0.6);
+    };
+    if (t === C.TIER2_TIME) tierCall(2, C.TIER2_COST);
+    if (t === C.TIER3_TIME) tierCall(3, C.TIER3_COST);
+    if (t === C.ANCHOR_FIRST - C.sec(10)) this.hud.message('A Manifest Anchor lights up mid-map in 10 seconds: stand your champion in it to capture gold and a blessing.', 'gold');
     if (t === C.KEYSTONE_TIME) this.hud.message('Keystones can now be built (Tier III).', 'good');
     if (t === C.OVERTIME_START - C.sec(30)) this.hud.message('Sudden death in 30 seconds: structures will take more damage every minute.', 'bad');
     if (t === C.OVERTIME_START) {
@@ -373,31 +388,77 @@ export class Game {
 
   centerOn(x: number, y: number): void {
     const w = toWorld(x, y);
+    this.camVel.x = this.camVel.z = 0;
     this.world.target.set(Math.max(0, Math.min(MAP_W, w.x)), 0, Math.max(0, Math.min(MAP_H, w.z)) + 0);
     this.world.updateCamera();
   }
 
+  /**
+   * RTS/MOBA camera. Arrow keys and the screen edge accelerate and glide to a stop rather than starting and stopping
+   * dead; the edge zone is wider and ramps up toward the very edge; middle-drag grabs the ground (the point under the
+   * cursor stays under it); the wheel zooms smoothly toward the cursor; holding Space follows the champion and Y locks
+   * the camera to them (League of Legends style).
+   */
   private panCamera(dt: number): void {
-    const speed = this.world.zoom * 1.6 * dt;
-    let dx = 0;
-    let dz = 0;
-    if (this.keys.has('ArrowLeft')) dx -= 1;
-    if (this.keys.has('ArrowRight')) dx += 1;
-    if (this.keys.has('ArrowUp')) dz += 1;
-    if (this.keys.has('ArrowDown')) dz -= 1;
-    const edge = 6;
-    if (this.mouse.inside && document.pointerLockElement === null) {
-      if (this.mouse.x <= edge) dx -= 1;
-      if (this.mouse.x >= window.innerWidth - edge) dx += 1;
-      if (this.mouse.y <= edge) dz += 1;
-      if (this.mouse.y >= window.innerHeight - edge) dz -= 1;
+    const cs = cameraSettings();
+    const w = this.world;
+    // Smooth zoom toward the cursor: keep the ground point under the mouse fixed while the zoom eases.
+    if (Math.abs(this.zoomGoal - w.zoom) > 0.01) {
+      const anchor = this.mouse.inside ? w.pickGround(this.mouse.x, this.mouse.y) : null;
+      w.zoom += (this.zoomGoal - w.zoom) * (1 - Math.exp(-dt * 14));
+      w.updateCamera();
+      const after = anchor ? w.pickGround(this.mouse.x, this.mouse.y) : null;
+      if (anchor && after) {
+        w.target.x += anchor.x - after.x;
+        w.target.z += anchor.z - after.z;
+      }
     }
-    if (dx || dz) {
-      const t = this.world.target;
-      t.x = Math.max(0, Math.min(MAP_W, t.x + dx * speed));
-      t.z = Math.max(4, Math.min(MAP_H - 4, t.z + dz * speed));
-      this.world.updateCamera();
+    const champ = this.state.entityById.get(this.state.players[this.me].championEntity);
+    if (this.drag) {
+      this.camVel.x = this.camVel.z = 0;
+    } else if ((this.keys.has(' ') || this.camLocked) && champ?.alive) {
+      const c = toWorld(champ.x, champ.y);
+      const k = 1 - Math.exp(-dt * 10);
+      w.target.x += (c.x - w.target.x) * k;
+      w.target.z += (c.z - w.target.z) * k;
+      this.camVel.x = this.camVel.z = 0;
+    } else {
+      let dx = 0;
+      let dz = 0;
+      if (this.keys.has('ArrowLeft')) dx -= 1;
+      if (this.keys.has('ArrowRight')) dx += 1;
+      if (this.keys.has('ArrowUp')) dz += 1;
+      if (this.keys.has('ArrowDown')) dz -= 1;
+      if (cs.edgePan && this.mouse.inside && document.hasFocus()) {
+        const zone = 18;
+        const ramp = (d: number) => (d < zone ? 0.45 + 0.55 * (1 - Math.max(0, d) / zone) : 0);
+        dx -= ramp(this.mouse.x);
+        dx += ramp(window.innerWidth - 1 - this.mouse.x);
+        dz += ramp(this.mouse.y);
+        dz -= ramp(window.innerHeight - 1 - this.mouse.y);
+      }
+      const len = Math.hypot(dx, dz);
+      if (len > 1) {
+        dx /= len;
+        dz /= len;
+      }
+      const top = w.zoom * 2.1 * cs.panSpeed; // world units per second, so the screen moves at the same rate at any zoom
+      // Quick ramp-up (about 0.1s) and a slightly longer glide out, so taps are precise and long pans feel fluid.
+      const k = 1 - Math.exp(-dt * (dx || dz ? 16 : 10));
+      this.camVel.x += (dx * top - this.camVel.x) * k;
+      this.camVel.z += (dz * top - this.camVel.z) * k;
+      if (Math.abs(this.camVel.x) < 0.01 && Math.abs(this.camVel.z) < 0.01) this.camVel.x = this.camVel.z = 0;
+      w.target.x += this.camVel.x * dt;
+      w.target.z += this.camVel.z * dt;
     }
+    this.clampCamera();
+    w.updateCamera();
+  }
+
+  private clampCamera(): void {
+    const t = this.world.target;
+    t.x = Math.max(0, Math.min(MAP_W, t.x));
+    t.z = Math.max(4, Math.min(MAP_H - 4, t.z));
   }
 
   private viewRect() {
@@ -421,7 +482,24 @@ export class Game {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
       this.mouse.inside = true;
+      if (this.drag) {
+        // Keep the grabbed ground point under the cursor.
+        const now = this.world.pickGround(e.clientX, e.clientY);
+        if (now) {
+          this.world.target.x += this.drag.x - now.x;
+          this.world.target.z += this.drag.z - now.z;
+          this.clampCamera();
+          this.world.updateCamera();
+        }
+      }
     });
+    on(window, 'pointerup', (e) => {
+      if (e.button === 1 && this.drag) {
+        this.drag = null;
+        canvas.style.cursor = '';
+      }
+    });
+    on(canvas, 'auxclick', (e) => e.preventDefault()); // no middle-click autoscroll / paste
     on(document.documentElement as unknown as HTMLElement, 'mouseleave', () => (this.mouse.inside = false));
     on(canvas, 'contextmenu', (e) => e.preventDefault());
     // pointerdown, not mousedown: Babylon's scene input calls preventDefault on pointerdown, which suppresses the
@@ -432,13 +510,21 @@ export class Game {
       this.mouse.y = e.clientY;
       this.mouse.inside = true;
       this.hoverGround = this.world.pickGround(e.clientX, e.clientY); // per-frame value can be a frame stale
+      if (e.button === 1) {
+        e.preventDefault();
+        this.drag = this.hoverGround;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
       if (e.button === 0) this.leftClick(e.shiftKey);
       else if (e.button === 2) this.rightClick(e.shiftKey);
     });
     on(canvas, 'wheel', (e) => {
       e.preventDefault();
-      this.world.zoom = Math.max(12, Math.min(30, this.world.zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
-      this.world.updateCamera();
+      // Trackpads send many small deltas, mouse wheels a few big ones: scale by the delta rather than per event.
+      const d = Math.max(-1, Math.min(1, e.deltaY / (e.deltaMode === 1 ? 3 : 100)));
+      this.zoomGoal = Math.max(12, Math.min(30, this.zoomGoal * Math.pow(1.18, d * cameraSettings().zoomSpeed)));
     });
     on(window, 'resize', () => {
       this.world.engine.resize();
@@ -446,7 +532,10 @@ export class Game {
     });
     on(window, 'keydown', (e) => this.keyDown(e));
     on(window, 'keyup', (e) => this.keys.delete(e.key));
-    on(window, 'blur', () => this.keys.clear());
+    on(window, 'blur', () => {
+      this.keys.clear();
+      this.drag = null;
+    });
   }
 
   private keyDown(e: KeyboardEvent): void {
@@ -483,10 +572,16 @@ export class Game {
         }
         return;
       case ' ': {
+        if (e.repeat) return;
         const c = this.state.entityById.get(me.championEntity)!;
         this.inspect(-1);
         return this.centerOn(c.x, c.y);
       }
+      case 'o':
+        return this.hud.toggleObjectives();
+      case 'y':
+        this.camLocked = !this.camLocked;
+        return this.hud.message(this.camLocked ? 'Camera locked to your champion (Y to unlock).' : 'Camera unlocked.');
       case 'F1':
         return this.centerOn(me.team === 0 ? 16 : MAP_W - 16, 32);
       case 'F2': {

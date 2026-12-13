@@ -16,7 +16,7 @@ import {
 import * as C from '../src/sim/constants';
 import { dealDamage, kill } from '../src/sim/combat';
 import { canPlace, defaultLane, isPulseTick } from '../src/sim/economy';
-import { BUILD_COLS, isBuildable } from '../src/sim/map';
+import { BUILD_COLS, LANE_PATHS, LANE_Y, MAP_W, entryWaypoint, isBuildable } from '../src/sim/map';
 import { spawnUnit } from '../src/sim/state';
 
 function newMatch(seed = 1): MatchState {
@@ -167,5 +167,30 @@ describe('architecture', () => {
       const src = readFileSync(join(dir, f), 'utf8');
       expect(src, f).not.toMatch(/@babylonjs|from ['"]\.\.\/client|\bdocument\.|\bwindow\./);
     }
+  });
+});
+
+describe('troop spawn path', () => {
+  it('troops never start by walking back into the plaza', () => {
+    for (const team of [0, 1] as const) {
+      for (const lane of [0, 1] as const) {
+        const path = LANE_PATHS[team][lane];
+        // every buildable spot in the plaza: the first waypoint must not be further from the lane exit than the troop is
+        for (let y = 20; y <= 44; y += 2) {
+          for (let x = 2; x <= 24; x += 2) {
+            const sx = team === 0 ? x : MAP_W - x;
+            const wp = entryWaypoint(team, lane, sx, y);
+            const exit = path[1];
+            const here = Math.hypot(exit.x - sx, exit.y - y);
+            const via = Math.hypot(path[wp].x - sx, path[wp].y - y) + (wp === 0 ? Math.hypot(exit.x - path[0].x, exit.y - path[0].y) : 0);
+            expect(via).toBeLessThanOrEqual(here * 1.6 + 0.01);
+            // a troop in its lane's half heads straight for the lane, never back toward the Nexus first
+            if ((lane === 0 && y < 27) || (lane === 1 && y > 37)) expect(wp).toBeGreaterThanOrEqual(1);
+          }
+        }
+      }
+    }
+    // mid-field spawns (champion summons) head on down the lane, not back to base
+    expect(entryWaypoint(0, 0, 80, LANE_Y[0] + 2.5)).toBeGreaterThanOrEqual(4);
   });
 });

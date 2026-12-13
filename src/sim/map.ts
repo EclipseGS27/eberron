@@ -58,6 +58,46 @@ export const LANE_PATHS: Vec2[][][] = [
   [buildPath(1, 0), buildPath(1, 1)],
 ];
 
+/** Index of the waypoint a troop standing at (x, y) should head for first. Troops spawn all over the plaza, and many
+ * stand beyond the lane's first waypoint (the one beside the Nexus); heading there first made them walk back into the
+ * plaza and then turn round. Inside the sanctuary, take the waypoint (among those still inside it, so troops never cut
+ * through the walls) that gives the shortest walk to the lane exit. Out on the field (champion summons), head for the
+ * end of the nearest lane segment. */
+export function entryWaypoint(team: Team, lane: Lane, x: number, y: number): number {
+  const path = LANE_PATHS[team][lane];
+  if (inBase(team, x)) {
+    let last = 0;
+    while (last + 1 < path.length && inBase(team, path[last + 1].x)) last++;
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i <= last; i++) {
+      let d = Math.hypot(path[i].x - x, path[i].y - y);
+      for (let j = i; j < last; j++) d += Math.hypot(path[j + 1].x - path[j].x, path[j + 1].y - path[j].y);
+      if (d < bestD - 1e-6) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    const sx = b.x - a.x;
+    const sy = b.y - a.y;
+    const t = ((x - a.x) * sx + (y - a.y) * sy) / (sx * sx + sy * sy);
+    const tc = Math.max(0, Math.min(1, t));
+    const d = Math.hypot(a.x + sx * tc - x, a.y + sy * tc - y);
+    if (d < bestD - 1e-6) {
+      bestD = d;
+      best = t <= 0 ? i - 1 : i;
+    }
+  }
+  return best;
+}
+
 /** One tower behind each gate: TOWER_POS[team][lane][gateOrder]. Towers sit beside the lane, toward the map centre. */
 export const TOWER_POS: Vec2[][][] = ([0, 1] as Team[]).map((team) =>
   ([0, 1] as Lane[]).map((lane) =>
