@@ -49,7 +49,7 @@ Fully specified in GDD §7 "F3. Droaam". Implement it end to end:
 - **Doctrines:** nine new ones (three per tier) in the same shape as `src/content/doctrines.ts`. Each should give one troop type a new behaviour, not just more stats.
 - **Sim support:** the new ability kinds (reveal, vulnerability mark, ogre slow on every third attack, chimera wind-up cleave, Oracle's Mirror delayed zone).
 - **Bot:** a build order and lane logic for Droaam in `src/sim/bot.ts`.
-- **Client:** faction select in the lobby, theme colours, placeholder models, and the faction's gate, tower and Nexus on the map (reuse existing ones tinted, or placeholders).
+- **Client:** faction select in the lobby, theme colours, the troop models that already exist (`goblin_raider`, `screech_harpy`, `ogre_bruiser`, `hag_adept`, `colosseum_engine`, `chimera`, from `assets/source/Batch_C06`; the hag has a `cast` clip and the chimera a `cleave` clip), placeholder structure models, and the faction's gate, tower and Nexus on the map (reuse existing ones tinted, or placeholders).
 - **Done when:** Droaam versus each faction plays to completion in headless matches with no crashes, plus tests for each new ability.
 - Widening `FactionId` in `types.ts` will touch many switch statements. Keep that a mechanical change.
 

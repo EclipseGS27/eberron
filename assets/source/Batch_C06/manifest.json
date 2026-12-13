@@ -1,0 +1,70 @@
+{
+  "goblin_raider": {
+    "file": "goblin_raider.glb",
+    "triangles": 3190,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 402012
+  },
+  "ogre_bruiser": {
+    "file": "ogre_bruiser.glb",
+    "triangles": 3908,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 500536
+  },
+  "hag_adept": {
+    "file": "hag_adept.glb",
+    "triangles": 3334,
+    "animations": [
+      "idle",
+      "run",
+      "attack",
+      "cast"
+    ],
+    "materials": 1,
+    "bytes": 421732
+  },
+  "screech_harpy": {
+    "file": "screech_harpy.glb",
+    "triangles": 3168,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 412244
+  },
+  "colosseum_engine": {
+    "file": "colosseum_engine.glb",
+    "triangles": 3056,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 375368
+  },
+  "chimera": {
+    "file": "chimera.glb",
+    "triangles": 4252,
+    "animations": [
+      "idle",
+      "run",
+      "attack",
+      "cleave"
+    ],
+    "materials": 1,
+    "bytes": 569800
+  }
+}
