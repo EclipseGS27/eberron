@@ -1,7 +1,7 @@
 // Entry point: lobby → loading screen → match → victory/defeat and score screen. WC3-style menus.
-import { CHAMPIONS, FACTIONS, validateContent } from '../content';
+import { BUILDINGS, CHAMPIONS, FACTIONS, validateContent } from '../content';
 import { GRID_CELLS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
-import type { BotDifficulty, ChampionId, FactionId, MatchConfig } from '../sim/types';
+import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } from '../sim/types';
 import * as C from '../sim/constants';
 import { audio, type AudioSettings } from './audio';
 import { Game, type MatchSummary } from './game';
@@ -242,10 +242,23 @@ function showDialog(tab: 'options' | 'help'): void {
     <div class="startRow"><button class="wc-btn" id="ok">OK</button></div></div>`;
   ui.appendChild(o);
   bindOptions(o);
-  (o.querySelector('#ok') as HTMLButtonElement).onclick = () => {
+  const close = () => {
     audio.ui('ui_close');
     o.remove();
+    window.removeEventListener('keydown', onKey, true);
   };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  o.addEventListener('pointerdown', (e) => {
+    if (e.target === o) close(); // click outside the card
+  });
+  (o.querySelector('#ok') as HTMLButtonElement).onclick = close;
 }
 
 function showPauseMenu(tab: 'menu' | 'help' = 'menu'): void {
@@ -339,6 +352,7 @@ function showEnd(summary: MatchSummary): void {
   o.innerHTML = `<div class="card wc-frame" style="max-width:660px">
     <div class="banner" style="color:${color}">${r.winner === -1 ? 'Draw' : won ? 'Victory!' : 'Defeat'}</div>
     <div class="subtitle">${reasons[r.reason] ?? r.reason} · ${fmtTime(r.tick)} · seed ${s.seed}</div>
+    ${endTips(s, won)}
     <table class="stats"><tr><th></th><th>You</th><th>Computer</th></tr>${rows.map(([n, f, hi]) => `<tr><td>${n}</td>${cell(f, 0, hi)}${cell(f, 1, hi)}</tr>`).join('')}</table>
     <div class="startRow"><button class="wc-btn" id="again">Rematch</button><button class="wc-btn alt" id="menu">Main Menu</button></div></div>`;
   ui.appendChild(o);
@@ -347,6 +361,27 @@ function showEnd(summary: MatchSummary): void {
     teardown();
     showMenu();
   };
+}
+
+/** Two or three plain-language pointers drawn from the player's match stats (shown mostly after a loss). */
+function endTips(s: MatchState, won: boolean): string {
+  const me = s.players[0];
+  const foe = s.players[1];
+  const st = me.stats;
+  const tips: string[] = [];
+  const unspent = st.goldEarned - st.goldSpent;
+  const prod = me.buildings.filter((b) => BUILDINGS[b.defId].kind === 'production').length;
+  const income = me.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length;
+  const deaths = s.entityById.get(me.championEntity)!.champ!.deaths;
+  if (prod < 3) tips.push('Build more troop structures early: every one adds soldiers to <i>every</i> wave.');
+  if (unspent > 600) tips.push(`You finished with ${Math.round(unspent)} gold unspent. Gold in the bank does nothing: spend it as it arrives.`);
+  if (st.unitsSpawned < foe.stats.unitsSpawned * 0.75) tips.push(`The computer sent ${foe.stats.unitsSpawned} troops to your ${st.unitsSpawned}. Out-produce it with more buildings and upgrades.`);
+  if (me.tier < 3 && s.tick > C.TIER3_TIME + C.sec(60)) tips.push('Unlock higher tiers (T) for stronger troops; Tier III also opens your Keystone.');
+  if (income === 0 && s.tick > C.sec(180)) tips.push('An income structure pays for itself in a few minutes when built early.');
+  if (deaths >= 4) tips.push(`Your champion fell ${deaths} times. Retreat when low on health, and stay out of tower range.`);
+  if (st.anchorsCaptured === 0 && s.tick > C.ANCHOR_FIRST + C.sec(30)) tips.push('Capture Manifest Anchors in the centre for gold and an army-wide blessing.');
+  if (!tips.length) return '';
+  return `<div class="endtips"><div class="wc-h">${won ? 'To win faster' : 'Next time'}</div><ul>${tips.slice(0, 3).map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
 }
 
 showMenu();

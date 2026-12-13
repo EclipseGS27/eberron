@@ -84,6 +84,14 @@ export class Hud {
   selectedBuilding = -1;
   /** Entity being inspected in the info panel (-1: your champion). */
   inspected = -1;
+  /** Highlight affordable build buttons (gold is piling up / nothing built yet). */
+  nudgeBuild = false;
+  private popupAt = 0;
+  private popupTick = 0;
+  /** Set by the game while paused: freezes popup auto-pick timers. */
+  paused = false;
+  private waveFlashUntil = 0;
+  private waveFlashText = '';
 
   constructor(parent: HTMLElement, private player: Player, private cb: HudCallbacks) {
     this.root = h('div', { id: 'hud', class: `theme-${player.faction}` });
@@ -140,6 +148,7 @@ export class Hud {
         <div class="wing ally"><div class="wlabel">${icon('crown')} <span>Your Nexus</span> <b id="nexA"></b></div><div class="wbar"><div id="nexAbar"></div></div><div class="pips" id="gatesA"></div></div>
         <div class="dial" id="dial"><div class="dial-ring" id="dialRing"></div><div class="dial-face"><div id="clock">0:00</div><div id="clockSub">wave</div></div></div>
         <div class="wing enemy"><div class="wlabel"><b id="nexB"></b> <span>Enemy Nexus</span> ${icon('crown')}</div><div class="wbar"><div id="nexBbar"></div></div><div class="pips" id="gatesB"></div></div>
+        <div id="lanes" class="wc-frame"><div class="lane" id="laneN"><span class="ln">N</span><div class="lbar"><div class="la"></div><i class="lmid"></i></div><span class="lv"></span></div><div class="lane" id="laneS"><span class="ln">S</span><div class="lbar"><div class="la"></div><i class="lmid"></i></div><span class="lv"></span></div></div>
       </div>
       <div class="tb-right wc-strip">
         <div class="res" id="resGold">${icon('gold', 'gi gold')}<b id="gold">0</b></div>
@@ -156,6 +165,8 @@ export class Hud {
     (top.querySelector('#sp2') as HTMLElement).onclick = () => this.cb.setSpeed(2);
     (top.querySelector('#tbPause') as HTMLElement).onclick = () => this.cb.togglePauseGame();
     this.els.tierBtn.onclick = () => this.cb.tierUnlock();
+    this.els.lanes = top.querySelector('#lanes')!;
+    this.tip(this.els.lanes, () => '<h4>Lane strength</h4>Your troops (blue) against the enemy\'s (red) in each lane, weighted by health and damage.\nA lane leaning red is losing: send troops there (select a structure, L) or help with your champion.');
     const p = this.player;
     this.tip(this.els.resGold, () => `<h4>Gold</h4>Spent on structures, upgrades and tiers.\nEach enemy gate you break pays <b class="goldtxt">${C.GATE_BOUNTY}</b>.`);
     this.tip(this.els.resIncome, () => `<h4>Income</h4>Gold flows in automatically every second.\nIncome structures (hotkey 7) add more.`);
@@ -189,6 +200,7 @@ export class Hud {
     hi.onclick = () => this.cb.centerHero();
     this.tip(hi, () => `<h4>${def.name}</h4>${def.title}\nClick or Space: centre the camera on your champion.`);
     this.root.appendChild(hi);
+    this.els.heroIcon = hi;
     this.els.hiLvl = hi.querySelector('#hiLvl')!;
     this.els.hiHp = hi.querySelector('#hiHp')!;
     this.els.hiDead = hi.querySelector('#hiDead')!;
@@ -242,6 +254,29 @@ export class Hud {
     return this.stateRef?.entityById.get(this.player.championEntity)?.champ;
   }
 
+  /** Quiet "not yet" feedback on a command-card slot instead of a chat message. */
+  shakeSlot(i: number): void {
+    const b = this.slots[i]?.btn;
+    if (!b) return;
+    b.classList.remove('shake');
+    void b.offsetWidth;
+    b.classList.add('shake');
+  }
+
+  /** Flash the wave dial when your own wave leaves the base. */
+  waveFlash(text: string): void {
+    this.waveFlashUntil = performance.now() + 2200;
+    this.waveFlashText = text;
+    const d = this.els.dial;
+    d.classList.remove('fire');
+    void d.offsetWidth;
+    d.classList.add('fire');
+  }
+
+  get popupOpen(): string {
+    return this.els.popup.dataset.key ?? '';
+  }
+
   message(text: string, kind: '' | 'good' | 'bad' | 'gold' = ''): void {
     const m = h('div', { class: `msg ${kind}` }, text);
     this.els.messages.appendChild(m);
@@ -270,7 +305,8 @@ export class Hud {
 
     this.els.clock.textContent = fmtTime(state.tick);
     this.els.mbTime.textContent = fmtTime(state.tick);
-    this.els.clockSub.textContent = state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;
+    this.els.clockSub.textContent = now < this.waveFlashUntil ? this.waveFlashText : state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;
+    this.updateLanes(state);
     const nexus = [0, 1].map((t) => state.entities.find((e) => e.structureType === 'nexus' && e.team === t)!);
     const mine = nexus[p.team];
     const theirs = nexus[1 - p.team];
@@ -288,6 +324,7 @@ export class Hud {
     if (this.els.gatesB.innerHTML !== gb) this.els.gatesB.innerHTML = gb;
 
     this.els.gold.textContent = String(Math.floor(p.gold));
+    this.els.resGold.classList.toggle('idle', this.nudgeBuild);
     this.els.income.textContent = `+${incomePerSecond(p).toFixed(1)}`;
     const pop = popUsed(state, p.index);
     this.els.pop.textContent = `${pop}/${C.POP_CAP}`;
@@ -309,11 +346,41 @@ export class Hud {
     this.els.hiLvl.textContent = String(ch.level);
     this.els.hiHp.style.width = `${champ.alive ? (100 * champ.hp) / champ.maxHp : 0}%`;
     this.els.hiDead.style.display = champ.alive ? 'none' : 'flex';
+    this.els.heroIcon.classList.toggle('low', champ.alive && champ.hp < champ.maxHp * 0.3);
     this.els.hiDead.textContent = champ.alive ? '' : `${Math.ceil((ch.respawnAt - state.tick) / 20)}`;
 
     this.updateMultiboard(state, nexus);
     this.updateInfo(state);
     this.updatePopup(state);
+  }
+
+  private updateLanes(state: MatchState): void {
+    const pow = [
+      [0, 0],
+      [0, 0],
+    ]; // [lane][ally/enemy]
+    const cnt = [
+      [0, 0],
+      [0, 0],
+    ];
+    for (const e of state.entities) {
+      if (!e.alive || e.kind !== 'unit') continue;
+      const side = e.team === this.player.team ? 0 : 1;
+      const dps = e.attackInterval > 0 ? (e.damage * C.TICK_RATE) / e.attackInterval : 0;
+      pow[e.lane][side] += Math.sqrt(Math.max(1, e.hp) * Math.max(1, dps));
+      cnt[e.lane][side]++;
+    }
+    (['laneN', 'laneS'] as const).forEach((id, lane) => {
+      const el = this.els.lanes.querySelector('#' + id) as HTMLElement;
+      const [a, b] = pow[lane];
+      const frac = a + b > 0 ? a / (a + b) : 0.5;
+      (el.querySelector('.la') as HTMLElement).style.width = `${frac * 100}%`;
+      const lv = el.querySelector('.lv') as HTMLElement;
+      const txt = `${cnt[lane][0]} vs ${cnt[lane][1]}`;
+      if (lv.textContent !== txt) lv.textContent = txt;
+      el.classList.toggle('losing', a + b > 0 && frac < 0.35);
+      el.classList.toggle('winning', a + b > 0 && frac > 0.65);
+    });
   }
 
   private updateMultiboard(state: MatchState, nexus: Entity[]): void {
@@ -460,6 +527,7 @@ export class Hud {
       btn.classList.toggle('poor', poor);
       btn.classList.toggle('dim', otherErr);
       btn.classList.toggle('active', this.activeBlueprint === def.id);
+      btn.classList.toggle('nudge', this.nudgeBuild && !err && def.kind === 'production' && this.activeBlueprint === null);
     });
     const abilities = CHAMPIONS[p.champion].abilities;
     abilities.forEach((a, j) => {
@@ -499,9 +567,13 @@ export class Hud {
       let tip: (() => string) | null = null;
       if (prod && i === 0) {
         k = `up|${b.id}|${b.level}|${upErr}`;
-        html = `${icon('upgrade', 'gi big')}<span class="hk">U</span>${b.level < 2 ? `<span class="cost">${upgradeCost(b.defId)}</span>` : ''}`;
+        const why = !upErr || upErr === 'not enough gold' ? '' : upErr === 'max level' ? 'Max' : upErr === 'under construction' ? 'Building' : upErr.replace('requires ', '').replace(/Tier (\d)/, (_m, n) => 'Tier ' + ['', 'I', 'II', 'III'][Number(n)]);
+        html = `${icon('upgrade', 'gi big')}<span class="hk">U</span>${b.level < 2 ? `<span class="cost">${upgradeCost(b.defId)}</span>` : ''}${why ? `<span class="lock">${why}</span>` : ''}`;
         click = () => this.cb.upgrade(b.id);
-        tip = () => `<h4>Upgrade to level ${Math.min(2, b.level + 1)} <span class="hk">(U)</span></h4>${b.level < 2 ? this.cost(upgradeCost(b.defId)) : ''}Troops from this structure get +12% HP and damage.${upErr ? `\n<span class="bad">${upErr}</span>` : ''}`;
+        tip = () => {
+          const e = upgradeError(this.player, b);
+          return `<h4>Upgrade to level ${Math.min(2, b.level + 1)} <span class="hk">(U)</span></h4>${b.level < 2 ? this.cost(upgradeCost(b.defId)) : ''}Troops from this structure get +12% HP and damage.\n<span class="muted">Level 1 needs Tier II, level 2 needs Tier III.</span>${e ? `\n<span class="bad">${e[0].toUpperCase() + e.slice(1)}</span>` : ''}`;
+        };
       } else if (prod && i === 1) {
         k = `lane|${b.id}|${b.lane}`;
         html = `${icon('lane', 'gi big')}<span class="hk">L</span><span class="tag">${b.lane === 0 ? 'N' : 'S'}</span>`;
@@ -535,33 +607,69 @@ export class Hud {
     let key = '';
     if (ch.talentPending >= 0) key = `talent${ch.talentPending}`;
     else if (state.teams[p.team].pendingBuffChoice >= 0) key = 'anchor';
-    if (popup.dataset.key === key) return;
+    if (popup.dataset.key === key) {
+      if (key) this.popupTimer(key);
+      return;
+    }
     popup.dataset.key = key;
+    this.popupAt = this.popupTick = performance.now();
     if (!key) {
       popup.style.display = 'none';
       return;
     }
-    audio.ui('ui_open');
+    audio.ui('level_up', 0.7);
     popup.style.display = 'flex';
+    popup.classList.remove('fresh');
+    void popup.offsetWidth;
+    popup.classList.add('fresh');
     if (key.startsWith('talent')) {
       const tier = ch.talentPending;
       const opts = CHAMPIONS[p.champion].talents[tier];
-      popup.innerHTML = `<h3>${icon('talent')} Choose a talent <span class="muted">(${fmtTime(C.TALENT_TIMES[tier])}, permanent)</span></h3><div class="choices"></div>`;
+      popup.innerHTML = `<h3>${icon('talent')} Choose a talent <span class="muted">(permanent)</span></h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
       opts.forEach((t, i) => {
-        const b = h('button', {}, `<b>${t.name}</b><span class="muted">${t.description}</span>`);
+        const b = h('button', {}, `<b><span class="hk">${i + 1}</span> ${t.name}</b><span class="muted">${t.description}</span>`);
         b.onclick = () => this.cb.talent(i);
         row.appendChild(b);
       });
     } else {
-      popup.innerHTML = `<h3>${icon('anchor')} Manifest Anchor captured: choose a 20s blessing</h3><div class="choices"></div>`;
+      popup.innerHTML = `<h3>${icon('anchor')} Manifest Anchor captured: choose a 20s blessing</h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
-      const a = h('button', {}, '<b>Fury</b><span class="muted">+10% attack speed for your whole army</span>');
+      const a = h('button', {}, '<b><span class="hk">1</span> Fury</b><span class="muted">+10% attack speed for your whole army</span>');
       a.onclick = () => this.cb.anchorBuff('attack');
-      const m = h('button', {}, '<b>Haste</b><span class="muted">+10% movement speed for your whole army</span>');
+      const m = h('button', {}, '<b><span class="hk">2</span> Haste</b><span class="muted">+10% movement speed for your whole army</span>');
       m.onclick = () => this.cb.anchorBuff('move');
       row.append(a, m);
     }
+    this.popupTimer(key);
+  }
+
+  /** Popups pick the first option by themselves after a while, so they never block a busy player. */
+  private popupTimer(key: string): void {
+    const now = performance.now();
+    if (this.paused) this.popupAt += now - this.popupTick;
+    this.popupTick = now;
+    const limit = key === 'anchor' ? 10 : 20;
+    const left = limit - (performance.now() - this.popupAt) / 1000;
+    const el = this.els.popup.querySelector('.ptimer') as HTMLElement | null;
+    if (el) {
+      const t = `Press 1 or 2 · picks <b>${key === 'anchor' ? 'Fury' : 'the first'}</b> in ${Math.max(0, Math.ceil(left))}s`;
+      if (el.innerHTML !== t) el.innerHTML = t;
+    }
+    if (left <= 0) {
+      this.popupAt = performance.now() + 5000; // don't re-fire while the command is in flight
+      this.choosePopup(0);
+    }
+  }
+
+  /** Pick option `i` of the open popup (keyboard or timeout). Returns false when no popup is open. */
+  choosePopup(i: number): boolean {
+    const key = this.els.popup.dataset.key ?? '';
+    if (!key) return false;
+    if (key.startsWith('talent')) this.cb.talent(i);
+    else this.cb.anchorBuff(i === 0 ? 'attack' : 'move');
+    audio.ui('ui_confirm', 0.8);
+    return true;
   }
 
   dispose(): void {

@@ -42,7 +42,7 @@ export function buildError(state: MatchState, p: Player, defId: string, cx: numb
   if (def.tier > p.tier) return `requires Tier ${def.tier}`;
   if (def.kind === 'income' && p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length >= C.MAX_INCOME_BUILDINGS) return 'income structure limit reached';
   if (def.kind === 'keystone') {
-    if (state.tick < C.KEYSTONE_TIME) return 'keystone available at 17:00';
+    if (state.tick < C.KEYSTONE_TIME) return `keystone available at ${Math.floor(C.KEYSTONE_TIME / C.sec(60))}:${String(Math.floor((C.KEYSTONE_TIME % C.sec(60)) / C.TICK_RATE)).padStart(2, '0')}`;
     if (p.buildings.some((b) => BUILDINGS[b.defId].kind === 'keystone')) return 'keystone already built';
   }
   if (p.gold < def.cost) return 'not enough gold';

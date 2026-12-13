@@ -51,6 +51,12 @@ export class Game {
   private sounds: SoundDirector;
   private floaters: Array<{ el: HTMLElement; x: number; y: number; t0: number }> = [];
   private ui: HTMLElement;
+  private ghostTip: HTMLElement;
+  private idleGoldSince = -1;
+  private lastNag = -1e9;
+  private lastLowHp = -1e9;
+  private lastTowerWarn = -1e9;
+  private lastShakeSound = 0;
 
   constructor(
     private world: World,
@@ -61,6 +67,9 @@ export class Game {
     private onPauseMenu: (tab?: 'menu' | 'help') => void,
   ) {
     this.ui = ui;
+    this.ghostTip = document.createElement('div');
+    this.ghostTip.id = 'ghostTip';
+    ui.appendChild(this.ghostTip);
     this.state = createMatch(config);
     config.players.forEach((p, i) => {
       if (p.isBot) this.bots.push(new Bot(i, config.seed, p.botDifficulty ?? 'normal'));
@@ -141,6 +150,68 @@ export class Game {
     if (t === C.MATCH_CAP_TICKS - C.sec(60)) this.hud.message('One minute left: the side with more Nexus health wins.', 'bad');
   }
 
+  /** When your own structures send their troops, flash the wave dial and say how many went where. */
+  private waveCue(): void {
+    if (!this.state.events.some((ev) => ev.t === 'pulse')) return;
+    const me = this.state.players[this.me];
+    const lanes = [0, 0];
+    for (const ev of this.state.events) {
+      if (ev.t !== 'spawn') continue;
+      const e = this.state.entityById.get(ev.id);
+      if (e && e.kind === 'unit' && e.owner === this.me && !e.summoned) lanes[e.lane]++;
+    }
+    const n = lanes[0] + lanes[1];
+    if (!n) {
+      const prod = me.buildings.some((b) => BUILDINGS[b.defId].kind === 'production' && b.completed && !b.paused);
+      if (!prod && this.state.tick >= C.PREP_TICKS) this.hud.waveFlash('no troops!');
+      return;
+    }
+    this.hud.waveFlash(`sent ${n} ▸`);
+    audio.ui('bell', 0.35);
+  }
+
+  /** Gentle coaching for new players: unspent gold, a hurt champion, standing under enemy towers. */
+  private coach(): void {
+    const t = this.state.tick;
+    if (t % 10 !== 0) return; // twice a second is plenty
+    const me = this.state.players[this.me];
+    const prodDefs = factionBuildings(me.faction).filter((d) => d.kind === 'production' && d.tier <= me.tier);
+    const cheapest = Math.min(...prodDefs.map((d) => d.cost));
+    const prodCount = me.buildings.filter((b) => BUILDINGS[b.defId].kind === 'production').length;
+    const idle = t >= C.sec(4) && me.gold >= cheapest && (prodCount === 0 || me.gold >= Math.max(300, cheapest * 1.6));
+    this.hud.nudgeBuild = idle;
+    if (idle) {
+      if (this.idleGoldSince < 0) this.idleGoldSince = t;
+      if (t - this.idleGoldSince >= C.sec(prodCount === 0 ? 6 : 12) && t - this.lastNag >= C.sec(30)) {
+        this.lastNag = t;
+        this.hud.message(
+          prodCount === 0
+            ? 'Build a troop structure: press 1, then click inside your glowing grid.'
+            : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 1–8).`,
+          'gold',
+        );
+        audio.ui('ui_open', 0.5);
+      }
+    } else this.idleGoldSince = -1;
+
+    const champ = this.state.entityById.get(me.championEntity)!;
+    if (!champ.alive) return;
+    if (champ.hp < champ.maxHp * 0.3 && t - this.lastLowHp >= C.sec(20)) {
+      this.lastLowHp = t;
+      this.hud.message(`${CHAMPIONS[me.champion].name} is badly hurt: pull back to heal near your Nexus.`, 'bad');
+      audio.ui('alarm', 0.35);
+    }
+    if (t - this.lastTowerWarn >= C.sec(25)) {
+      const tower = this.state.entities.find(
+        (e) => e.alive && e.kind === 'structure' && e.team !== me.team && e.damage > 0 && Math.hypot(e.x - champ.x, e.y - champ.y) <= e.range + e.radius + champ.radius,
+      );
+      if (tower && champ.hp < champ.maxHp * 0.75) {
+        this.lastTowerWarn = t;
+        this.hud.message('You are in range of an enemy tower: it hits champions hard. Let your troops go first.', 'bad');
+      }
+    }
+  }
+
   private frame(): void {
     const dt = Math.min(0.1, this.world.engine.getDeltaTime() / 1000);
     if (!this.paused && !this.ended) {
@@ -150,7 +221,9 @@ export class Game {
         for (const bot of this.bots) for (const cmd of bot.think(this.state)) queueCommand(this.state, cmd);
         step(this.state);
         for (const ev of this.state.events) this.onEvent(ev);
+        this.waveCue();
         this.pacingCalls();
+        this.coach();
         this.acc -= C.DT;
         steps++;
         if (this.state.result) break;
@@ -234,6 +307,8 @@ export class Game {
       if (pilot) for (const cmd of pilot.think(this.state)) queueCommand(this.state, cmd);
       step(this.state);
       for (const ev of this.state.events) if (ev.t !== 'attack' && ev.t !== 'hit') this.onEvent(ev);
+      this.waveCue();
+      this.coach();
     }
   }
 
@@ -244,11 +319,13 @@ export class Game {
 
   togglePause(): void {
     this.paused = !this.paused;
+    this.hud.paused = this.paused;
     if (this.paused) this.hud.message('Paused');
   }
 
   setPaused(p: boolean): void {
     this.paused = p;
+    this.hud.paused = p;
   }
 
   // ── Camera ────────────────────────────────────────────────────────────────
@@ -337,6 +414,11 @@ export class Game {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const me = this.state.players[this.me];
     if (k === 'F10' || k === 'F9' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
+    // While a talent / blessing choice is open, 1 and 2 pick it (it's on screen and labelled).
+    if ((k === '1' || k === '2') && this.hud.popupOpen && this.mode.type !== 'build') {
+      this.hud.choosePopup(Number(k) - 1);
+      return;
+    }
     switch (k) {
       case 'q':
         return this.beginCast(0);
@@ -432,7 +514,11 @@ export class Game {
       return;
     }
     if (champ.champ!.cooldowns[slot] > 0) {
-      this.error(`${ab.name} is not ready yet.`);
+      // No chat line: the button already shows the countdown. Shake it with a soft tick.
+      this.hud.shakeSlot(8 + slot);
+      const now = performance.now();
+      if (now - this.lastShakeSound > 400) audio.ui('ui_error', 0.3);
+      this.lastShakeSound = now;
       return;
     }
     if (ab.targeting === 'none') {
@@ -463,7 +549,7 @@ export class Game {
         const { cx, cy } = this.hoverCell(def.size);
         const err = buildError(this.state, me, def.id, cx, cy);
         if (err) {
-          this.error(err[0].toUpperCase() + err.slice(1) + '.');
+          this.error(this.placementReason(def.id, cx, cy, err));
           return;
         }
         this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(cy, def.size) });
@@ -527,6 +613,17 @@ export class Game {
   private inspect(id: number): void {
     const me = this.state.players[this.me];
     this.hud.inspected = id === me.championEntity ? -1 : id;
+  }
+
+  /** Plain-language reason a build can't go where the cursor is. */
+  private placementReason(defId: string, cx: number, cy: number, err: string): string {
+    const def = BUILDINGS[defId];
+    const me = this.state.players[this.me];
+    if (err === 'not enough gold') return `Not enough gold: ${def.name} costs ${def.cost} (you have ${Math.floor(me.gold)}).`;
+    if (err !== 'invalid placement') return err[0].toUpperCase() + err.slice(1) + '.';
+    const inGrid = cx >= 0 && cy >= 0 && cx + def.size <= GRID_CELLS && cy + def.size <= GRID_CELLS;
+    if (!inGrid) return 'Build inside your glowing grid, next to your Nexus.';
+    return 'Something is already built there: pick an empty spot.';
   }
 
   private error(text: string): void {
@@ -640,11 +737,20 @@ export class Game {
     this.ghost.isVisible = false;
     this.rangeRing.isVisible = false;
     this.aoeDisc.isVisible = false;
+    this.ghostTip.style.display = 'none';
     if (!p) return;
     if (this.mode.type === 'build') {
       const def = BUILDINGS[this.mode.defId];
       const { cx, cy } = this.hoverCell(def.size);
-      const ok = !buildError(this.state, me, def.id, cx, cy);
+      const err = buildError(this.state, me, def.id, cx, cy);
+      const ok = !err;
+      if (err) {
+        const t = this.placementReason(def.id, cx, cy, err);
+        if (this.ghostTip.textContent !== t) this.ghostTip.textContent = t;
+        this.ghostTip.style.left = `${this.mouse.x}px`;
+        this.ghostTip.style.top = `${this.mouse.y}px`;
+        this.ghostTip.style.display = 'block';
+      }
       const inGrid = cx >= 0 && cy >= 0 && cx + def.size <= GRID_CELLS && cy + def.size <= GRID_CELLS;
       if (inGrid) {
         this.ghost.position.copyFrom(cellWorld(me.team, cx, cy, def.size));
