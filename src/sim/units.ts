@@ -137,7 +137,7 @@ function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: 
     e.chargeTargetId = target.id;
     bonus *= 2;
   }
-  if ((e.defId === 'undying_legionary' || e.defId === 'augmented_death_knight') && target.kind === 'structure' && hasDoctrine(state, e.owner, 'k_breach')) bonus *= 1.6;
+  if ((e.defId === 'undying_legionary' || e.defId === 'augmented_death_knight') && target.kind === 'structure' && hasDoctrine(state, e.owner, 'k_breach')) bonus *= 1.4;
   const ranged = e.range >= MELEE_LIMIT;
   state.events.push({ t: 'attack', from: e.id, to: target.id, ranged });
   const ab = def.ability;
@@ -145,12 +145,12 @@ function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: 
   if (ab?.kind === 'siege_shot') {
     const delay = C.sec(ab.telegraph);
     const conc = hasDoctrine(state, e.owner, 'k_concussive');
-    const splash = ab.splash + (conc ? 0.6 : 0);
+    const splash = ab.splash + (conc ? 0.4 : 0);
     state.delayed.push({
       id: state.nextId++, at: state.tick + delay, team: e.team, sourceId: e.id, owner: e.owner,
       x: target.x, y: target.y, radius: splash, damage: e.damage * bonus, damageType: e.damageType,
       kind: 'siege_shell', fromChampion: false, isAbility: false, hitsStructures: true,
-      slow: conc ? { value: 0.4, ticks: C.sec(2.5) } : undefined,
+      slow: conc ? { value: 0.3, ticks: C.sec(2.5) } : undefined,
     });
     state.events.push({ t: 'telegraph', x: target.x, y: target.y, radius: splash, ticks: delay, team: e.team, kind: 'siege' });
     return;
@@ -184,10 +184,11 @@ function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: 
     e.chargeTargetId = target.id;
     if (target.kind !== 'structure') {
       addStatus(target, { key: 'horncrest_charge', until: state.tick + C.sec(ab.duration), slow: ab.slow });
-      if (hasDoctrine(state, e.owner, 't_stampede')) addStatus(target, { key: 'stampede', until: state.tick + C.sec(1.2), stun: true });
+      if (hasDoctrine(state, e.owner, 't_stampede')) addStatus(target, { key: 'stampede', until: state.tick + C.sec(1), stun: true });
     }
   }
   if (e.defId === 'clanspear' && target.armor === 'heavy' && target.kind !== 'structure' && hasDoctrine(state, e.owner, 't_spearwall')) {
+    if (target.alive) dealDamage(state, e, target, e.damage * 0.3, e.damageType, { bonusMult: bonus });
     addStatus(target, { key: 'spear_wall', until: state.tick + C.sec(2), slow: 0.45 });
   }
   if (e.defId === 'tyrant_beast' && dealt > 0 && hasDoctrine(state, e.owner, 't_apex')) heal(state, e, dealt * 0.3, e.owner);

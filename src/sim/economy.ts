@@ -186,7 +186,7 @@ export function activateKeystone(state: MatchState, p: Player, x: number, y: num
   if (err) return err;
   const ks = KEYSTONES[p.faction];
   const fast = p.doctrines.includes('k_overclock') || p.doctrines.includes('t_worm');
-  p.keystoneReadyAt = state.tick + C.sec(ks.cooldown - (fast ? 30 : 0));
+  p.keystoneReadyAt = state.tick + C.sec(ks.cooldown - (p.doctrines.includes('t_worm') ? 45 : fast ? 30 : 0));
   if (p.faction === 'karrnath') {
     const proto = p.doctrines.includes('k_overclock');
     state.zones.push({
