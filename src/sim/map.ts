@@ -8,7 +8,11 @@ export const MAP_W = 160;
 export const MID_X = MAP_W / 2;
 export const MAP_H = 64;
 export const CELL = 1.5; // build-grid cell size in world units
-export const GRID_CELLS = 6; // 6 × 6 cells per player
+/** Build area per team: the whole sanctuary plaza, in CELL-sized snapping cells (Castle Fight style: build anywhere
+ * in your base). Cells near the Nexus and the champion spawn are blocked; see isBuildable(). Buildings are not obstacles:
+ * troops and champions walk past them. */
+export const BUILD_COLS = 17;
+export const BUILD_ROWS = 17;
 export const LANE_Y: [number, number] = [14, 50];
 export const LANE_HALF_WIDTH = 3.5;
 
@@ -64,11 +68,39 @@ export const TOWER_POS: Vec2[][][] = ([0, 1] as Team[]).map((team) =>
   ),
 );
 
-/** Top-left corner of each player's build grid (by team; 1v1 has one grid per team). */
+/** Top-left corner of each team's build area. */
 export const GRID_ORIGIN: [Vec2, Vec2] = [
-  { x: 9.5, y: 32 - (GRID_CELLS * CELL) / 2 },
-  { x: MAP_W - 9.5 - GRID_CELLS * CELL, y: 32 - (GRID_CELLS * CELL) / 2 },
+  { x: 0, y: 19.5 },
+  { x: MAP_W - BUILD_COLS * CELL, y: 19.5 },
 ];
+/** Buildings centred north of this line feed the north lane by default, south of it the south lane. */
+export const LANE_SPLIT_Y = 32;
+
+// Sanctuary geometry, written for team 0 and mirrored for team 1 (kept in step with layout.py, which paints it).
+const PLAZA = { cx: 12, cy: 32, hw: 13.5, hh: 13, r: 6 };
+function buildableAt(x: number, y: number): boolean {
+  // inside the plaza (rounded rectangle), with a margin so footprints stay on the paving
+  const qx = Math.abs(x - PLAZA.cx) - PLAZA.hw + PLAZA.r;
+  const qy = Math.abs(y - PLAZA.cy) - PLAZA.hh + PLAZA.r;
+  const sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - PLAZA.r;
+  if (sd > -0.9) return false;
+  if (Math.hypot(x - NEXUS_POS[0].x, y - NEXUS_POS[0].y) < 4.8) return false;
+  if (Math.hypot(x - 10, y - 24) < 2.4) return false; // champion spawn (CHAMPION_SPAWN[0])
+  return true;
+}
+
+const BUILDABLE: boolean[] = [];
+for (let cy = 0; cy < BUILD_ROWS; cy++) {
+  for (let cx = 0; cx < BUILD_COLS; cx++) {
+    BUILDABLE.push(buildableAt(GRID_ORIGIN[0].x + (cx + 0.5) * CELL, GRID_ORIGIN[0].y + (cy + 0.5) * CELL));
+  }
+}
+
+/** Can `team` build on cell (cx, cy) of its build area? Team 1's area is the mirror image of team 0's. */
+export function isBuildable(team: Team, cx: number, cy: number): boolean {
+  if (cx < 0 || cy < 0 || cx >= BUILD_COLS || cy >= BUILD_ROWS) return false;
+  return BUILDABLE[cy * BUILD_COLS + (team === 0 ? cx : BUILD_COLS - 1 - cx)];
+}
 
 export const CHAMPION_SPAWN: [Vec2, Vec2] = [
   { x: 10, y: 24 },

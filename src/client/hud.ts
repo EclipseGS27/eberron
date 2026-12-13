@@ -180,7 +180,7 @@ export class Hud {
       const per = kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 100)}% damage` : `+${Math.round(C.ARMORY_HP * 100)}% HP`;
       if (lvl >= C.ARMORY_MAX) return `<h4>${name} III</h4>Fully researched: all your new troops have ${kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 300)}% damage` : `+${Math.round(C.ARMORY_HP * 300)}% HP`}.`;
       const err = armoryError(this.player, kind);
-      return `<h4>Research ${name} ${['I', 'II', 'III'][lvl]} <span class="hk">(${kind === 'weapons' ? 'A' : 'D'})</span></h4>${this.cost(armoryCost(lvl))}Army-wide: every troop you send from now on gets ${per} per level (now level ${lvl}).\n<span class="muted">Level ${lvl + 1} needs Tier ${['I', 'II', 'III'][lvl]}. The best use of spare gold once your grid is full.</span>${err && err !== 'not enough gold' ? `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>` : ''}`;
+      return `<h4>Research ${name} ${['I', 'II', 'III'][lvl]} <span class="hk">(${kind === 'weapons' ? 'A' : 'D'})</span></h4>${this.cost(armoryCost(lvl))}Army-wide: every troop you send from now on gets ${per} per level (now level ${lvl}).\n<span class="muted">Level ${lvl + 1} needs Tier ${['I', 'II', 'III'][lvl]}. The best use of spare gold once your army is near the population cap.</span>${err && err !== 'not enough gold' ? `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>` : ''}`;
     };
     this.tip(this.els.armW, armTip('weapons'));
     this.tip(this.els.armA, armTip('armor'));

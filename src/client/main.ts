@@ -1,6 +1,6 @@
 // Entry point: lobby → loading screen → match → victory/defeat and score screen. WC3-style menus.
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, validateContent } from '../content';
-import { GRID_CELLS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
+import { BUILD_COLS, BUILD_ROWS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } from '../sim/types';
 import * as C from '../sim/constants';
 import { audio, type AudioSettings } from './audio';
@@ -39,13 +39,13 @@ let game: Game | null = null;
 
 const HELP = `
   <b>Goal</b>: destroy the enemy Nexus. Break an outer gate, then the inner gate, to expose it.<br>
-  <b>Build</b>: 1–8 or click a structure on the command card, then click your grid. The top two rows feed the north lane, the bottom two the south lane; the middle row joins whichever lane has fewer of your structures. Hold Shift to place several. Press the hotkey twice to quick-build in the next free slot without moving the camera.<br>
+  <b>Build</b>: 1–8 or click a structure on the command card, then click anywhere on your base plaza (not right next to the Nexus). Structures in the northern half of your base feed the north lane, those in the southern half the south lane; change a structure's lane any time with L. Hold Shift to place several. Press the hotkey twice to quick-build near the front of your base without moving the camera.<br>
   <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
   <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, S stop. Abilities Q W E R; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
   <b>Tiers</b>: T unlocks the next tier (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
   <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: hover the icons.<br>
-  <b>Armory</b>: A researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), D researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your grid is full.<br>
+  <b>Armory</b>: A researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), D researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your army is near the population cap.<br>
   <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
   <b>Gates &amp; Nexus</b>: each gate you break knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus, each tower ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%.<br>
   <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
@@ -96,7 +96,7 @@ function mapPreview(): HTMLCanvasElement {
   }
   GRID_ORIGIN.forEach((o, i) => {
     g.fillStyle = i ? 'rgba(255,90,74,0.35)' : 'rgba(63,169,255,0.35)';
-    g.fillRect(o.x * s, o.y * s, GRID_CELLS * CELL * s, GRID_CELLS * CELL * s);
+    g.fillRect(o.x * s, o.y * s, BUILD_COLS * CELL * s, BUILD_ROWS * CELL * s);
   });
   g.fillStyle = '#e2b8ff';
   g.beginPath();
@@ -379,7 +379,7 @@ function endTips(s: MatchState, won: boolean): string {
   const income = me.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length;
   const deaths = s.entityById.get(me.championEntity)!.champ!.deaths;
   if (prod < 3) tips.push('Build more troop structures early: every one adds soldiers to <i>every</i> wave.');
-  if (unspent > 600) tips.push(`You finished with ${Math.round(unspent)} gold unspent. Gold in the bank does nothing: spend it as it arrives (Armory research A / D once your grid is full).`);
+  if (unspent > 600) tips.push(`You finished with ${Math.round(unspent)} gold unspent. Gold in the bank does nothing: spend it as it arrives (Armory research A / D once your army is near the population cap).`);
   if (s.tick > C.sec(420) && me.armory.weapons + me.armory.armor === 0) tips.push('Research Weapons (A) and Armor (D): every level makes your whole army stronger.');
   if (st.unitsSpawned < foe.stats.unitsSpawned * 0.75) tips.push(`The computer sent ${foe.stats.unitsSpawned} troops to your ${st.unitsSpawned}. Out-produce it with more buildings and upgrades.`);
   if (me.tier < 3 && s.tick > C.TIER3_TIME + C.sec(60)) tips.push('Unlock higher tiers (T) for stronger troops; Tier III also opens your Keystone.');

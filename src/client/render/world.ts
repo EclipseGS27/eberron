@@ -18,7 +18,7 @@ import {
   Vector3,
   type AbstractMesh,
 } from '@babylonjs/core';
-import { CELL, GRID_CELLS, GRID_ORIGIN, MAP_H, MAP_W } from '../../sim/map';
+import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, LANE_SPLIT_Y, MAP_H, MAP_W, isBuildable } from '../../sim/map';
 import type { Team } from '../../sim/types';
 import { mat } from './placeholders';
 import { Battlefield } from './battlefield';
@@ -86,35 +86,38 @@ export class World {
     this.updateCamera();
   }
 
-  /** Build-grid lines (shown for the local team while placing). The battlefield itself loads in loadBattlefield(). */
+  /** Build-area overlay (shown for the local team while placing): every buildable cell, the north/south split and
+   * N/S labels. The battlefield itself loads in loadBattlefield(). */
   private buildMap(): void {
     const s = this.scene;
     for (const team of [0, 1] as Team[]) {
       const o = GRID_ORIGIN[team];
       const lines: Vector3[][] = [];
-      for (let i = 0; i <= GRID_CELLS; i++) {
-        lines.push([toWorld(o.x + i * CELL, o.y, 0.04), toWorld(o.x + i * CELL, o.y + GRID_CELLS * CELL, 0.04)]);
-        lines.push([toWorld(o.x, o.y + i * CELL, 0.04), toWorld(o.x + GRID_CELLS * CELL, o.y + i * CELL, 0.04)]);
+      const at = (cx: number, cy: number) => toWorld(o.x + cx * CELL, o.y + cy * CELL, 0.04);
+      for (let cy = 0; cy <= BUILD_ROWS; cy++) {
+        for (let cx = 0; cx <= BUILD_COLS; cx++) {
+          const here = isBuildable(team, cx, cy);
+          // edge above this cell, and edge left of it, where either neighbour is buildable
+          if (cx < BUILD_COLS && (here || isBuildable(team, cx, cy - 1))) lines.push([at(cx, cy), at(cx + 1, cy)]);
+          if (cy < BUILD_ROWS && (here || isBuildable(team, cx - 1, cy))) lines.push([at(cx, cy), at(cx, cy + 1)]);
+        }
       }
       const ls = MeshBuilder.CreateLineSystem('gridlines', { lines }, s);
       ls.color = team === 0 ? new Color3(0.55, 0.95, 1) : new Color3(1, 0.85, 0.55);
-      ls.alpha = 0.3;
+      ls.alpha = 0.22;
       ls.isPickable = false;
-      // Lane split: the top two rows feed the north lane, the bottom two the south lane, the middle row is flexible.
-      const y1 = o.y + 2 * CELL;
-      const y2 = o.y + 4 * CELL;
+      // Lane split: buildings north of this line feed the north lane, south of it the south lane.
+      const x0 = o.x - 0.4;
+      const x1 = o.x + BUILD_COLS * CELL + 0.4;
       const split = MeshBuilder.CreateLineSystem('gridsplit', {
-        lines: [
-          [toWorld(o.x - 0.6, y1, 0.06), toWorld(o.x + GRID_CELLS * CELL + 0.6, y1, 0.06)],
-          [toWorld(o.x - 0.6, y2, 0.06), toWorld(o.x + GRID_CELLS * CELL + 0.6, y2, 0.06)],
-        ],
+        lines: [[toWorld(x0, LANE_SPLIT_Y, 0.06), toWorld(x1, LANE_SPLIT_Y, 0.06)]],
       }, s);
       split.color = new Color3(1, 0.9, 0.45);
-      split.alpha = 0.75;
+      split.alpha = 0.8;
       split.isPickable = false;
       split.parent = ls;
-      for (const [label, y] of [['N', o.y + CELL], ['S', o.y + 5 * CELL]] as const) {
-        const plane = MeshBuilder.CreatePlane('gridlabel', { size: 2 }, s);
+      for (const [label, y] of [['N', LANE_SPLIT_Y - 2.2], ['S', LANE_SPLIT_Y + 2.2]] as const) {
+        const plane = MeshBuilder.CreatePlane('gridlabel', { size: 2.4 }, s);
         const tex = new DynamicTexture('gridlabelTex', { width: 64, height: 64 }, s, false);
         tex.hasAlpha = true;
         tex.drawText(label, null, 50, 'bold 48px serif', '#ffe9a0', 'transparent', true);
@@ -124,13 +127,14 @@ export class World {
         m.disableLighting = true;
         m.useAlphaFromDiffuseTexture = true;
         plane.material = m;
-        // On the lane-facing edge of the grid (the Nexus model hides the other side).
-        const lx = team === 0 ? o.x + GRID_CELLS * CELL + 1.1 : o.x - 1.1;
+        // On the field-facing edge of the base.
+        const lx = team === 0 ? x1 + 1.2 : x0 - 1.2;
         plane.position.copyFrom(toWorld(lx, y, 0.08));
         plane.rotation.x = Math.PI / 2;
         plane.isPickable = false;
         plane.parent = ls;
       }
+      ls.setEnabled(false);
       this.gridMeshes.push(ls as unknown as Mesh);
     }
   }

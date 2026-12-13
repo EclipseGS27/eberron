@@ -2,7 +2,7 @@
 import { BUILDINGS, KEYSTONES, UNITS, doctrineChoices } from '../content';
 import * as C from './constants';
 import { addShield, dealDamage } from './combat';
-import { GRID_CELLS, LANE_Y, cellCenter } from './map';
+import { CELL, GRID_ORIGIN, LANE_SPLIT_Y, LANE_Y, cellCenter, isBuildable } from './map';
 import { nextRandom } from './rng';
 import type { SpatialHash } from './spatial';
 import { incomePerSecond, popUsed, spawnUnit } from './state';
@@ -18,9 +18,20 @@ export function buildingAt(p: Player, cx: number, cy: number): Building | undefi
 export function canPlace(p: Player, defId: string, cx: number, cy: number): boolean {
   const def = BUILDINGS[defId];
   if (!def) return false;
-  if (cx < 0 || cy < 0 || cx + def.size > GRID_CELLS || cy + def.size > GRID_CELLS) return false;
-  for (let y = cy; y < cy + def.size; y++) for (let x = cx; x < cx + def.size; x++) if (buildingAt(p, x, y)) return false;
+  for (let y = cy; y < cy + def.size; y++) for (let x = cx; x < cx + def.size; x++) if (!isBuildable(p.team, x, y) || buildingAt(p, x, y)) return false;
   return true;
+}
+
+/** The lane a new building feeds: by which half of the base it stands in; one straddling the middle joins the lane
+ * with fewer of your troop structures. */
+export function defaultLane(p: Player, cy: number, size: number): Lane {
+  const y = GRID_ORIGIN[p.team].y + (cy + size / 2) * CELL;
+  if (Math.abs(y - LANE_SPLIT_Y) < CELL) {
+    const n = [0, 0];
+    for (const b of p.buildings) if (BUILDINGS[b.defId].kind === 'production') n[b.lane]++;
+    return n[1] < n[0] ? 1 : 0;
+  }
+  return y < LANE_SPLIT_Y ? 0 : 1;
 }
 
 export function upgradeCost(defId: string): number {

@@ -4,7 +4,9 @@ import { BUILDINGS, CHAMPIONS, KEYSTONES, doctrineChoices, factionBuildings, typ
 import * as C from './constants';
 import { canTarget } from './combat';
 import { armoryCost, armoryError, buildError, canPlace, keystoneError, tierUnlockCost, tierUnlockTime, upgradeError } from './economy';
-import { CHAMPION_SPAWN, GATE_X, GRID_CELLS, LANE_Y, MID_X, inBase } from './map';
+import { BUILD_COLS, BUILD_ROWS, CELL, CHAMPION_SPAWN, GATE_X, GRID_ORIGIN, LANE_Y, MAP_W, MID_X, inBase } from './map';
+
+const BOT_MAX_BUILDINGS = 10;
 import { Rng } from './rng';
 import type { BotDifficulty, Command, Entity, Lane, MatchState, Player, Team } from './types';
 
@@ -65,20 +67,22 @@ export class Bot {
     }
 
     const defs = factionBuildings(p.faction);
-    const slot = this.freeSlot(p);
+    const lane = this.pickLane(state, p);
+    // The base has room for far more, but the bot settles at a compact army base and then spends on upgrades.
+    const slot = p.buildings.length < BOT_MAX_BUILDINGS ? this.freeSlot(p, lane) : null;
     const keystone = defs.find((d) => d.kind === 'keystone')!;
     if (this.profile.keystone && slot && !buildError(state, p, keystone.id, slot.x, slot.y)) {
-      out.push({ type: 'build', player: me, defId: keystone.id, cellX: slot.x, cellY: slot.y, lane: this.pickLane(state, p) });
+      out.push({ type: 'build', player: me, defId: keystone.id, cellX: slot.x, cellY: slot.y, lane });
       return;
     }
     if (slot) {
       const choice = this.chooseBuilding(state, p, defs);
       if (choice && p.gold >= choice.cost) {
-        out.push({ type: 'build', player: me, defId: choice.id, cellX: slot.x, cellY: slot.y, lane: this.pickLane(state, p) });
+        out.push({ type: 'build', player: me, defId: choice.id, cellX: slot.x, cellY: slot.y, lane });
       }
       return;
     }
-    // Grid full: replace outdated tier-1 production, or upgrade.
+    // Base full: replace outdated tier-1 production, or upgrade.
     const t1 = p.buildings
       .filter((b) => BUILDINGS[b.defId].tier === 1 && BUILDINGS[b.defId].kind === 'production')
       .sort((a, b) => a.level - b.level);
@@ -89,7 +93,7 @@ export class Bot {
       return;
     }
     if (this.profile.upgrades) {
-      // Armory research once the grid is full: alternate weapons / armor, keep a little gold for upgrades.
+      // Armory research once the base is full: alternate weapons / armor, keep a little gold for upgrades.
       const kind = p.armory.weapons <= p.armory.armor ? 'weapons' : 'armor';
       if (!armoryError(p, kind) && p.gold >= armoryCost(p.armory[kind]) + (this.rng.next() < 0.5 ? 0 : 150)) {
         out.push({ type: 'armory', player: me, kind });
@@ -113,12 +117,26 @@ export class Bot {
     return scores.indexOf(Math.max(...scores));
   }
 
-  private freeSlot(p: Player): { x: number; y: number } | null {
-    // 3×3 slots of 2×2 footprints, front column first.
-    const cols = p.team === 0 ? [4, 2, 0] : [0, 2, 4];
-    for (const x of cols) for (const y of [2, 0, 4]) if (canPlace(p, factionBuildings(p.faction)[0].id, x, y)) return { x, y };
-    for (let y = 0; y < GRID_CELLS - 1; y++) for (let x = 0; x < GRID_CELLS - 1; x++) if (canPlace(p, factionBuildings(p.faction)[0].id, x, y)) return { x, y };
-    return null;
+  /** A free 2×2 spot in the lane's half of the base, packed outward from a point near the front of the plaza. */
+  private freeSlot(p: Player, lane: Lane): { x: number; y: number } | null {
+    const id = factionBuildings(p.faction)[0].id;
+    const o = GRID_ORIGIN[p.team];
+    const fx = p.team === 0 ? 17 : MAP_W - 17;
+    const fy = lane === 0 ? 26 : 38;
+    let best: { x: number; y: number } | null = null;
+    let bestD = Infinity;
+    for (let y = 0; y < BUILD_ROWS - 1; y++) {
+      for (let x = 0; x < BUILD_COLS - 1; x++) {
+        // even cells only, so the bot's buildings sit in tidy rows
+        if (x % 2 || y % 2 || !canPlace(p, id, x, y)) continue;
+        const d = Math.hypot(o.x + (x + 1) * CELL - fx, o.y + (y + 1) * CELL - fy);
+        if (d < bestD) {
+          bestD = d;
+          best = { x, y };
+        }
+      }
+    }
+    return best;
   }
 
   private chooseBuilding(state: MatchState, p: Player, defs: BuildingDef[]): BuildingDef | null {

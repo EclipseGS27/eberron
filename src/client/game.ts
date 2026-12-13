@@ -3,12 +3,12 @@ import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, KEYSTONES, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
-import { armoryCost, armoryError, buildError, buildingAt, tierUnlockCost, tierUnlockTime, upgradeError } from '../sim/economy';
-import { CELL, GRID_CELLS, MAP_H, MAP_W, worldToCell } from '../sim/map';
+import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, tierUnlockCost, tierUnlockTime, upgradeError } from '../sim/economy';
+import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
-import { createMatch } from '../sim/state';
-import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState, Player } from '../sim/types';
+import { createMatch, popUsed } from '../sim/state';
+import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '../sim/types';
 import { audio } from './audio';
 import { Hud, fmtTime } from './hud';
 import { SoundDirector } from './sounds';
@@ -125,7 +125,7 @@ export class Game {
     this.aoeDisc.rotation.x = Math.PI / 2;
     this.aoeDisc.material = mat(scene, '#ffe36b', 0.8, 0.25);
     this.aoeDisc.isVisible = false;
-    world.gridMeshes.forEach((m, i) => m.setEnabled(i === me.team));
+    world.gridMeshes.forEach((m) => m.setEnabled(false)); // shown while placing a building
 
     this.bindInput();
     const spawn = this.state.entityById.get(me.championEntity)!;
@@ -193,8 +193,8 @@ export class Game {
         this.lastNag = t;
         this.hud.message(
           prodCount === 0
-            ? 'Build a troop structure: press 1, then click inside your glowing grid.'
-            : me.buildings.length * 4 >= GRID_CELLS * GRID_CELLS
+            ? 'Build a troop structure: press 1, then click anywhere on your base plaza.'
+            : popUsed(this.state, this.me) >= C.POP_CAP - 6
               ? `${Math.floor(me.gold)} gold unspent: research Weapons (A) or Armor (D), or upgrade structures (U).`
               : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 1–8).`,
           'gold',
@@ -534,6 +534,8 @@ export class Game {
     this.hud.activeBlueprint = m.type === 'build' ? m.defId : null;
     this.hud.activeSlot = m.type === 'cast' ? m.slot : -1;
     this.hud.keystoneTargeting = m.type === 'keystone';
+    const me = this.state.players[this.me];
+    this.world.gridMeshes.forEach((g, i) => g.setEnabled(m.type === 'build' && i === me.team));
   }
 
   private toggleBlueprint(defId: string): void {
@@ -552,15 +554,29 @@ export class Game {
     this.setMode({ type: 'build', defId });
   }
 
-  /** Place a structure in the first free 2×2 slot (front column first; middle row joins the weaker lane). */
+  /** Place a structure at the free spot nearest the front of the base, in the half whose lane has fewer troop structures. */
   private quickBuild(defId: string): void {
     const me = this.state.players[this.me];
     const def = BUILDINGS[defId];
-    const cols = me.team === 0 ? [4, 2, 0] : [0, 2, 4];
-    for (const cx of cols) {
-      for (const cy of [0, 4, 2]) {
+    const n = [0, 0];
+    for (const b of me.buildings) if (BUILDINGS[b.defId].kind === 'production') n[b.lane]++;
+    const lane: Lane = n[1] < n[0] ? 1 : 0;
+    const o = GRID_ORIGIN[me.team];
+    const fx = me.team === 0 ? 17 : MAP_W - 17;
+    const spots: { cx: number; cy: number; d: number }[] = [];
+    for (let cy = 0; cy <= BUILD_ROWS - def.size; cy++) {
+      for (let cx = 0; cx <= BUILD_COLS - def.size; cx++) {
+        if (!canPlace(me, defId, cx, cy)) continue;
+        const y = o.y + (cy + def.size / 2) * CELL;
+        const wrongHalf = (y < 32) !== (lane === 0);
+        spots.push({ cx, cy, d: Math.hypot(o.x + (cx + def.size / 2) * CELL - fx, y - (lane === 0 ? 26 : 38)) + (wrongHalf ? 100 : 0) });
+      }
+    }
+    spots.sort((a, b) => a.d - b.d);
+    for (const { cx, cy } of spots) {
+      {
         if (buildError(this.state, me, defId, cx, cy)) continue;
-        this.issue({ type: 'build', player: this.me, defId, cellX: cx, cellY: cy, lane: defaultLane(cy, def.size, me) });
+        this.issue({ type: 'build', player: this.me, defId, cellX: cx, cellY: cy, lane: defaultLane(me, cy, def.size) });
         audio.play('build_start', { vol: 0.9, bus: 'ui' });
         const c = cellWorld(me.team, cx, cy, def.size);
         this.floatText(c.x, MAP_H - c.z, def.name, 'good');
@@ -619,7 +635,7 @@ export class Game {
           this.error(this.placementReason(def.id, cx, cy, err));
           return;
         }
-        this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(cy, def.size, me) });
+        this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(me, cy, def.size) });
         audio.play('build_start', { vol: 0.9, bus: 'ui' });
         if (!shift) this.setMode({ type: 'none' });
         return;
@@ -643,7 +659,7 @@ export class Game {
       default: {
         // Select own building under cursor, else inspect any unit or structure (WC3 click-select).
         const { cx, cy } = worldToCell(me.team, p.x, p.y);
-        const b = cx >= 0 && cy >= 0 && cx < GRID_CELLS && cy < GRID_CELLS ? buildingAt(me, cx, cy) : undefined;
+        const b = cx >= 0 && cy >= 0 && cx < BUILD_COLS && cy < BUILD_ROWS ? buildingAt(me, cx, cy) : undefined;
         if (b) {
           this.selectBuilding(b.id);
           audio.ui('ui_select', 0.6);
@@ -688,8 +704,9 @@ export class Game {
     const me = this.state.players[this.me];
     if (err === 'not enough gold') return `Not enough gold: ${def.name} costs ${def.cost} (you have ${Math.floor(me.gold)}).`;
     if (err !== 'invalid placement') return err[0].toUpperCase() + err.slice(1) + '.';
-    const inGrid = cx >= 0 && cy >= 0 && cx + def.size <= GRID_CELLS && cy + def.size <= GRID_CELLS;
-    if (!inGrid) return 'Build inside your glowing grid, next to your Nexus.';
+    let open = true;
+    for (let y = cy; y < cy + def.size; y++) for (let x = cx; x < cx + def.size; x++) if (!isBuildable(me.team, x, y)) open = false;
+    if (!open) return 'Build on your base plaza, away from the Nexus.';
     return 'Something is already built there: pick an empty spot.';
   }
 
@@ -828,8 +845,8 @@ export class Game {
         this.ghostTip.style.top = `${this.mouse.y}px`;
         this.ghostTip.style.display = 'block';
       }
-      const inGrid = cx >= 0 && cy >= 0 && cx + def.size <= GRID_CELLS && cy + def.size <= GRID_CELLS;
-      if (inGrid) {
+      const inArea = cx >= 0 && cy >= 0 && cx + def.size <= BUILD_COLS && cy + def.size <= BUILD_ROWS;
+      if (inArea) {
         this.ghost.position.copyFrom(cellWorld(me.team, cx, cy, def.size));
         this.ghost.position.y = 0.3;
       } else {
@@ -875,17 +892,4 @@ export class Game {
     this.rangeRing.dispose();
     this.aoeDisc.dispose();
   }
-}
-
-/** Top half of the grid feeds the north lane, bottom half the south lane. */
-export function defaultLane(cy: number, size: number, p?: Player): Lane {
-  const mid = cy + size / 2;
-  // Top rows feed the north lane, bottom rows the south lane; the middle row goes to whichever lane has fewer
-  // of your troop structures (the 6×6 grid has three rows of 2×2 slots).
-  if (p && Math.abs(mid - GRID_CELLS / 2) < 0.5) {
-    const n = [0, 0];
-    for (const b of p.buildings) if (BUILDINGS[b.defId].kind === 'production') n[b.lane]++;
-    return n[1] < n[0] ? 1 : 0;
-  }
-  return mid <= GRID_CELLS / 2 ? 0 : 1;
 }

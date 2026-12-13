@@ -15,7 +15,8 @@ import {
 } from '../src/sim';
 import * as C from '../src/sim/constants';
 import { dealDamage, kill } from '../src/sim/combat';
-import { isPulseTick } from '../src/sim/economy';
+import { canPlace, defaultLane, isPulseTick } from '../src/sim/economy';
+import { BUILD_COLS, isBuildable } from '../src/sim/map';
 import { spawnUnit } from '../src/sim/state';
 
 function newMatch(seed = 1): MatchState {
@@ -68,6 +69,21 @@ describe('simulation', () => {
     queueCommand(s, { type: 'build', player: 0, defId: 'ossuary_forge', cellX: 0, cellY: 0, lane: 0 });
     step(s);
     expect(s.players[0].buildings.length).toBe(0);
+    expect(s.rejected.length).toBe(1);
+  });
+
+  it('lets players build anywhere on their plaza, mirrored per team, with lanes by base half', () => {
+    const s = newMatch();
+    const [p0, p1] = s.players;
+    expect(canPlace(p0, 'ossuary_forge', 10, 0)).toBe(true);
+    expect(canPlace(p0, 'ossuary_forge', 3, 7)).toBe(false); // the Nexus
+    expect(canPlace(p1, 'hunter_camp', BUILD_COLS - 12, 0)).toBe(true);
+    for (let y = 0; y < 17; y++) for (let x = 0; x < BUILD_COLS; x++) expect(isBuildable(1, BUILD_COLS - 1 - x, y)).toBe(isBuildable(0, x, y));
+    queueCommand(s, { type: 'build', player: 0, defId: 'ossuary_forge', cellX: 10, cellY: 0, lane: defaultLane(p0, 0, 2) });
+    queueCommand(s, { type: 'build', player: 0, defId: 'ossuary_forge', cellX: 10, cellY: 12, lane: defaultLane(p0, 12, 2) });
+    queueCommand(s, { type: 'build', player: 0, defId: 'ossuary_forge', cellX: 11, cellY: 12, lane: 0 }); // overlaps
+    step(s);
+    expect(p0.buildings.map((b) => b.lane)).toEqual([0, 1]);
     expect(s.rejected.length).toBe(1);
   });
 

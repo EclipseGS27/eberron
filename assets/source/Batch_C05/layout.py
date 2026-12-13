@@ -22,7 +22,6 @@ MAP_W, MAP_H = 160, 64
 MID = MAP_W / 2  # the central crossing
 D = MAP_W - 96  # extra length of the contested field compared with the first (96-unit) layout
 LANE_HW = 3.5
-GRID = [(9.5, 27.5), (MAP_W - 18.5, 27.5)]  # build-grid top-left corners, 9 x 9
 NEXUS = [(6, 32), (MAP_W - 6, 32)]
 GATE_X = [(38, 29), (MAP_W - 38, MAP_W - 29)]
 LANE_Y = (14, 50)
@@ -365,7 +364,17 @@ K = [('kobelisk', 23.6, 32, 0), ('kbrazier', 1.8, 21.5, 0), ('kbrazier', 1.8, 42
      ('klamp', 8.6, 26.4, 0), ('klamp', 19.4, 26.4, 3.14), ('klamp', 8.6, 37.6, 0), ('klamp', 19.4, 37.6, 3.14),
      ('kcrates', 2.5, 46.5, .4), ('kcrates', 3.0, 17.6, -.3), ('kcrates', 25.8, 44.2, 1.2), ('kobelisk', 8, 47.5, 0),
      ('klamp', 26.8, 26.0, 0), ('klamp', 26.8, 38.0, 0)]
+def on_build_area(x, y):
+    """Players may build anywhere on their plaza (see isBuildable in src/sim/map.ts): keep dressing off it."""
+    for (cx, cy, hw, hh, r) in PLAZA:
+        if sc(rrect(np.array([x]), np.array([y]), cx, cy, hw, hh, r)) < .4:
+            return True
+    return False
+
+
 for nm, x, y, rot in K:
+    if on_build_area(x, y):
+        continue
     LY.add(nm, x, y, rot, 1.0, r=.8, h=3)
 T = [('ttotem', 72.4, 32, 0), ('tfire', 94.0, 22.5, 0), ('tfire', 94.0, 41.5, 0), ('ttent', 93.5, 18.8, .3), ('ttent', 93.8, 45.5, -.2),
      ('ttent', 89.5, 46.8, 1.0), ('track', 89.8, 18.2, .2), ('track', 75.0, 44.4, -.4),
@@ -373,6 +382,8 @@ T = [('ttotem', 72.4, 32, 0), ('tfire', 94.0, 22.5, 0), ('tfire', 94.0, 41.5, 0)
      ('ttotem', 76.6, 26.4, 0), ('ttotem', 76.6, 37.6, 0), ('ttotem', 87.4, 26.4, 0), ('ttotem', 87.4, 37.6, 0),
      ('tskeleton', 82.5, 58.0, .05)]
 for nm, x, y, rot in T:  # coordinates written for the 96-unit map: shift east with the sanctuary
+    if on_build_area(x + D, y):
+        continue
     LY.add(nm, x + D, y, rot, 1.0, r=.8 if nm != 'tskeleton' else 4.5, h=2.5)
 
 # ---- the central crossing: ruined rotunda, anchor stones, crystal fonts
@@ -643,31 +654,6 @@ def paint(region, ppu, fine=True):
                 fl = lerp(fl, lerp(G_DEEP, G_MID, .5), smooth(-1.4, 0, sd) * smooth(.45, .6, vnoise(X, Y, 1.5, 6)))
             col = np.where(inside[..., None], fl, col)
             col = col * (1 - .3 * smooth(.5, 0, np.abs(sd)) * (sd > 0))[..., None]
-
-        # --- build grids
-        for t, (gx, gy) in enumerate(GRID):
-            lx, ly = X - gx, Y - gy
-            ins = (lx > -.45) & (lx < 9.45) & (ly > -.45) & (ly < 9.45)
-            inner = (lx > 0) & (lx < 9) & (ly > 0) & (ly < 9)
-            if t == 0:
-                cell = lerp(C('5b6472'), C('6c7482'), vnoise(X, Y, 1.5, 2))
-                fx, fy = (lx / 1.5) % 1, (ly / 1.5) % 1
-                jt = np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy)) * 1.5
-                cell = cell * (1 + .1 * (np.where(fx < .5, 1, -1) * smooth(.1, 0, np.minimum(fx, 1 - fx) * 1.5)))[..., None]
-                cell = lerp(cell, KMORTAR, smooth(.06, .02, jt))
-                frame = lerp(C('8c939c'), C('7a828c'), vnoise(X, Y, 3, 3))
-                runes = (np.sin((lx + ly) * 9) > .6) & ((np.abs(lx + .22) < .1) | (np.abs(lx - 9.22) < .1) | (np.abs(ly + .22) < .1) | (np.abs(ly - 9.22) < .1))
-                frame = np.where(runes[..., None], CYAN * .85, frame)
-            else:
-                cell = lerp(C('a58254'), C('b8935f'), vnoise(X, Y, 1.5, 2))
-                fx, fy = (lx / 1.5) % 1, (ly / 1.5) % 1
-                jt = np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy)) * 1.5
-                cell = lerp(cell, C('7b5a36'), smooth(.05, .015, jt))
-                pl = np.floor(np.where((lx < 0) | (lx > 9), ly, lx) / .7)
-                frame = lerp(C('6e4a2e'), C('85593a'), (pl % 3) / 2)
-                frame = frame * (.85 + .15 * vnoise(X * 3, Y * .5, 3, 5))[..., None]
-            col = np.where(ins[..., None], np.where(inner[..., None], cell, frame), col)
-            col = col * (1 - .3 * smooth(.35, 0, np.minimum(np.abs(np.maximum(np.abs(lx - 4.5), np.abs(ly - 4.5)) - 4.95), 9)) * ~ins)[..., None]
 
         # --- spring pool rim
         px, py, pr = POOL

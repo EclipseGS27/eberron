@@ -23,7 +23,7 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 | Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
 | Q W E R | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
 | S | Stop |
-| 1–8 | Building blueprint; click a grid cell to place, right-click to cancel. Press the key twice to quick-build in the next free slot |
+| 1–8 | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
 | T | Unlock the next tier |
@@ -74,7 +74,7 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 
 ### What's in
 
-- **Economy:** gold income, a 6×6 build grid (top rows feed the north lane, bottom rows the south, the middle row the weaker lane), tier unlocks (T2 at 1:30, T3 at 4:30), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
+- **Economy:** gold income, free building anywhere on your base plaza, Castle Fight style, snapped to 1.5-unit cells and kept clear of the Nexus (structures in the northern half feed the north lane, the southern half the south lane, L switches), tier unlocks (T2 at 1:30, T3 at 4:30), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
 - **Armory:** army-wide Weapons (+8% damage) and Armor (+10% HP) research, three levels each (300 / 550 / 850 gold, level n needs Tier n). This is the late-game gold sink.
 - **Map:** two lanes, two gates per lane per side (the inner gate is only exposed once the outer one falls), one defensive tower behind each gate, and the Nexus. Every gate that falls knocks 8% off its Nexus, every tower 5%, so the Nexus bar tracks the whole match.
 - **Combat:** damage types × armor, shields, slows, stuns, splash, chain lightning, delayed artillery shells with telegraphs, and flankers that dive the backline.
