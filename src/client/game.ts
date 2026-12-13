@@ -488,7 +488,7 @@ export class Game {
         return this.centerOn(c.x, c.y);
       }
       case 'F1':
-        return this.centerOn(me.team === 0 ? 16 : 80, 32);
+        return this.centerOn(me.team === 0 ? 16 : MAP_W - 16, 32);
       case 'F2': {
         const gate = this.state.entities
           .filter((g) => g.alive && g.team === me.team && g.kind === 'structure' && g.hp < g.maxHp)

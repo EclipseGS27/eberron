@@ -1,5 +1,5 @@
 // 2D minimap: lanes, structures, armies, champions, anchor and the camera view.
-import { LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W, GRID_ORIGIN, GRID_CELLS, CELL } from '../sim/map';
+import { BASE_LINE, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W, GRID_ORIGIN, GRID_CELLS, CELL } from '../sim/map';
 import type { MatchState, Team } from '../sim/types';
 import { GROUND_TEXTURE } from './render/battlefield';
 
@@ -58,9 +58,9 @@ export class Minimap {
     g.fillStyle = '#4a5538';
     g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = '#5b5f62';
-    g.fillRect(0, 0, 29 * SCALE, c.height);
+    g.fillRect(0, 0, BASE_LINE[0] * SCALE, c.height);
     g.fillStyle = '#7a6248';
-    g.fillRect(67 * SCALE, 0, 29 * SCALE, c.height);
+    g.fillRect(BASE_LINE[1] * SCALE, 0, (MAP_W - BASE_LINE[1]) * SCALE, c.height);
     g.strokeStyle = '#a8977a';
     g.lineWidth = LANE_HALF_WIDTH * 2 * SCALE;
     g.lineJoin = 'round';

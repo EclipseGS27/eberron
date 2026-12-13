@@ -3,7 +3,7 @@
   <venv>/bin/python -I layout.py      ->  assets/env/terrain_core.webp, terrain_outer.webp, detail.webp, layout.json
                                           and _height.npy (read by terrain.py, which builds terrain.glb)
 
-Everything here is in sim coordinates: x grows east (0..96), y grows south (0..64), heights in map units.
+Everything here is in sim coordinates: x grows east (0..160), y grows south (0..64), heights in map units.
 The play rectangle stays exactly flat at height 0 (units walk on the y=0 plane); everything around it is dressing:
 a forested plateau behind cliffs to the north, west and east, and a river ravine with a waterfall to the south.
 """
@@ -18,27 +18,31 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath(os.path.join(HERE, '..', '..', 'env'))
 os.makedirs(OUT, exist_ok=True)
 
-MAP_W, MAP_H = 96, 64
+MAP_W, MAP_H = 160, 64
+MID = MAP_W / 2  # the central crossing
+D = MAP_W - 96  # extra length of the contested field compared with the first (96-unit) layout
 LANE_HW = 3.5
-GRID = [(9.5, 27.5), (77.5, 27.5)]  # build-grid top-left corners, 9 x 9
-NEXUS = [(6, 32), (90, 32)]
-GATE_X = [(38, 29), (58, 67)]
+GRID = [(9.5, 27.5), (MAP_W - 18.5, 27.5)]  # build-grid top-left corners, 9 x 9
+NEXUS = [(6, 32), (MAP_W - 6, 32)]
+GATE_X = [(38, 29), (MAP_W - 38, MAP_W - 29)]
 LANE_Y = (14, 50)
 TOWERS = [(gx + (-3 if t == 0 else 3), ly + (4.5 if li == 0 else -4.5)) for t in (0, 1) for gx in GATE_X[t] for li, ly in enumerate(LANE_Y)]
-ANCHORS = [(48, 25), (48, 39)]
-SPAWNS = [(10, 24), (86, 24)]
-POOL = (48.0, 57.6, 2.1)
+ANCHORS = [(MID, 25.5), (MID, 38.5)]
+SPAWNS = [(10, 24), (MAP_W - 10, 24)]
+POOL = (MID, 57.6, 2.1)
+# mid-field shrines: rune circles with standing stones halfway between the outer gates and the crossing
+SHRINES = [(59, 32), (MAP_W - 59, 32)]
 
 # full terrain extent and texture regions
-EXT = (-72.0, -56.0, 168.0, 120.0)  # x0, y0, x1, y1
-CORE = (-8.0, -8.0, 104.0, 72.0)
+EXT = (-72.0, -56.0, 168.0 + D, 120.0)  # x0, y0, x1, y1
+CORE = (-8.0, -8.0, 104.0 + D, 72.0)
 CORE_PPU = 32
 OUTER_PPU = 8
 HRES = 0.5
 
 LANES = []
 for flip in (False, True):
-    pts = [(8, 31), (20, 27), (25, 14), (71, 14), (76, 27), (88, 31)]
+    pts = [(8, 31), (20, 27), (25, 14), (40, 14), (60, 16.5), (MAP_W - 60, 16.5), (MAP_W - 40, 14), (MAP_W - 25, 14), (MAP_W - 20, 27), (MAP_W - 8, 31)]
     LANES.append([(x, MAP_H - y) if flip else (x, y) for x, y in pts])
 
 
@@ -80,10 +84,10 @@ def smooth(e0, e1, x):
 # ------------------------------------------------------------------ the land
 def yN(x): return 2.4 + 1.9 * n1(x, .09, 1) + .6 * n1(x, .35, 2)
 def xW(y): return -2.6 - 1.6 * n1(y, .1, 3)
-def xE(y): return 98.6 + 1.6 * n1(y, .1, 4)
+def xE(y): return MAP_W + 2.6 + 1.6 * n1(y, .1, 4)
 def yS(x):
     v = 61.7 + 1.3 * n1(x, .08, 5) + .4 * n1(x, .4, 6)
-    return v + (62.0 - v) * np.exp(-((np.asarray(x) - 48) / 3.5) ** 2)
+    return v + (62.0 - v) * np.exp(-((np.asarray(x) - MID) / 3.5) ** 2)
 def yB(x): return 82.0 + 2.5 * n1(x, .07, 7)
 def yR(x): return 71.5 + 2.6 * np.sin(np.asarray(x) * .055 + .8) + 1.2 * n1(x, .15, 8)
 
@@ -155,7 +159,7 @@ def rrect(X, Y, cx, cy, hw, hh, r):
     return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
 
 
-PLAZA = [(12.0, 32.0, 13.5, 13.0, 6.0), (84.0, 32.0, 13.5, 13.0, 6.0)]
+PLAZA = [(12.0, 32.0, 13.5, 13.0, 6.0), (MAP_W - 12.0, 32.0, 13.5, 13.0, 6.0)]
 
 
 # ------------------------------------------------------------------ placements
@@ -204,12 +208,15 @@ def important(x, y, pad=0.0):
     for ax, ay in ANCHORS:
         if m.hypot(x - ax, y - ay) < 4.4 + pad:
             return True
-    if abs(x - 48) < 2.4 + pad and 16 < y < 48:
+    if abs(x - MID) < 2.4 + pad and 16 < y < 48:
         return True
-    if m.hypot(x - 48, y - 32) < 5.2 + pad:
+    if m.hypot(x - MID, y - 32) < 5.2 + pad:
         return True
-    for fx in (38, 58):
+    for fx in (38, MAP_W - 38):
         if m.hypot(x - fx, y - 32) < 2.6 + pad:
+            return True
+    for fx, fy in SHRINES:
+        if m.hypot(x - fx, y - fy) < 3.6 + pad:
             return True
     for sx, sy in SPAWNS:
         if m.hypot(x - sx, y - sy) < 2.5 + pad:
@@ -252,20 +259,20 @@ def cliff_row(points, base_z, top_z, outward):
         LY.add(name, x, y, rng.random() * 6.28, s, z=base_z(x, y), sz=max(.3, hgt / 4.0) * (1 + .08 * rng.random()), r=1.4, h=0, shadow=False)
 
 
-xs = np.arange(-60, 157, 2.1)
+xs = np.arange(-60, 157 + D, 2.1)
 cliff_row([(x + rng.random() * .6, sc(yN(x)) - .7) for x in xs if xW(sc(yN(x))) - 1 < x < xE(sc(yN(x))) + 1 or True],
           lambda x, y: -.6, lambda x, y: PLATEAU + .2, (0, -1))
 ys_ = np.arange(-40, 61, 2.1)
 cliff_row([(sc(xW(y)) - .7, y + rng.random() * .6) for y in ys_ if y > yN(sc(xW(y))) - 1], lambda x, y: -.6, lambda x, y: PLATEAU + .2, (-1, 0))
 cliff_row([(sc(xE(y)) + .7, y + rng.random() * .6) for y in ys_ if y > yN(sc(xE(y))) - 1], lambda x, y: -.6, lambda x, y: PLATEAU + .2, (1, 0))
 # ravine north wall (faces the camera): from the river bank up to the field
-rav = [(x + rng.random() * .5, sc(yS(x)) + .75) for x in np.arange(-66, 163, 2.0) if abs(x - 48) > 2.2]
+rav = [(x + rng.random() * .5, sc(yS(x)) + .75) for x in np.arange(-66, 163 + D, 2.0) if abs(x - MID) > 2.2]
 cliff_row(rav, lambda x, y: RIVER_Z - .2, lambda x, y: (PLATEAU + .2) if (x < sc(xW(y)) or x > sc(xE(y))) else .18, (0, 1))
 # ravine south wall
-cliff_row([(x + rng.random() * .5, sc(yB(x)) + 1.2) for x in np.arange(-66, 163, 2.4)], lambda x, y: RIVER_Z - .2, lambda x, y: -.8, (0, -1))
+cliff_row([(x + rng.random() * .5, sc(yB(x)) + 1.2) for x in np.arange(-66, 163 + D, 2.4)], lambda x, y: RIVER_Z - .2, lambda x, y: -.8, (0, -1))
 # waterfall lip stones
 for sx in (-1, 1):
-    LY.add('cliff_3', 48 + sx * 2.0, sc(yS(48)) + .6, rng.random() * 6, .8, z=RIVER_Z - .2, sz=(4.8 / 4), r=1.2, h=0, shadow=False)
+    LY.add('cliff_3', MID + sx * 2.0, sc(yS(MID)) + .6, rng.random() * 6, .8, z=RIVER_Z - .2, sz=(4.8 / 4), r=1.2, h=0, shadow=False)
 
 
 # ---- forests on the plateaus and the south bank (Poisson-ish dart throwing on a coarse grid)
@@ -287,14 +294,14 @@ def forest(region, spacing, n_try, pine_bias=0.0, clear=.66):
         LY.add(name, x, y, rng.random() * 6.28, s, z=hz - .1, r=spacing * .5 / s, h=4.6)
 
 
-forest((-62, -38, 158, 4), 2.3, 8000)
+forest((-62, -38, 158 + D, 4), 2.3, 10400)
 forest((-62, 4, 1, 62), 2.3, 2500)
-forest((95, 4, 158, 62), 2.3, 2500)
-forest((-62, 80, 158, 112), 2.5, 6000, .2)
+forest((95 + D, 4, 158 + D, 62), 2.3, 2500)
+forest((-62, 80, 158 + D, 112), 2.5, 7800, .2)
 
 # meadow dressing on plateaus: rocks, bushes, flowers, ruins
-for _ in range(900):
-    x, y = -60 + rng.random() * 216, -42 + rng.random() * 160
+for _ in range(1170):
+    x, y = -60 + rng.random() * (216 + D), -42 + rng.random() * 160
     d_out = max(sc(yN(x)) - y, sc(xW(y)) - x, x - sc(xE(y)))
     ok = (d_out > 1.8 and y < sc(yS(x)) - 1.5) or y > sc(yB(x)) + 2.6
     if not ok or not LY.free(x, y, .8):
@@ -304,18 +311,21 @@ for _ in range(900):
     LY.add(name, x, y, rng.random() * 6.28, .9 + .5 * rng.random(), r=.6, h=.8)
 
 # plateau ruins (an old causeway of arches on the northern heights, as in the concept)
-for x, y, nm, rot in ((14, -6.5, 'ruin_arch', 0), (22, -7.5, 'ruin_wall', .1), (31, -6, 'ruin_arch_broken', -.15), (52, -8, 'ruin_arch', .05),
-                      (60, -6.8, 'ruin_column_broken', 0), (69, -7.5, 'ruin_wall', -.2), (79, -6.3, 'ruin_arch_broken', .2),
-                      (-9, 14, 'ruin_column', 0), (-10, 46, 'ruin_wall', 1.57), (106, 18, 'ruin_arch', 1.57), (105, 47, 'ruin_column_broken', 0),
-                      (40, -14, 'ruin_column', 0), (88, -12, 'standing_stone', .5), (2, -10, 'standing_stone', 2.0)):
+for x, y, nm, rot in ((14, -6.5, 'ruin_arch', 0), (22, -7.5, 'ruin_wall', .1), (31, -6, 'ruin_arch_broken', -.15), (42, -7.2, 'ruin_arch', -.05),
+                      (51, -6.4, 'ruin_wall', .15), (60, -8, 'ruin_arch_broken', 0), (70, -7, 'ruin_column', 0), (84, -8, 'ruin_arch', .05),
+                      (92, -6.8, 'ruin_column_broken', 0), (101, -7.5, 'ruin_wall', -.2), (111, -6.3, 'ruin_arch_broken', .2), (120, -7.2, 'ruin_arch', .1),
+                      (133, -7.5, 'ruin_wall', -.2), (143, -6.3, 'ruin_arch_broken', .2),
+                      (-9, 14, 'ruin_column', 0), (-10, 46, 'ruin_wall', 1.57), (106 + D, 18, 'ruin_arch', 1.57), (105 + D, 47, 'ruin_column_broken', 0),
+                      (40, -14, 'ruin_column', 0), (MID, -14, 'standing_stone', 0), (88 + D, -12, 'standing_stone', .5), (2, -10, 'standing_stone', 2.0)):
     LY.add(nm, x, y, rot, 1.0, r=2.5, h=3.5)
-for x, y, nm in ((24, -4.8, 'shard_siberys'), (66, -4.5, 'shard_eberron'), (-6.5, 30, 'shard_khyber'), (102.5, 33, 'shard_siberys'),
-                 (30, 84.5, 'shard_khyber'), (70, 85, 'shard_eberron')):
+for x, y, nm in ((24, -4.8, 'shard_siberys'), (66, -4.5, 'shard_eberron'), (98, -4.6, 'shard_khyber'), (130, -4.5, 'shard_siberys'),
+                 (-6.5, 30, 'shard_khyber'), (102.5 + D, 33, 'shard_siberys'),
+                 (30, 84.5, 'shard_khyber'), (70, 85, 'shard_eberron'), (102, 84.5, 'shard_siberys'), (134, 85, 'shard_eberron')):
     LY.add(nm, x, y, rng.random() * 6, 1.3, r=1.2, h=1.5)
 
 # ---- the ravine: river rocks, bank boulders, a ruined bridge
-for _ in range(220):
-    x = -62 + rng.random() * 220
+for _ in range(284):
+    x = -62 + rng.random() * (220 + D)
     yr = sc(yR(x))
     y = yr + (rng.random() - .5) * 15
     if not (sc(yS(x)) + 1.8 < y < sc(yB(x)) - .6) or not LY.free(x, y, .8):
@@ -323,7 +333,8 @@ for _ in range(220):
     inwater = abs(y - yr) < 3.8
     nm = ('rock_1', 'rock_2', 'rock_3', 'boulder')[rng.integers(4)] if inwater or rng.random() < .55 else ('bush_1', 'tuft_2', 'tuft_1')[rng.integers(3)]
     LY.add(nm, x, y, rng.random() * 6, .7 + .5 * rng.random(), z=float(height(x, y)) - (.25 if inwater else 0), r=.8, h=.6)
-LY.add('bridge', 21.0, (sc(yS(21)) + sc(yB(21))) / 2 + .3, 0, 1.0, z=-3.45, sy=(sc(yB(21)) - sc(yS(21)) + 1.5) / 16.4, r=3, h=1, shadow=False)
+for bx in (21.0, MAP_W - 21.0):
+    LY.add('bridge', bx, (sc(yS(bx)) + sc(yB(bx))) / 2 + .3, 0, 1.0, z=-3.45, sy=(sc(yB(bx)) - sc(yS(bx)) + 1.5) / 16.4, r=3, h=1, shadow=False)
 
 # ---- walls: Karrnath curtain walls and towers flank the western gates, a Talenta palisade the eastern ones
 def wall_run(kind_wall, kind_tower, x, y0, y1, end_tower=False):
@@ -361,21 +372,25 @@ T = [('ttotem', 72.4, 32, 0), ('tfire', 94.0, 22.5, 0), ('tfire', 94.0, 41.5, 0)
      ('tbanner', 91.5, 25.0, 0), ('tbanner', 91.5, 39.0, 0), ('tbanner', 82, 22.8, 0), ('tbanner', 82, 41.2, 0),
      ('ttotem', 76.6, 26.4, 0), ('ttotem', 76.6, 37.6, 0), ('ttotem', 87.4, 26.4, 0), ('ttotem', 87.4, 37.6, 0),
      ('tskeleton', 82.5, 58.0, .05)]
-for nm, x, y, rot in T:
-    LY.add(nm, x, y, rot, 1.0, r=.8 if nm != 'tskeleton' else 4.5, h=2.5)
+for nm, x, y, rot in T:  # coordinates written for the 96-unit map: shift east with the sanctuary
+    LY.add(nm, x + D, y, rot, 1.0, r=.8 if nm != 'tskeleton' else 4.5, h=2.5)
 
 # ---- the central crossing: ruined rotunda, anchor stones, crystal fonts
-LY.add('ruin_arch', 48, 32, 0, 1.0, r=1.0, h=3)  # arch straddles the crossing path
+LY.add('ruin_arch', MID, 32, 0, 1.0, r=1.0, h=3)  # arch straddles the crossing path
 for i, a in enumerate((25, 55, 125, 155, 205, 235, 305, 335)):
-    x, y = 48 + 5.6 * m.cos(m.radians(a)), 32 + 5.6 * m.sin(m.radians(a))
+    x, y = MID + 5.6 * m.cos(m.radians(a)), 32 + 5.6 * m.sin(m.radians(a))
     LY.add('ruin_column_broken' if i % 3 == 1 else 'ruin_column', x, y, rng.random() * 6, .95, r=.6, h=3)
 for ax, ay in ANCHORS:
     for a in (40, 140, 220, 320):
         LY.add('rune_stone', ax + 4.9 * m.cos(m.radians(a)), ay + 4.9 * m.sin(m.radians(a)), m.radians(a) + 1.57, .85, r=.6, h=2.2)
-for fx in (38, 58):
+for fx in (38, MAP_W - 38):
     LY.add('shard_khyber', fx, 32, rng.random() * 6, 1.25, r=1.0, h=1.6)
     for a in (0, 120, 240):
         LY.add('standing_stone', fx + 2.9 * m.cos(m.radians(a + 30)), 32 + 2.9 * m.sin(m.radians(a + 30)), m.radians(a), .7, r=.6, h=1.5)
+for sx, sy in SHRINES:  # a ring of six standing stones around a Siberys shard
+    LY.add('shard_siberys', sx, sy, rng.random() * 6, 1.1, r=1.0, h=1.6)
+    for a in range(0, 360, 60):
+        LY.add('standing_stone', sx + 3.9 * m.cos(m.radians(a)), sy + 3.9 * m.sin(m.radians(a)), m.radians(a) + 1.57, .75, r=.6, h=1.6)
 
 
 # ---- field dressing: groves on the central island and the strips beside the lanes
@@ -404,20 +419,20 @@ def scatter(region, n, choices, rmin, tall=False, smin=.8, smax=1.25, inside=Non
 
 
 tree_pick = lambda x, y: pick_tree(x, y)
-island = (27, 18, 69, 46)
-scatter(island, 30, [tree_pick], 1.7, True, .75, 1.05)
-scatter(island, 40, ['bush_1', 'bush_2', 'bush_flower', 'rock_1', 'rock_3'], .8)
-scatter(island, 6, ['ruin_wall', 'ruin_column_broken', 'standing_stone'], 2.2)
-scatter(island, 5, ['shard_eberron', 'shard_siberys'], 1.2)
-for strip in ((-2, 1, 98, 10.5), (-2, 53.5, 98, 63)):
-    scatter(strip, 24, [tree_pick], 1.7, True, .7, 1.0)
-    scatter(strip, 45, ['bush_1', 'bush_2', 'bush_flower', 'rock_1', 'rock_2', 'rock_3', 'log', 'stump'], .8)
-    scatter(strip, 4, ['shard_siberys', 'shard_khyber', 'ruin_column_broken'], 1.5)
-sanct = lambda x, y: x < 27 or x > 69
-scatter((-2, 1, 98, 63), 18, ['bush_1', 'bush_2', 'rock_1', 'rock_3', 'stump'], .8, inside=sanct)
+island = (27, 20, MAP_W - 27, 44)
+scatter(island, 72, [tree_pick], 1.7, True, .75, 1.05)
+scatter(island, 100, ['bush_1', 'bush_2', 'bush_flower', 'rock_1', 'rock_3'], .8)
+scatter(island, 14, ['ruin_wall', 'ruin_column_broken', 'ruin_arch_broken', 'standing_stone'], 2.2)
+scatter(island, 10, ['shard_eberron', 'shard_siberys'], 1.2)
+for strip in ((-2, 1, MAP_W + 2, 12.5), (-2, 51.5, MAP_W + 2, 63)):
+    scatter(strip, 46, [tree_pick], 1.7, True, .7, 1.0)
+    scatter(strip, 80, ['bush_1', 'bush_2', 'bush_flower', 'rock_1', 'rock_2', 'rock_3', 'log', 'stump'], .8)
+    scatter(strip, 8, ['shard_siberys', 'shard_khyber', 'ruin_column_broken', 'boulder'], 1.5)
+sanct = lambda x, y: x < 27 or x > MAP_W - 27
+scatter((-2, 1, MAP_W + 2, 63), 18, ['bush_1', 'bush_2', 'rock_1', 'rock_3', 'stump'], .8, inside=sanct)
 # grass tufts and flowers everywhere in the field (cheap, many)
-scatter((-2, 1, 98, 63), 650, ['tuft_1', 'tuft_1', 'tuft_2'], .35, smin=.8, smax=1.5)
-scatter((-2, 1, 98, 63), 90, ['flowers_violet', 'flowers_white'], .5, smin=.8, smax=1.3)
+scatter((-2, 1, MAP_W + 2, 63), 1100, ['tuft_1', 'tuft_1', 'tuft_2'], .35, smin=.8, smax=1.5)
+scatter((-2, 1, MAP_W + 2, 63), 160, ['flowers_violet', 'flowers_white'], .5, smin=.8, smax=1.3)
 
 
 # ================================================================== PAINT
@@ -558,7 +573,7 @@ def paint(region, ppu, fine=True):
         col = np.where(cb[..., None], curb, col)
 
         # --- crossing path, rotunda, anchor circles, fonts
-        pathd = np.abs(X - 48 + .35 * np.sin(Y * .25)) - (1.55 + .25 * vnoise(X, Y, .8, 2))
+        pathd = np.abs(X - MID + .35 * np.sin(Y * .25)) - (1.55 + .25 * vnoise(X, Y, .8, 2))
         inpath = (pathd < 0) & (Y > 16.5) & (Y < 47.5)
         fs, fj = stones(X, Y, .8, 2, [C('9f9580'), C('8f866f'), C('aea38b')], lerp(G_DEEP, G_MID, .4)[None, None, :] * np.ones((1, 1, 1), np.float32), .09)
         col = np.where(inpath[..., None], lerp(col, fs, smooth(0, -.35, pathd)), col)
@@ -595,9 +610,11 @@ def paint(region, ppu, fine=True):
 
         for ax, ay in ANCHORS:
             rune_circle(ax, ay, 3.4, VIOLET, .34, 11)
-        rune_circle(48, 32, 3.0, C('8fd9ff'), .28, 5, cracked=.7)
-        for fx in (38, 58):
+        rune_circle(MID, 32, 3.0, C('8fd9ff'), .28, 5, cracked=.7)
+        for fx in (38, MAP_W - 38):
             rune_circle(fx, 32, 2.2, VIOLET, .22, 7)
+        for sx, sy in SHRINES:
+            rune_circle(sx, sy, 2.6, C('ffd36a'), .26, 9, cracked=.45)
 
         # --- plazas
         for t, (cx, cy, hw, hh, r) in enumerate(PLAZA):
@@ -660,7 +677,9 @@ def paint(region, ppu, fine=True):
         col = np.where(rim[..., None], rs, col)
 
         # --- flowers and pebbles: speckles
-        built = road | inpath | (np.hypot(X - 48, Y - 32) < 4) | (np.hypot(X - 48, Y - 25) < 4) | (np.hypot(X - 48, Y - 39) < 4)
+        built = road | inpath | (np.hypot(X - MID, Y - 32) < 4)
+        for ax, ay in ANCHORS + SHRINES:
+            built |= np.hypot(X - ax, Y - ay) < 4
         for (cx, cy, hw, hh, r) in PLAZA:
             built |= rrect(X, Y, cx, cy, hw, hh, r) < .6
         fl_mask = (vnoise(X, Y, 9, 9) > .86) & (fbm(X, Y, .2, 13, 2) > .62) & ~built & (Hh > -1)

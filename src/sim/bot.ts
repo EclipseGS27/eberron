@@ -4,7 +4,7 @@ import { BUILDINGS, CHAMPIONS, KEYSTONES, doctrineChoices, factionBuildings, typ
 import * as C from './constants';
 import { canTarget } from './combat';
 import { armoryCost, armoryError, buildError, canPlace, keystoneError, tierUnlockCost, tierUnlockTime, upgradeError } from './economy';
-import { CHAMPION_SPAWN, GATE_X, GRID_CELLS, LANE_Y, inBase } from './map';
+import { CHAMPION_SPAWN, GATE_X, GRID_CELLS, LANE_Y, MID_X, inBase } from './map';
 import { Rng } from './rng';
 import type { BotDifficulty, Command, Entity, Lane, MatchState, Player, Team } from './types';
 
@@ -158,7 +158,7 @@ export class Bot {
     let n = 0;
     for (const e of state.entities) {
       if (!e.alive || e.kind !== 'unit' || e.team === team || e.lane !== lane) continue;
-      if (team === 0 ? e.x < 48 : e.x > 48) n += e.pop;
+      if (team === 0 ? e.x < MID_X : e.x > MID_X) n += e.pop;
     }
     return n;
   }

@@ -36,12 +36,12 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 
 ## The battlefield
 
-The Fractured Crossing is built in Blender (`assets/source/Batch_C05`). The play field is a flat valley:
-- cobbled lanes and a ruined rotunda in the middle;
-- rune circles at the Manifest Anchors;
+The Fractured Crossing is built in Blender (`assets/source/Batch_C05`). The play field is a flat valley, 160 × 64 units. In the Castle Fight style, the two sanctuaries are compact and most of the map is the contested field between the outer gates (84 units, about 30 seconds of marching):
+- two cobbled lanes that bow toward the centre in the open field, and a ruined rotunda in the middle;
+- rune circles at the Manifest Anchors, and a stone-ring shrine on each half of the field;
 - a Karrnath flagstone plaza in the west and a Talenta camp in the east, with gate walls, towers and faction dressing.
 
-Forested plateaus rise behind cliffs to the north, west and east. To the south the field drops into a river ravine, where a spring spills over the edge as a waterfall. The ground is a hand-painted texture (the minimap shows the same picture), and about 3,600 props are drawn with thin instances.
+Forested plateaus rise behind cliffs to the north, west and east. To the south the field drops into a river ravine, where a spring spills over the edge as a waterfall. The ground is a hand-painted texture (the minimap shows the same picture), and about 4,800 props are drawn with thin instances.
 
 ## Interface and sound
 

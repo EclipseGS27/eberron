@@ -121,7 +121,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: 600; letter-spacing: 0.02em; }
 #console { position: absolute; left: 0; right: 0; bottom: 0; height: calc(196 * var(--u)); display: flex; align-items: flex-end; pointer-events: none; }
 #console > div { pointer-events: auto; }
 .c-mapwrap, .c-card { height: 100%; padding: calc(12 * var(--u)); background: var(--mat); border-top: 3px solid var(--trim2); box-shadow: inset 0 2px 0 rgba(255,255,255,0.12), inset 0 0 30px rgba(0,0,0,0.6), 0 -4px 14px rgba(0,0,0,0.6); position: relative; }
-.c-mapwrap { width: calc(260 * var(--u)); border-right: 3px solid var(--trim2); border-radius: 0 16px 0 0; display: flex; align-items: center; justify-content: center; }
+.c-mapwrap { width: calc(340 * var(--u)); border-right: 3px solid var(--trim2); border-radius: 0 16px 0 0; display: flex; align-items: center; justify-content: center; }
 .c-card { width: calc(272 * var(--u)); border-left: 3px solid var(--trim2); border-radius: 16px 0 0 0; display: flex; align-items: center; justify-content: center; }
 .c-mapwrap::before, .c-card::before { content: ''; position: absolute; top: -9px; width: 26px; height: 14px; background: var(--trim); border: 2px solid var(--trim2); border-radius: 8px 8px 2px 2px; }
 .c-mapwrap::before { right: 18px; } .c-card::before { left: 18px; }

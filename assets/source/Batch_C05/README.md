@@ -12,7 +12,7 @@ This batch replaces the flat placeholder map (coloured planes, cone trees, polyh
   - a cracked rotunda mosaic at the centre, and a flagstone path for the champion crossing;
   - dirt shoulders, flower speckles and baked prop shadows.
 
-  Core texture: 3584×2560 (32 px per map unit). Outer texture: 8 px per unit. A tiled detail map adds grain up close.
+  The map is 160 × 64 units (`MAP_W` in `layout.py` and `src/sim/map.ts` must match). Core texture: 5632×2560 (32 px per map unit). Outer texture: 8 px per unit. A tiled detail map adds grain up close.
 - **Terrain:** the play rectangle stays exactly flat at height 0, because units walk on the y=0 plane.
   - North, west and east: plateaus behind cliffs, with forests, meadows and old arch causeways.
   - South: a ravine with a river, a ruined bridge, and a spring that spills over the edge as a waterfall.

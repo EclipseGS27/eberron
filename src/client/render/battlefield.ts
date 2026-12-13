@@ -19,7 +19,7 @@ import {
   type Scene,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-import { MAP_H } from '../../sim/map';
+import { MAP_H, MID_X } from '../../sim/map';
 import layoutJson from '../../../assets/env/layout.json';
 import coreTexUrl from '../../../assets/env/terrain_core.webp?url';
 import outerTexUrl from '../../../assets/env/terrain_outer.webp?url';
@@ -300,7 +300,7 @@ export class Battlefield {
   private mist(): void {
     const ps = new ParticleSystem('mist', 120, this.scene);
     ps.particleTexture = dotTexture(this.scene);
-    ps.emitter = new Vector3(48, -4.4, MAP_H - 63.6);
+    ps.emitter = new Vector3(MID_X, -4.4, MAP_H - 63.6);
     ps.minEmitBox = new Vector3(-1.6, 0, -0.6);
     ps.maxEmitBox = new Vector3(1.6, 0.3, 0.6);
     ps.color1 = new Color4(1, 1, 1, 0.35);

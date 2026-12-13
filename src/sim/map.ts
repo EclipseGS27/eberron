@@ -1,8 +1,11 @@
-// The Fractured Crossing — 96 × 64 logical units. Sim x grows east, sim y grows south.
+// The Fractured Crossing — 160 × 64 logical units: two compact sanctuaries at the ends and a long contested
+// field between the outer gates (84 units), Castle Fight style. Sim x grows east, sim y grows south.
 // Team 0 holds the west sanctuary, team 1 the east. Lane 0 is north, lane 1 south.
 import type { Lane, Team, Vec2 } from './types';
 
-export const MAP_W = 96;
+export const MAP_W = 160;
+/** Centre line of the map (the crossing). */
+export const MID_X = MAP_W / 2;
 export const MAP_H = 64;
 export const CELL = 1.5; // build-grid cell size in world units
 export const GRID_CELLS = 6; // 6 × 6 cells per player
@@ -14,13 +17,13 @@ const mirrorY = (p: Vec2): Vec2 => ({ x: p.x, y: MAP_H - p.y });
 
 export const NEXUS_POS: [Vec2, Vec2] = [
   { x: 6, y: 32 },
-  { x: 90, y: 32 },
+  { x: 154, y: 32 },
 ];
 
 // Gate x positions on each team's side. Order 0 = outer, 1 = inner.
 export const GATE_X: [[number, number], [number, number]] = [
   [38, 29],
-  [58, 67],
+  [122, 131],
 ];
 
 /** The x line beyond which a team's sanctuary begins (its inner gates). */
@@ -29,9 +32,14 @@ export const BASE_LINE: [number, number] = [GATE_X[0][1], GATE_X[1][1]];
 const northPathTeam0: Vec2[] = [
   { x: 20, y: 27 },
   { x: 25, y: LANE_Y[0] },
-  { x: 71, y: LANE_Y[0] },
-  { x: 76, y: 27 },
-  { x: 88, y: 31 },
+  { x: 40, y: LANE_Y[0] },
+  // the lane bows toward the centre in the open field, then straightens again before the enemy gates
+  { x: 60, y: LANE_Y[0] + 2.5 },
+  { x: 100, y: LANE_Y[0] + 2.5 },
+  { x: 120, y: LANE_Y[0] },
+  { x: 135, y: LANE_Y[0] },
+  { x: 140, y: 27 },
+  { x: 152, y: 31 },
 ];
 
 function buildPath(team: Team, lane: Lane): Vec2[] {
@@ -64,12 +72,12 @@ export const GRID_ORIGIN: [Vec2, Vec2] = [
 
 export const CHAMPION_SPAWN: [Vec2, Vec2] = [
   { x: 10, y: 24 },
-  { x: 86, y: 24 },
+  { x: 150, y: 24 },
 ];
 
 export const ANCHOR_POS: Vec2[] = [
-  { x: 48, y: 25 },
-  { x: 48, y: 39 },
+  { x: MID_X, y: 25.5 },
+  { x: MID_X, y: 38.5 },
 ];
 
 export function cellCenter(team: Team, cellX: number, cellY: number, size = 2): Vec2 {
