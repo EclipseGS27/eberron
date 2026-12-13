@@ -477,7 +477,7 @@ export class Game {
         if (this.mode.type !== 'none') return this.setMode({ type: 'none' });
         if (this.hud.selectedBuilding >= 0) return this.selectBuilding(-1);
         if (this.hud.inspected >= 0) return this.inspect(-1);
-        return this.onPauseMenu('menu');
+        return; // Esc only cancels / deselects; the menu is F10 (a stray Esc after selling used to eat clicks)
       default: {
         const def = factionBuildings(me.faction).find((b) => b.hotkey === k);
         if (def) this.toggleBlueprint(def.id);

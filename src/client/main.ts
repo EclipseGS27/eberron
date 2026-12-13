@@ -48,7 +48,7 @@ const HELP = `
   <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
   <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
   <b>Camera</b>: arrows or screen edges to pan, wheel to zoom, Space centre on your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
-  <b>Game</b>: P pause · F10 / Esc menu · F9 help · 1×/2× speed (top left).`;
+  <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left).`;
 
 const TIPS = [
   'Income structures pay for themselves in under two and a half minutes. Build one early.',

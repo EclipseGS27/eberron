@@ -546,7 +546,7 @@ export class Hud {
         () => {
           const c = this.champ();
           const tal = c ? talentNote(this.player.champion, j, c.talents) : '';
-          return `<h4>${a.name} <span class="hk">(${a.key})</span></h4><div class="tcd">${a.cooldown}s cooldown${a.range ? ` · range ${a.range}` : ''}${a.targeting === 'ally' ? ' · press twice to cast on yourself' : ''}</div>${a.description}${j === 3 ? '\n<span class="muted">Ultimate: unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.</span>' : ''}${tal}`;
+          return `<h4>${a.name} <span class="hk">(${a.key})</span></h4><div class="tcd">${a.cooldown}s cooldown${a.range ? ` · range ${a.range}` : ''}${a.targeting === 'ally' ? ' · press twice to cast on yourself' : ''}</div>${a.description}${j === 3 ? `\n<span class="muted">Ultimate: unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.</span>` : ''}${tal}`;
         },
       );
       const btn = this.slots[i].btn;
