@@ -228,8 +228,13 @@ class Model:
             for n, (piv, _, par, _) in self.bones.items():
                 eb = arm.edit_bones.new(n)
                 eb.head = piv
-                eb.tail = piv + Vector((0, 0, .12))
-                eb.roll = 0
+                roll_fn = getattr(self, 'bone_roll', None)
+                if roll_fn:  # A-batch convention: bone runs pivot -> span_end, roll from roll_fn(head, tail)
+                    eb.tail = self.bones[n][1]
+                    eb.align_roll(roll_fn(Vector(piv), Vector(self.bones[n][1])))
+                else:
+                    eb.tail = piv + Vector((0, 0, .12))
+                    eb.roll = 0
             for n, (_, _, par, _) in self.bones.items():
                 if par:
                     arm.edit_bones[n].parent = arm.edit_bones[par]

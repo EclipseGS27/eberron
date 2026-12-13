@@ -16,7 +16,7 @@ def obsidian_artillery():  # Karrnath T3 siege: obsidian mortar on a bone-spoked
             jewel(sx * .355, -.25 + k * .22, .4, .018, brass, r)
     limb((0, .55, .35), (0, 1.05, .06), .07, .05, roof, r, 8)
     box(0, 1.05, .02, .22, .16, .08, edge, r, bevel=.01)
-    spike((0, 1.12, .02), (0, 1.12, -.08), .04, edge, r, 4)
+    spike((0, 1.13, .06), (0, 1.17, .0), .04, edge, r, 4)
     for sx in (-1, 1):
         box(sx * .25, -.1, .56, .08, .4, .26, edge, r, bevel=.012)
         limb((sx * .42, .05, .38), (sx * .55, .05, .38), .04, .04, dark, r, 6)
@@ -31,7 +31,7 @@ def obsidian_artillery():  # Karrnath T3 siege: obsidian mortar on a bone-spoked
     for t in (.15, .5, .82):
         a = (0, .15 - .65 * t, .72 + .52 * t)
         limb(a, (0, a[1] - .04, a[2] + .032), .228 - .045 * t, .228 - .045 * t, cyan if t == .5 else edge, bb, 14)
-    limb((0, -.49, 1.23), (0, -.59, 1.31), .2, .24, edge, bb, 14)
+    limb((0, -.49, 1.23), (0, -.59, 1.31), .2, .22, edge, bb, 14)
     limb((0, -.58, 1.305), (0, -.6, 1.322), .16, .16, '0c0b10', bb, 14)
     jewel(0, .26, .84, .12, cyan, bb)
     for sx in (-1, 1):
@@ -58,7 +58,7 @@ def obsidian_artillery():  # Karrnath T3 siege: obsidian mortar on a bone-spoked
     M.flag(-.62, .52, .56, .16, .2, red, None, dark, .015, 4, c)
     skull(-.62, .6, .8, 1.0, bone, -1, c)
     frustum(-.62, .6, .92, .12, .12, .06, .09, .09, steel, 8, c)
-    spike((-.62, .6, .98), (-.62, .63, 1.06), .02, red, c, 4)
+    spike((-.62, .6, .98), (-.62, .65, 1.02), .02, red, c, 4)
     box(-.6, .535, .86, .13, .015, .02, cyan, c)
     limb((-.62, .55, .74), (-.5, .4, .76), .025, .02, bone, 'crewarm', 5)
     limb((-.5, .4, .76), (-.42, .25, .78), .022, .018, bone, 'crewarm', 5)
