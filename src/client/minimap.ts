@@ -1,6 +1,7 @@
 // 2D minimap: lanes, structures, armies, champions, anchor and the camera view.
 import { LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W, GRID_ORIGIN, GRID_CELLS, CELL } from '../sim/map';
 import type { MatchState, Team } from '../sim/types';
+import { GROUND_TEXTURE } from './render/battlefield';
 
 const SCALE = 2.4;
 
@@ -21,6 +22,18 @@ export class Minimap {
     parent.appendChild(this.el);
     this.ctx = this.canvas.getContext('2d')!;
     this.bg = this.renderBackground();
+    // Swap in the painted battlefield once it has loaded (same picture as the 3D ground, cropped to the map).
+    const img = new Image();
+    img.onload = () => {
+      const [x0, y0, x1, y1] = GROUND_TEXTURE.rect;
+      const kx = img.width / (x1 - x0);
+      const ky = img.height / (y1 - y0);
+      const g = this.bg.getContext('2d')!;
+      g.drawImage(img, -x0 * kx, -y0 * ky, MAP_W * kx, MAP_H * ky, 0, 0, this.bg.width, this.bg.height);
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fillRect(0, 0, this.bg.width, this.bg.height);
+    };
+    img.src = GROUND_TEXTURE.url;
     const handler = (e: MouseEvent) => {
       const r = this.canvas.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * MAP_W;

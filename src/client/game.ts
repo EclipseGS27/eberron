@@ -114,7 +114,7 @@ export class Game {
     this.aoeDisc.rotation.x = Math.PI / 2;
     this.aoeDisc.material = mat(scene, '#ffe36b', 0.8, 0.25);
     this.aoeDisc.isVisible = false;
-    world.gridMeshes.forEach((m, i) => m.setEnabled(Math.floor(i / 2) === me.team));
+    world.gridMeshes.forEach((m, i) => m.setEnabled(i === me.team));
 
     this.bindInput();
     const spawn = this.state.entityById.get(me.championEntity)!;
@@ -283,21 +283,27 @@ export class Game {
       target.addEventListener(type, fn as EventListener);
       this.disposers.push(() => target.removeEventListener(type, fn as EventListener));
     };
-    on(window, 'mousemove', (e) => {
+    on(window, 'pointermove', (e) => {
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
       this.mouse.inside = true;
     });
     on(document.documentElement as unknown as HTMLElement, 'mouseleave', () => (this.mouse.inside = false));
     on(canvas, 'contextmenu', (e) => e.preventDefault());
-    on(canvas, 'mousedown', (e) => {
+    // pointerdown, not mousedown: Babylon's scene input calls preventDefault on pointerdown, which suppresses the
+    // compatibility mouse events, so a mousedown listener never fires on the canvas.
+    on(canvas, 'pointerdown', (e) => {
       canvas.focus();
+      this.mouse.x = e.clientX;
+      this.mouse.y = e.clientY;
+      this.mouse.inside = true;
+      this.hoverGround = this.world.pickGround(e.clientX, e.clientY); // per-frame value can be a frame stale
       if (e.button === 0) this.leftClick(e.shiftKey);
       else if (e.button === 2) this.rightClick(e.shiftKey);
     });
     on(canvas, 'wheel', (e) => {
       e.preventDefault();
-      this.world.zoom = Math.max(12, Math.min(40, this.world.zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
+      this.world.zoom = Math.max(12, Math.min(30, this.world.zoom * (e.deltaY > 0 ? 1.1 : 0.9)));
       this.world.updateCamera();
     });
     on(window, 'resize', () => {

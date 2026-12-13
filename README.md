@@ -32,6 +32,15 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 | Arrows, screen edge, mouse wheel, minimap | Camera (right-click the minimap to move the champion) |
 | P · F10 or Esc · F9 | Pause · game menu (Help, Options with volume sliders, Credits) · help |
 
+## The battlefield
+
+The Fractured Crossing is built in Blender (`assets/source/Batch_C05`). The play field is a flat valley:
+- cobbled lanes and a ruined rotunda in the middle;
+- rune circles at the Manifest Anchors;
+- a Karrnath flagstone plaza in the west and a Talenta camp in the east, with gate walls, towers and faction dressing.
+
+Forested plateaus rise behind cliffs to the north, west and east. To the south the field drops into a river ravine, where a spring spills over the edge as a waterfall. The ground is a hand-painted texture (the minimap shows the same picture), and about 3,600 props are drawn with thin instances.
+
 ## Interface and sound
 
 The HUD follows Warcraft III: a bottom console with the minimap, a portrait and info panel, and a 4×3 command card

@@ -5,3 +5,4 @@ dist/
 *.blend1
 __pycache__/
 assets/source/audio/_packs/
+assets/source/Batch_C05/_*

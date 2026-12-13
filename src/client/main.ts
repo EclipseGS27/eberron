@@ -186,6 +186,7 @@ async function startMatch(): Promise<void> {
       (loading.querySelector('#ltext') as HTMLElement).textContent = `Loading ${name} (${done}/${total})`;
     }),
     audio.load(),
+    world.loadBattlefield(),
   ]);
   const config: MatchConfig = {
     seed: sel.seed || Math.floor(Math.random() * 1e9),
