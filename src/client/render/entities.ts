@@ -24,6 +24,7 @@ interface Visual {
   yaw: number;
   lastAttackSeen: number;
   lastCastSeen: number;
+  lastAbilitySeen: number;
   height: number;
   kind: Entity['kind'];
   griffon?: ModelInstance | null;
@@ -167,7 +168,7 @@ export class EntityView {
 
     const v: Visual = {
       id: e.id, root, model, ring, bar: { node, fill, shield, width: barWidth }, yaw: yawFor(e.facing),
-      lastAttackSeen: e.lastAttackTick, lastCastSeen: -1, height, kind: e.kind, wasAlive: true,
+      lastAttackSeen: e.lastAttackTick, lastCastSeen: -1, lastAbilitySeen: e.abilityReadyAt, height, kind: e.kind, wasAlive: true,
     };
     if (e.kind === 'champion' && e.champ!.defId === 'ruehnar') {
       v.griffon = this.assets.instantiate('griffon', 1.5);
@@ -305,16 +306,27 @@ export class EntityView {
       m.play(m.anims.has('cast') ? 'cast' : 'attack', false, 1.4);
       return;
     }
+    const ability = e.kind === 'unit' ? UNITS[e.defId]?.ability : undefined;
+    if (e.abilityReadyAt !== v.lastAbilitySeen) {
+      // A roar resets the timer by its full cooldown; a miss only re-checks half a second later.
+      v.lastAbilitySeen = e.abilityReadyAt;
+      if (ability?.kind === 'roar' && m.anims.has('roar') && e.abilityReadyAt - state.tick > 40) {
+        m.current = '';
+        m.play('roar', false, 1.2);
+        return;
+      }
+    }
     if (e.lastAttackTick !== v.lastAttackSeen) {
       v.lastAttackSeen = e.lastAttackTick;
-      const clip = m.anims.has('attack') ? 'attack' : m.anims.has('cast') ? 'cast' : '';
+      const heavy = ability?.kind === 'cleave_every' && e.attackCount % ability.nth === 0 && m.anims.has('cleave');
+      const clip = heavy ? 'cleave' : m.anims.has('attack') ? 'attack' : m.anims.has('cast') ? 'cast' : '';
       if (clip) {
         m.current = '';
         m.play(clip, false, 1.3);
         return;
       }
     }
-    const busy = (m.current === 'attack' || m.current === 'cast') && m.anims.get(m.current)?.isPlaying;
+    const busy = ['attack', 'cast', 'cleave', 'roar'].includes(m.current) && m.anims.get(m.current)?.isPlaying;
     if (busy && !e.moving) return;
     m.play(e.moving ? 'run' : 'idle', true, e.moving ? 1.2 : 1);
   }

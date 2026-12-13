@@ -108,7 +108,7 @@ add(unit({
 }));
 add(unit({
   id: 'rhodar_colossus', name: 'Rhodar-pattern Colossus', faction: 'karrnath', role: 'monster',
-  damageType: 'kinetic', damage: 72, construct: true, model: 'augmented_death_knight', modelScale: 1.9,
+  damageType: 'kinetic', damage: 72, construct: true, model: 'rhodar_colossus', modelScale: 1.75,
   ability: { kind: 'cleave_every', nth: 3, targets: 3, radius: 2.2 },
   description: 'Monster (3 pop). Every third strike cleaves up to 3 targets.',
 }));
@@ -144,7 +144,7 @@ add(unit({
 }));
 add(unit({
   id: 'tyrant_beast', name: 'Tyrant Beast', faction: 'talenta', role: 'monster',
-  damageType: 'kinetic', hpMod: 0.1, damage: 100, bonusVsStructure: 1.0, construct: false, model: 'raptor_scout', modelScale: 2.3,
+  damageType: 'kinetic', hpMod: 0.1, damage: 100, bonusVsStructure: 1.0, construct: false, model: 'tyrant_beast', modelScale: 2.1,
   ability: { kind: 'roar', attackSlow: 0.15, duration: 4, every: 15, radius: 4 },
   description: 'Monster (3 pop). Roars every 15s, slowing nearby enemy attacks by 15% for 4s. +100% damage to structures.',
 }));
