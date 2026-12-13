@@ -47,6 +47,7 @@ export class EntityView {
   private drones = new Map<number, ModelInstance | TransformNode>();
   private zoneVisuals = new Map<number, TransformNode>();
   private anchorVisual: TransformNode | null = null;
+  private anchorSpins = true;
   selectedBuilding = -1;
   private selectRing: Mesh;
 
@@ -99,11 +100,22 @@ export class EntityView {
     const faction = owner ? owner.faction : state.players[e.team].faction;
 
     if (e.kind === 'structure') {
-      if (e.structureType === 'nexus') {
+      // Batch C01 models (nexus_/gate_/tower_<faction>), with the procedural meshes as a fallback.
+      const kind = e.structureType === 'nexus' ? 'nexus' : e.structureType === 'gate' ? 'gate' : 'tower';
+      const inner = e.gateOrder === 1;
+      model =
+        kind === 'nexus' ? this.assets.instantiate(`nexus_${faction}`, 7.5, true)
+        : kind === 'gate' ? this.assets.instantiate(`gate_${faction}`, inner ? 9.4 : 8.8, true)
+        : this.assets.instantiate(`tower_${faction}`, 5.4);
+      height = kind === 'nexus' ? 8.5 : kind === 'gate' ? (inner ? 5 : 4.7) : 5.4;
+      if (model) {
+        root = model.root;
+        model.play('idle', true);
+      } else if (kind === 'nexus') {
         root = nexusMesh(scene, faction);
         height = 10;
-      } else if (e.structureType === 'gate') {
-        root = gateMesh(scene, faction, e.gateOrder === 1, LANE_HALF_WIDTH);
+      } else if (kind === 'gate') {
+        root = gateMesh(scene, faction, inner, LANE_HALF_WIDTH);
         height = 3.5;
       } else {
         root = towerMesh(scene, faction);
@@ -162,7 +174,9 @@ export class EntityView {
       v.griffon?.play('fly', true);
       v.griffon?.root.getChildMeshes().forEach((m) => this.world.addShadow(m));
     }
-    if (e.kind === 'structure' && e.structureType === 'gate') {
+    if (e.kind === 'structure' && model) {
+      root.rotation.y = e.team === 0 ? Math.PI / 2 : -Math.PI / 2; // face the enemy; gates then span the lane
+    } else if (e.kind === 'structure' && e.structureType === 'gate') {
       root.rotation.y = 0; // the wall spans the lane (world z)
     } else {
       root.rotation.y = v.yaw;
@@ -397,6 +411,7 @@ export class EntityView {
     const visual = inst ? inst.root : placeholderBuilding(scene, defId, p.faction);
     visual.parent = root;
     if (!inst) visual.scaling.setAll(footprint / 2.8);
+    inst?.play('idle', true);
     // Face the enemy.
     visual.rotation.y = p.team === 0 ? Math.PI / 2 : -Math.PI / 2;
     root.getChildMeshes().forEach((m) => this.world.addShadow(m));
@@ -499,10 +514,25 @@ export class EntityView {
       this.anchorVisual?.setEnabled(false);
       return;
     }
-    if (!this.anchorVisual) this.anchorVisual = anchorMesh(this.scene());
+    if (!this.anchorVisual) {
+      const model = this.assets.instantiate('manifest_anchor', 4.2, true);
+      if (model) {
+        const holder = new TransformNode('anchor', this.scene());
+        model.root.parent = holder;
+        model.play('idle', true);
+        model.root.getChildMeshes().forEach((m) => this.world.addShadow(m));
+        const ring = MeshBuilder.CreateTorus('ar', { diameter: 6, thickness: 0.15, tessellation: 48 }, this.scene());
+        ring.position.y = 0.08;
+        ring.material = mat(this.scene(), '#d8a3ff', 0.9);
+        ring.parent = holder;
+        ring.isPickable = false;
+        this.anchorVisual = holder;
+        this.anchorSpins = false;
+      } else this.anchorVisual = anchorMesh(this.scene());
+    }
     this.anchorVisual.setEnabled(true);
     this.anchorVisual.position = toWorld(a.x, a.y);
-    this.anchorVisual.rotation.y = performance.now() / 900;
+    if (this.anchorSpins) this.anchorVisual.rotation.y = performance.now() / 900;
     const channel = a.channelTeam >= 0 ? (state.tick - a.channelStart) / 80 : 0;
     this.anchorVisual.scaling.setAll(1 + channel * 0.25);
   }

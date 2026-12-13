@@ -102,7 +102,7 @@ add(unit({
 }));
 add(unit({
   id: 'obsidian_artillery', name: 'Obsidian Artillery', faction: 'karrnath', role: 'artillery',
-  damageType: 'siege', hp: 300, construct: true, projectile: 'shell',
+  damageType: 'siege', hp: 300, construct: true, model: 'obsidian_artillery', projectile: 'shell',
   ability: { kind: 'siege_shot', telegraph: 0.8, splash: 1.5 },
   description: 'Artillery. Siege shells land after a 0.8s telegraph, splash 1.5. Prefers structures.',
 }));
@@ -132,7 +132,7 @@ add(unit({
 }));
 add(unit({
   id: 'tribal_mender', name: 'Tribal Mender', faction: 'talenta', role: 'support',
-  damageType: 'arcane', construct: false, projectile: 'spirit',
+  damageType: 'arcane', construct: false, model: 'tribal_mender', projectile: 'spirit',
   ability: { kind: 'heal_ally', amount: 75, every: 6, range: 4.5, ironLegionOnly: false },
   description: 'Support. Heals the weakest nearby ally for 75 every 6s.',
 }));
