@@ -1,0 +1,114 @@
+// 2D minimap: lanes, structures, armies, champions, anchor and the camera view.
+import { LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W, GRID_ORIGIN, GRID_CELLS, CELL } from '../sim/map';
+import type { MatchState, Team } from '../sim/types';
+
+const SCALE = 2.4;
+
+export class Minimap {
+  readonly el: HTMLElement;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private bg: HTMLCanvasElement;
+
+  constructor(parent: HTMLElement, private localTeam: Team, onClick: (x: number, y: number, button: number) => void) {
+    this.el = document.createElement('div');
+    this.el.id = 'minimap';
+    this.el.className = 'panel';
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = MAP_W * SCALE;
+    this.canvas.height = MAP_H * SCALE;
+    this.el.appendChild(this.canvas);
+    parent.appendChild(this.el);
+    this.ctx = this.canvas.getContext('2d')!;
+    this.bg = this.renderBackground();
+    const handler = (e: MouseEvent) => {
+      const r = this.canvas.getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * MAP_W;
+      const y = ((e.clientY - r.top) / r.height) * MAP_H;
+      onClick(x, y, e.button);
+    };
+    this.canvas.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      handler(e);
+    });
+    this.canvas.addEventListener('mousemove', (e) => {
+      if (e.buttons & 1) handler(e);
+    });
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private renderBackground(): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.width = this.canvas.width;
+    c.height = this.canvas.height;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#4a5538';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#5b5f62';
+    g.fillRect(0, 0, 29 * SCALE, c.height);
+    g.fillStyle = '#7a6248';
+    g.fillRect(67 * SCALE, 0, 29 * SCALE, c.height);
+    g.strokeStyle = '#a8977a';
+    g.lineWidth = LANE_HALF_WIDTH * 2 * SCALE;
+    g.lineJoin = 'round';
+    for (const path of LANE_PATHS[0]) {
+      g.beginPath();
+      path.forEach((p, i) => (i ? g.lineTo(p.x * SCALE, p.y * SCALE) : g.moveTo(p.x * SCALE, p.y * SCALE)));
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    for (const o of GRID_ORIGIN) g.fillRect(o.x * SCALE, o.y * SCALE, GRID_CELLS * CELL * SCALE, GRID_CELLS * CELL * SCALE);
+    return c;
+  }
+
+  draw(state: MatchState, view: { x0: number; y0: number; x1: number; y1: number }): void {
+    const g = this.ctx;
+    g.drawImage(this.bg, 0, 0);
+    const col = (t: Team) => (t === this.localTeam ? '#3fa9ff' : '#ff5a4a');
+    for (const e of state.entities) {
+      if (!e.alive) {
+        if (e.structureType === 'gate') {
+          g.fillStyle = '#333';
+          g.fillRect(e.x * SCALE - 2, (e.y - LANE_HALF_WIDTH) * SCALE, 4, LANE_HALF_WIDTH * 2 * SCALE);
+        }
+        continue;
+      }
+      g.fillStyle = col(e.team);
+      if (e.kind === 'structure') {
+        if (e.structureType === 'gate') g.fillRect(e.x * SCALE - 2, (e.y - LANE_HALF_WIDTH) * SCALE, 4, LANE_HALF_WIDTH * 2 * SCALE);
+        else {
+          const s = e.structureType === 'nexus' ? 9 : 5;
+          g.fillRect(e.x * SCALE - s / 2, e.y * SCALE - s / 2, s, s);
+          g.strokeStyle = '#000';
+          g.lineWidth = 1;
+          g.strokeRect(e.x * SCALE - s / 2, e.y * SCALE - s / 2, s, s);
+        }
+      } else if (e.kind === 'champion') {
+        g.beginPath();
+        g.arc(e.x * SCALE, e.y * SCALE, 4.5, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = '#fff';
+        g.lineWidth = 1.5;
+        g.stroke();
+      } else {
+        const s = e.pop >= 3 ? 4 : 2.5;
+        g.fillRect(e.x * SCALE - s / 2, e.y * SCALE - s / 2, s, s);
+      }
+    }
+    for (const a of state.anchors) {
+      if (!a.active) continue;
+      g.strokeStyle = '#e2b8ff';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(a.x * SCALE, a.y * SCALE, 6 + Math.sin(performance.now() / 200) * 1.5, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.8)';
+    g.lineWidth = 1;
+    g.strokeRect(view.x0 * SCALE, view.y0 * SCALE, (view.x1 - view.x0) * SCALE, (view.y1 - view.y0) * SCALE);
+  }
+
+  dispose(): void {
+    this.el.remove();
+  }
+}
