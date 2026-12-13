@@ -1,0 +1,79 @@
+{
+  "aaren": {
+    "file": "aaren.glb",
+    "triangles": 5332,
+    "materials": 1,
+    "animations": [
+      "idle",
+      "run",
+      "cast"
+    ],
+    "bytes": 621452,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "ossuary_forge": {
+    "file": "ossuary_forge.glb",
+    "triangles": 784,
+    "materials": 1,
+    "animations": [],
+    "bytes": 57688,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "ruehnar": {
+    "file": "ruehnar.glb",
+    "triangles": 4924,
+    "materials": 1,
+    "animations": [
+      "idle",
+      "run",
+      "cast",
+      "attack"
+    ],
+    "bytes": 589380,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "undying_legionary": {
+    "file": "undying_legionary.glb",
+    "triangles": 756,
+    "materials": 1,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "bytes": 116116,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "raptor_scout": {
+    "file": "raptor_scout.glb",
+    "triangles": 872,
+    "materials": 1,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "bytes": 132648,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "hunter_camp": {
+    "file": "hunter_camp.glb",
+    "triangles": 1142,
+    "materials": 1,
+    "animations": [],
+    "bytes": 80572,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  }
+}

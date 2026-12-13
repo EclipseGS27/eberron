@@ -1,0 +1,62 @@
+{
+  "beast_enclosure": {
+    "file": "beast_enclosure.glb",
+    "triangles": 1492,
+    "animations": [],
+    "materials": 1,
+    "bytes": 104944,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "bone_bastion": {
+    "file": "bone_bastion.glb",
+    "triangles": 436,
+    "animations": [],
+    "materials": 1,
+    "bytes": 33128,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "ledger_annex": {
+    "file": "ledger_annex.glb",
+    "triangles": 292,
+    "animations": [],
+    "materials": 1,
+    "bytes": 22764,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "rail_workshop": {
+    "file": "rail_workshop.glb",
+    "triangles": 464,
+    "animations": [],
+    "materials": 1,
+    "bytes": 34168,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "raptor_pen": {
+    "file": "raptor_pen.glb",
+    "triangles": 1516,
+    "animations": [],
+    "materials": 1,
+    "bytes": 106812,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  },
+  "spirit_lodge": {
+    "file": "spirit_lodge.glb",
+    "triangles": 676,
+    "animations": [],
+    "materials": 1,
+    "bytes": 47124,
+    "status": "prototype",
+    "coordinateSystem": "glTF Y-up",
+    "defaultFacing": "+Z"
+  }
+}

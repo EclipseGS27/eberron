@@ -1,5 +1,9 @@
 # Eberron: Fractured Age
 
-Browser RTS inspired by George's Eberron campaign. Current production focus: Cannith–Karrnath and Talenta.
+Browser RTS asset repository. Current focus: Cannith–Karrnath and Talenta.
 
-Assets are original low-poly prototypes. GLB files are runtime exports; Blender sources are editable. Gameplay implementation is separate. See the asset manifests for animation names and integration details.
+- `assets/models/`: 20 standalone runtime GLB models from batches A02–A04.
+- `assets/source/`: generation scripts, integration manifests and batch notes.
+- `assets/previews/`: rendered contact sheets.
+
+GLB assets use Y-up and vertex colors; load the animation clips by name from each batch manifest. Models are prototypes, not final artwork. No browser gameplay implementation is included yet.
