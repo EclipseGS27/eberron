@@ -2,7 +2,7 @@
 import { UNITS, type UnitDef } from '../content';
 import * as C from './constants';
 import { addShield, addStatus, attackSpeedMult, canTarget, dealDamage, edgeDistance, heal, isStunned, kill, moveSpeedMult } from './combat';
-import { LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from './map';
+import { CHAMPION_SPAWN, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from './map';
 import type { SpatialHash } from './spatial';
 import { hasDoctrine } from './state';
 import type { Entity, MatchState } from './types';
@@ -58,6 +58,8 @@ export function updateUnit(state: MatchState, hash: SpatialHash, e: Entity): voi
   if (e.defId === 'rhodar_colossus' && hasDoctrine(state, e.owner, 'k_stomp')) seismicStomp(state, hash, e);
   if (e.faction === 'karrnath' && (state.tick + e.id) % C.TICK_RATE === 0) harmonyLattice(state, hash, e);
 
+  if (e.escort !== undefined) return escort(state, hash, e, def);
+
   let target = state.entityById.get(e.targetId);
   if (!targetStillValid(state, e, target) || state.tick >= e.targetLockUntil) {
     const next = acquireTarget(state, hash, e);
@@ -81,6 +83,54 @@ export function updateUnit(state: MatchState, hash: SpatialHash, e: Entity): voi
   }
 
   if (e.speed > 0) march(state, e);
+}
+
+/** Retinue troop: keep formation behind the champion, help with what the champion fights, regroup when left
+ * behind. While the champion is dead, hold the shrine. */
+function escort(state: MatchState, hash: SpatialHash, e: Entity, def: UnitDef): void {
+  const champ = state.entityById.get(e.escort!);
+  const alive = !!champ && champ.alive;
+  const home = CHAMPION_SPAWN[e.team];
+  const ax = alive ? champ!.x : home.x;
+  const ay = alive ? champ!.y : home.y;
+  // formation point: behind and beside the champion (or around the shrine)
+  const face = alive ? champ!.facing : e.team === 0 ? 0 : Math.PI;
+  const side = e.slot === 0 ? 1 : -1;
+  const fx = ax - Math.cos(face) * 1.3 + Math.cos(face + Math.PI / 2) * side * 1.1;
+  const fy = ay - Math.sin(face) * 1.3 + Math.sin(face + Math.PI / 2) * side * 1.1;
+  const catchUp = Math.max(e.speed, C.CHAMPION_SPEED * 1.1);
+  if (Math.hypot(ax - e.x, ay - e.y) > C.RETINUE_LEASH) {
+    e.targetId = -1;
+    moveToward(state, e, fx, fy, catchUp);
+    return;
+  }
+  let target = state.entityById.get(e.targetId);
+  const near = (t: Entity) => Math.hypot(t.x - ax, t.y - ay) <= C.RETINUE_ASSIST;
+  if (!targetStillValid(state, e, target) || !near(target) || state.tick >= e.targetLockUntil) {
+    // the champion's own target first, then the nearest enemy close to the champion
+    const ord = alive ? champ!.champ!.order : null;
+    let next: Entity | null = null;
+    if (ord && ord.type === 'attack') {
+      const t = state.entityById.get(ord.targetId);
+      if (t && canTarget(state, e, t) && near(t)) next = t;
+    }
+    if (!next) {
+      const t = acquireTarget(state, hash, e);
+      if (t && near(t)) next = t;
+    }
+    if (next && next.id !== e.targetId) e.targetLockUntil = state.tick + C.TARGET_LOCK_TICKS;
+    target = next ?? undefined;
+    e.targetId = next ? next.id : -1;
+  }
+  if (target) {
+    const d = edgeDistance(e, target);
+    if (d <= e.range) {
+      e.facing = Math.atan2(target.y - e.y, target.x - e.x);
+      if (e.attackCd <= 0) performAttack(state, hash, e, target, def);
+    } else moveToward(state, e, target.x, target.y, e.speed);
+    return;
+  }
+  if (Math.hypot(fx - e.x, fy - e.y) > 0.7) moveToward(state, e, fx, fy, Math.hypot(fx - e.x, fy - e.y) > 3 ? catchUp : e.speed);
 }
 
 function moveToward(state: MatchState, e: Entity, gx: number, gy: number, baseSpeed: number): void {
@@ -224,7 +274,7 @@ function updateUnitAbility(state: MatchState, hash: SpatialHash, e: Entity, def:
       let bestRatio = 1;
       hash.query(e.x, e.y, ab.range, (o) => {
         if (o.team !== e.team || o.kind === 'structure' || o.hp >= o.maxHp) return;
-        if (ab.ironLegionOnly && (o.kind !== 'unit' || o.faction !== 'karrnath')) return;
+        if (ab.ironLegionOnly && o.id !== e.escort && (o.kind !== 'unit' || o.faction !== 'karrnath')) return;
         const ratio = o.hp / o.maxHp;
         if (ratio < bestRatio) {
           bestRatio = ratio;

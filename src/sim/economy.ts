@@ -42,9 +42,6 @@ export function tierUnlockCost(p: Player): number {
   return p.tier === 1 ? C.TIER2_COST : C.TIER3_COST;
 }
 
-export function tierUnlockTime(p: Player): number {
-  return p.tier === 1 ? C.TIER2_TIME : C.TIER3_TIME;
-}
 
 /** Why a build would fail, or null if legal. Used by both the command processor and the UI. */
 export function buildError(state: MatchState, p: Player, defId: string, cx: number, cy: number): string | null {
@@ -138,7 +135,6 @@ export function processEconomyCommand(state: MatchState, cmd: Extract<import('./
     }
     case 'tier_unlock': {
       if (p.tier >= 3) return 'max tier';
-      if (state.tick < tierUnlockTime(p)) return 'not yet available';
       const cost = tierUnlockCost(p);
       if (p.gold < cost) return 'not enough gold';
       spend(p, cost);

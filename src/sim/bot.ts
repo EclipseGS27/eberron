@@ -3,7 +3,7 @@
 import { BUILDINGS, CHAMPIONS, KEYSTONES, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from './constants';
 import { canTarget } from './combat';
-import { armoryCost, armoryError, buildError, canPlace, keystoneError, tierUnlockCost, tierUnlockTime, upgradeError } from './economy';
+import { armoryCost, armoryError, buildError, canPlace, keystoneError, tierUnlockCost, upgradeError } from './economy';
 import { BUILD_COLS, BUILD_ROWS, CELL, CHAMPION_SPAWN, GATE_X, GRID_ORIGIN, LANE_Y, MAP_W, MID_X, inBase } from './map';
 
 const BOT_MAX_BUILDINGS = 10;
@@ -18,12 +18,15 @@ interface DifficultyProfile {
   upgrades: boolean;
   keystone: boolean;
   tier1Cap: number;
+  /** Tech once this many production structures stand (Tier II), or this many Tier II ones (Tier III). */
+  t2After: number;
+  t3After: number;
 }
 
 const PROFILES: Record<BotDifficulty, DifficultyProfile> = {
-  easy: { econEvery: C.sec(4), champEvery: C.sec(0.75), castChance: 0.35, incomeTarget: 1, upgrades: false, keystone: false, tier1Cap: 6 },
-  normal: { econEvery: C.sec(1.5), champEvery: C.sec(0.35), castChance: 0.8, incomeTarget: 2, upgrades: true, keystone: true, tier1Cap: 4 },
-  hard: { econEvery: C.sec(0.5), champEvery: C.sec(0.2), castChance: 1, incomeTarget: 3, upgrades: true, keystone: true, tier1Cap: 3 },
+  easy: { econEvery: C.sec(4), champEvery: C.sec(0.75), castChance: 0.35, incomeTarget: 1, upgrades: false, keystone: false, tier1Cap: 6, t2After: 4, t3After: 3 },
+  normal: { econEvery: C.sec(1.5), champEvery: C.sec(0.35), castChance: 0.8, incomeTarget: 2, upgrades: true, keystone: true, tier1Cap: 4, t2After: 3, t3After: 2 },
+  hard: { econEvery: C.sec(0.5), champEvery: C.sec(0.2), castChance: 1, incomeTarget: 3, upgrades: true, keystone: true, tier1Cap: 3, t2After: 2, t3After: 2 },
 };
 
 export class Bot {
@@ -60,8 +63,8 @@ export class Bot {
       if (spot) out.push({ type: 'activate_keystone', player: me, x: spot.x, y: spot.y });
     }
 
-    // Tier unlocks take priority once available.
-    if (p.tier < 3 && state.tick >= tierUnlockTime(p)) {
+    // Tiers are bought: tech once there's an army to protect the investment (or once it's overdue).
+    if (p.tier < 3 && this.wantsTier(state, p)) {
       if (p.gold >= tierUnlockCost(p)) out.push({ type: 'tier_unlock', player: me });
       return; // save for it
     }
@@ -139,12 +142,18 @@ export class Bot {
     return best;
   }
 
-  private chooseBuilding(state: MatchState, p: Player, defs: BuildingDef[]): BuildingDef | null {
+  private wantsTier(state: MatchState, p: Player): boolean {
+    const prod = p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'production');
+    if (p.tier === 1) return (prod.length >= this.profile.t2After && state.tick >= C.sec(90)) || state.tick >= C.sec(150);
+    return (prod.filter((b) => BUILDINGS[b.defId].tier === 2).length >= this.profile.t3After && state.tick >= C.sec(255)) || state.tick >= C.sec(330);
+  }
+
+  private chooseBuilding(_state: MatchState, p: Player, defs: BuildingDef[]): BuildingDef | null {
     const count = (id: string) => p.buildings.filter((b) => b.defId === id).length;
     const incomeCount = p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length;
     const production = p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'production').length;
     const income = defs.find((d) => d.kind === 'income')!;
-    if (incomeCount < this.profile.incomeTarget && production >= 1 + incomeCount * 2 && state.tick < C.TIER3_TIME) return income;
+    if (incomeCount < this.profile.incomeTarget && production >= 1 + incomeCount * 2 && p.tier < 3) return income;
 
     const t1Count = p.buildings.filter((b) => BUILDINGS[b.defId].tier === 1 && BUILDINGS[b.defId].kind === 'production').length;
     const options = defs.filter((d) => d.kind === 'production' && d.tier <= p.tier && !(d.tier === 1 && t1Count >= this.profile.tier1Cap));
@@ -288,7 +297,7 @@ export class Bot {
     const dir = team === 0 ? 1 : -1;
     let front: Entity | null = null;
     for (const o of state.entities) {
-      if (!o.alive || o.kind !== 'unit' || o.team !== team || o.lane !== lane || o.summoned) continue;
+      if (!o.alive || o.kind !== 'unit' || o.team !== team || o.lane !== lane || o.summoned || o.escort !== undefined) continue;
       if (!front || (o.x - front.x) * dir > 0) front = o;
     }
     if (front) return { x: front.x - dir * 3, y: front.y };

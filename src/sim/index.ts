@@ -9,7 +9,6 @@ export {
   upgradeError,
   upgradeCost,
   tierUnlockCost,
-  tierUnlockTime,
   keystoneError,
   nextPulseTick,
   buildingAt,

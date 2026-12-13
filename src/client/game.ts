@@ -1,9 +1,9 @@
 // Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
 import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
-import { BUILDINGS, CHAMPIONS, DOCTRINES, KEYSTONES, factionBuildings } from '../content';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, UNITS, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
-import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, tierUnlockCost, tierUnlockTime, upgradeError } from '../sim/economy';
+import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, tierUnlockCost, upgradeError } from '../sim/economy';
 import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
@@ -53,6 +53,8 @@ export class Game {
   private aoeDisc: Mesh;
   private disposers: Array<() => void> = [];
   private ended = false;
+  /** Highest tier the "you can afford it" message has been shown for. */
+  private tierNudged = 1;
   private renderObserver: () => void;
   private sounds: SoundDirector;
   private floaters: Array<{ el: HTMLElement; x: number; y: number; t0: number }> = [];
@@ -149,14 +151,15 @@ export class Game {
     const t = this.state.tick;
     if (t === C.ULTIMATE_UNLOCK) this.hud.message('Ultimate abilities unlocked (R).', 'good');
     const me = this.state.players[this.me];
-    const tierCall = (n: 2 | 3, cost: number) => {
-      if (me.tier >= n) return;
+    // Tiers are bought, not timed: tell the player once when the next one becomes affordable.
+    if (me.tier < 3 && t > C.PREP_TICKS + C.sec(30) && this.tierNudged < me.tier + 1 && me.gold >= tierUnlockCost(me)) {
+      this.tierNudged = me.tier + 1;
+      const n = me.tier + 1;
       const names = factionBuildings(me.faction).filter((b) => b.tier === n && b.kind !== 'keystone').map((b) => b.name);
-      this.hud.message(`Tier ${n === 2 ? 'II' : 'III'} is available: press T (${cost} gold) to unlock ${names.join(', ')}.`, 'good');
+      const extra = n === 2 ? ` and a ${UNITS[FACTIONS[me.faction].retinue[1]].name} for your champion's retinue` : ', and levels up your retinue';
+      this.hud.message(`You can afford Tier ${n === 2 ? 'II' : 'III'}: press T (${tierUnlockCost(me)} gold) for ${names.join(', ')}${extra}.`, 'good');
       if (!this.ended) audio.ui('ui_select', 0.6);
-    };
-    if (t === C.TIER2_TIME) tierCall(2, C.TIER2_COST);
-    if (t === C.TIER3_TIME) tierCall(3, C.TIER3_COST);
+    }
     if (t === C.ANCHOR_FIRST - C.sec(10)) this.hud.message('A Manifest Anchor lights up mid-map in 10 seconds: stand your champion in it to capture gold and a blessing.', 'gold');
     if (t === C.KEYSTONE_TIME) this.hud.message('Keystones can now be built (Tier III).', 'good');
     if (t === C.OVERTIME_START - C.sec(30)) this.hud.message('Sudden death in 30 seconds: structures will take more damage every minute.', 'bad');
@@ -180,7 +183,7 @@ export class Game {
     for (const ev of this.state.events) {
       if (ev.t !== 'spawn') continue;
       const e = this.state.entityById.get(ev.id);
-      if (e && e.kind === 'unit' && e.owner === this.me && !e.summoned) lanes[e.lane]++;
+      if (e && e.kind === 'unit' && e.owner === this.me && !e.summoned && e.escort === undefined) lanes[e.lane]++;
     }
     const n = lanes[0] + lanes[1];
     if (!n) {
@@ -813,7 +816,6 @@ export class Game {
   private tierUnlock(): void {
     const me = this.state.players[this.me];
     if (me.tier >= 3) return this.error('All tiers are unlocked.');
-    if (this.state.tick < tierUnlockTime(me)) return this.error(`Tier ${['', 'I', 'II', 'III'][me.tier + 1]} unlocks at ${fmtTime(tierUnlockTime(me))}.`);
     if (me.gold < tierUnlockCost(me)) return this.error(`Not enough gold: Tier ${['', 'I', 'II', 'III'][me.tier + 1]} costs ${tierUnlockCost(me)}.`);
     this.issue({ type: 'tier_unlock', player: this.me });
     audio.play('jingle_good', { vol: 0.8, pitch: 0, bus: 'ui' });

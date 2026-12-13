@@ -54,6 +54,8 @@ export class EntityView {
   selectedEntity = -1;
   private selectRing: Mesh;
   private unitRing: Mesh[];
+  /** Gold outline under the champion's retinue troops. */
+  private escortRing: Mesh;
 
   constructor(private world: World, private assets: AssetLibrary, private localTeam: Team) {
     const scene = world.scene;
@@ -71,6 +73,14 @@ export class EntityView {
       d.isPickable = false;
       return d;
     });
+    this.escortRing = MeshBuilder.CreateTorus('escortRing', { diameter: 1, thickness: 0.07, tessellation: 24 }, scene);
+    const em = new StandardMaterial('escortRingM', scene);
+    em.diffuseColor = Color3.FromHexString('#f2c14e');
+    em.emissiveColor = Color3.FromHexString('#f2c14e').scale(0.8);
+    em.disableLighting = true;
+    this.escortRing.material = em;
+    this.escortRing.isVisible = false;
+    this.escortRing.isPickable = false;
     const plane = (name: string, color: string) => {
       const p = MeshBuilder.CreatePlane(name, { width: 1, height: 1 }, scene);
       const m = new StandardMaterial(name + 'm', scene);
@@ -158,6 +168,12 @@ export class EntityView {
       ring.scaling.set(d, 1, d);
       ring.position.y = 0.05;
       ring.isPickable = false;
+      if (e.escort !== undefined) {
+        const g = this.escortRing.createInstance(`er${e.id}`);
+        g.parent = ring; // follows, hides and disposes with the team ring (ring is scaled by d already)
+        g.scaling.set(1.08, 1 / d, 1.08);
+        g.isPickable = false;
+      }
     }
 
     const barWidth = e.kind === 'structure' ? (e.structureType === 'nexus' ? 6 : 3.4) : e.kind === 'champion' ? 2.2 : Math.max(1, e.radius * 2.2);

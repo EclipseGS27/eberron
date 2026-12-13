@@ -2,7 +2,7 @@
 // (minimap slot, portrait + info panel, 4×3 command card). Reads match state; sends intent back via callbacks.
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, UNITS, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from '../sim/constants';
-import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, tierUnlockTime, upgradeCost, upgradeError } from '../sim/economy';
+import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, upgradeCost, upgradeError } from '../sim/economy';
 import { incomePerSecond, popUsed } from '../sim/state';
 import { overtimeMult, totalShield } from '../sim/combat';
 import type { ArmorType, Building, Entity, MatchState, Player } from '../sim/types';
@@ -191,8 +191,15 @@ export class Hud {
     this.tip(this.els.resGold, () => `<h4>Gold</h4>Spent on structures, upgrades and tiers.\nEach enemy gate you break pays <b class="goldtxt">${C.GATE_BOUNTY}</b>.`);
     this.tip(this.els.resIncome, () => `<h4>Income</h4>Gold flows in automatically every second.\nIncome structures (hotkey 7) add more.`);
     this.tip(this.els.resArmy, () => `<h4>Army</h4>Troops alive / cap. At the cap, waves are skipped until troops die.`);
-    this.tip(this.els.tierBtn, () => (p.tier >= 3 ? '<h4>Tier III</h4>All tiers unlocked.' : `<h4>Unlock Tier ${p.tier + 1} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Available at ${fmtTime(tierUnlockTime(p))}.\nUnlocks Tier ${p.tier + 1} structures and upgrade level ${p.tier}.`));
+    this.tip(this.els.tierBtn, () => (p.tier >= 3 ? '<h4>Tier III</h4>All tiers unlocked.' : `<h4>Unlock Tier ${p.tier + 1} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Buy it whenever you can afford it.\nUnlocks Tier ${p.tier + 1} structures and upgrade level ${p.tier}.\n${this.retinueNote(p.tier + 1)}`));
     this.tip(this.els.dial, () => `<h4>Reinforcement waves</h4>Every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops down its lane. The ring fills up to the next wave.`);
+  }
+
+  /** What buying tier n does to the champion's retinue. */
+  private retinueNote(n: number): string {
+    const [guard, support] = FACTIONS[this.player.faction].retinue.map((id) => UNITS[id].name);
+    if (n === 2) return `Retinue: a <b>${support}</b> joins your ${guard} at your champion's side`;
+    return `Retinue: your ${guard} and ${support} are promoted to level 2`;
   }
 
   private cost(gold: number): string {
@@ -219,7 +226,7 @@ export class Hud {
     this.tip(this.els.obTier, () => {
       if (p.tier >= 3) return `<h4>Tiers</h4>All three tiers unlocked. Spend spare gold on upgrades (U), the Armory (A / D) and your Keystone.`;
       const next = factionBuildings(p.faction).filter((b) => b.tier === p.tier + 1);
-      return `<h4>Unlock Tier ${roman[p.tier + 1]} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Tiers are how your army grows stronger. Unlocking costs gold once the timer allows it (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Press T, or click the tier button at the top right or this row.\n<b>Tier ${roman[p.tier + 1]} unlocks:</b>\n${next.map((b) => `· ${b.name}${b.kind === 'keystone' ? ` (keystone, from ${fmtTime(C.KEYSTONE_TIME)})` : b.kind === 'income' ? ' (income)' : b.unit ? `: ${UNITS[b.unit].name}` : ''}`).join('\n')}\n· Structure upgrade level ${p.tier} (U on a selected structure)\n· Armory level ${p.tier + 1}`;
+      return `<h4>Unlock Tier ${roman[p.tier + 1]} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Tiers are how your army grows stronger. Buy one whenever you can afford it: teching early means fewer structures now and stronger ones later. Press T, or click the tier button at the top right or this row.\n<b>Tier ${roman[p.tier + 1]} unlocks:</b>\n${next.map((b) => `· ${b.name}${b.kind === 'keystone' ? ` (keystone, from ${fmtTime(C.KEYSTONE_TIME)})` : b.kind === 'income' ? ' (income)' : b.unit ? `: ${UNITS[b.unit].name}` : ''}`).join('\n')}\n· Structure upgrade level ${p.tier} (U on a selected structure)\n· Armory level ${p.tier + 1}\n· ${this.retinueNote(p.tier + 1)}`;
     });
     this.tip(this.els.obAnchor, () => `<h4>${icon('anchor')} Manifest Anchor</h4>A rune circle in the middle of the field lights up from ${fmtTime(C.ANCHOR_FIRST)}, then every ${C.ANCHOR_INTERVAL / C.TICK_RATE}s, alternating north and south. It lasts ${C.ANCHOR_LIFETIME / C.TICK_RATE}s.\nStand your <b>champion</b> in it for ${C.ANCHOR_CHANNEL / C.TICK_RATE}s with no enemy champion inside to capture it: <b class="goldtxt">+${C.ANCHOR_GOLD} gold</b> and a blessing for your army:\n· <b>Fury</b>: +${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s\n· <b>War-horn</b>: one extra troop per structure on the next wave\n<span class="muted">Anchors captured also break ties at the ${fmtTime(C.MATCH_CAP_TICKS)} time limit.</span>`);
     this.tip(this.els.obGates, () => `<h4>${icon('gate')} Break the enemy defences</h4>Each lane has an outer gate, then an inner gate, each with a tower behind it. Your troops attack them on their own; your champion helps (at half damage).\n· A gate falling pays <b class="goldtxt">${C.GATE_BOUNTY} gold</b> and knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus\n· A tower falling knocks off ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%\n· Once both gates of a lane are down, troops march on the <b>Nexus</b>. Destroy it to win.\n<span class="muted">From ${fmtTime(C.OVERTIME_START)} sudden death raises structure damage every minute.</span>`);
@@ -238,11 +245,9 @@ export class Hud {
     const roman = ['I', 'II', 'III'];
     const list = [
       { at: C.ANCHOR_FIRST, name: 'First Manifest Anchor', what: 'capture it with your champion' },
-      { at: C.TIER2_TIME, name: 'Tier II', what: `can be unlocked (T, ${C.TIER2_COST}g)` },
       { at: C.ULTIMATE_UNLOCK, name: 'Ultimate', what: 'your champion\'s R ability unlocks' },
       ...C.DOCTRINE_TIMES.map((at, i) => ({ at, name: `Doctrine ${roman[i]}`, what: 'pick one of three army-wide upgrades' })),
       ...C.TALENT_TIMES.map((at, i) => ({ at, name: `Talent ${roman[i]}`, what: 'change how one champion ability works' })),
-      { at: C.TIER3_TIME, name: 'Tier III', what: `can be unlocked (T, ${C.TIER3_COST}g)` },
       { at: C.KEYSTONE_TIME, name: 'Keystone', what: 'build your faction\'s keystone (needs Tier III), then G to use it' },
       { at: C.OVERTIME_START, name: 'Sudden death', what: `structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute` },
       { at: C.MATCH_CAP_TICKS, name: 'Time limit', what: 'highest Nexus HP wins, then gates, then anchors' },
@@ -263,14 +268,12 @@ export class Hud {
     // Tier
     if (p.tier >= 3) set(this.els.obTier, `${icon('tier')}<div><b>Tier III</b> reached<small>All structures unlocked</small></div>`, 'done');
     else {
-      const t = tierUnlockTime(p);
       const cost = tierUnlockCost(p);
       const next = factionBuildings(p.faction).filter((b) => b.tier === p.tier + 1 && b.kind !== 'keystone').map((b) => b.name.split(' ')[0]);
-      if (state.tick < t) {
-        const prev = p.tier === 1 ? 0 : C.TIER2_TIME;
-        const pct = Math.round((100 * (state.tick - prev)) / (t - prev));
-        set(this.els.obTier, `${icon('tier')}<div><b>Tier ${roman[p.tier + 1]}</b> in ${fmtTime(t - state.tick)}<small>Unlocks ${next.join(', ')}</small><i class="ob-bar"><i style="width:${pct}%"></i></i></div>`);
-      } else if (p.gold < cost) set(this.els.obTier, `${icon('tier')}<div><b>Tier ${roman[p.tier + 1]}</b> available: <span class="goldtxt">${cost}g</span><small>Save ${cost - Math.floor(p.gold)} more gold, then press T</small></div>`);
+      if (p.gold < cost) {
+        const pct = Math.round((100 * p.gold) / cost);
+        set(this.els.obTier, `${icon('tier')}<div><b>Tier ${roman[p.tier + 1]}</b>: <span class="goldtxt">${cost}g</span><small>Save ${cost - Math.floor(p.gold)} more gold, then press T</small><i class="ob-bar"><i style="width:${pct}%"></i></i></div>`);
+      }
       else set(this.els.obTier, `${icon('tier')}<div><b>Press T</b>: unlock Tier ${roman[p.tier + 1]} (${cost}g)<small>Unlocks ${next.join(', ')}</small></div>`, 'ready');
     }
     // Manifest Anchor
@@ -483,10 +486,10 @@ export class Hud {
       tierBtn.disabled = true;
       tierBtn.classList.remove('ready');
     } else {
-      const t = tierUnlockTime(p);
-      const ready = state.tick >= t && p.gold >= tierUnlockCost(p);
-      this.els.tierLabel.innerHTML = state.tick < t ? `Tier ${roman[p.tier]} <small>${roman[p.tier + 1]} at ${fmtTime(t)}</small>` : `Tier ${roman[p.tier]} <small>▲ ${roman[p.tier + 1]}: ${tierUnlockCost(p)}g (T)</small>`;
-      tierBtn.disabled = state.tick < t;
+      const ready = p.gold >= tierUnlockCost(p);
+      const lbl = `Tier ${roman[p.tier]} <small>▲ ${roman[p.tier + 1]}: ${tierUnlockCost(p)}g (T)</small>`;
+      if (this.els.tierLabel.innerHTML !== lbl) this.els.tierLabel.innerHTML = lbl;
+      tierBtn.disabled = false;
       tierBtn.classList.toggle('ready', ready);
     }
 
@@ -520,7 +523,7 @@ export class Hud {
     ];
     const foes: Array<Map<string, number>> = [new Map(), new Map()];
     for (const e of state.entities) {
-      if (!e.alive || e.kind !== 'unit') continue;
+      if (!e.alive || e.kind !== 'unit' || e.escort !== undefined) continue;
       const side = e.team === this.player.team ? 0 : 1;
       const dps = e.attackInterval > 0 ? (e.damage * C.TICK_RATE) / e.attackInterval : 0;
       pow[e.lane][side] += Math.sqrt(Math.max(1, e.hp) * Math.max(1, dps));

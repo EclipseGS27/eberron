@@ -16,10 +16,14 @@ export const STARTING_GOLD = 600;
 export const BASE_INCOME = 6.5; // gold/sec
 export const INCOME_BUILDING_BONUS = 1.5;
 export const MAX_INCOME_BUILDINGS = 3;
-export const TIER2_COST = 400;
-export const TIER2_TIME = sec(90);
-export const TIER3_COST = 700;
-export const TIER3_TIME = sec(4.5 * 60);
+// Tiers are bought, not timed: going up early means fewer structures now (Castle Fight's tech-vs-army choice).
+// Opening gold is 600, so a Tier II rush skips the first waves; most players buy it at 1:15–2:00.
+export const TIER2_COST = 450;
+export const TIER3_COST = 800;
+/** Champion retinue: troops that follow your champion. Tier I one bodyguard, Tier II a support too, Tier III upgrades both. */
+export const RETINUE_RESPAWN = sec(30);
+export const RETINUE_LEASH = 9; // further than this from the champion: drop the fight and regroup
+export const RETINUE_ASSIST = 7; // only fight enemies this close to the champion
 export const KEYSTONE_TIME = sec(7 * 60);
 export const BUILD_TIME = [0, sec(4), sec(6), sec(9)];
 export const SELL_REFUND = 0.6;

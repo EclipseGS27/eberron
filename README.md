@@ -26,7 +26,7 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 | 1–8 | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
-| T | Unlock the next tier |
+| T | Buy the next tier (Tier II 450 gold, Tier III 800) |
 | A / D | Armory research: Weapons / Armor (army-wide, three levels each) |
 | 1 / 2 / 3 (popup open) | Pick a doctrine, talent or Anchor blessing (auto-picks after a timeout) |
 | G | Faction keystone power (the keystone's command-card slot turns into it once built) |
@@ -74,7 +74,8 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 
 ### What's in
 
-- **Economy:** gold income, free building anywhere on your base plaza, Castle Fight style, snapped to 1.5-unit cells and kept clear of the Nexus (structures in the northern half feed the north lane, the southern half the south lane, L switches), tier unlocks (T2 at 1:30, T3 at 4:30), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
+- **Economy:** gold income, free building anywhere on your base plaza, Castle Fight style, snapped to 1.5-unit cells and kept clear of the Nexus (structures in the northern half feed the north lane, the southern half the south lane, L switches), tiers bought with gold whenever you can afford them (Tier II 450, Tier III 800: teching early means fewer structures now), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
+- **Champion retinue:** each champion is escorted by faction troops that follow it, regroup when it moves on, and join its fights: a bodyguard from the start (Augmented Death Knight / Clanspear), a support troop from Tier II (Harmony Technician / Tribal Mender, both of which heal the champion), and both promoted to level 2 at Tier III. They cost no population, take Armory research, return at the shrine 30s after falling, and wear a gold ring.
 - **Armory:** army-wide Weapons (+8% damage) and Armor (+10% HP) research, three levels each (300 / 550 / 850 gold, level n needs Tier n). This is the late-game gold sink.
 - **Map:** two lanes, two gates per lane per side (the inner gate is only exposed once the outer one falls), one defensive tower behind each gate, and the Nexus. Every gate that falls knocks 8% off its Nexus, every tower 5%, so the Nexus bar tracks the whole match.
 - **Combat:** damage types × armor, shields, slows, stuns, splash, chain lightning, delayed artillery shells with telegraphs, and flankers that dive the backline.
@@ -94,7 +95,7 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 The deviations were made during implementation and balancing. Each one is open for discussion.
 
 - **The HUD is plain DOM, not React.** It keeps the build simple. Moving to React later is easy.
-- **Pacing is 10–15 minutes** (the GDD aimed at 30–40): 600 starting gold, 6.5 gold/s, 15-second waves, faster tiers, and sudden death from 10:00. All values are in `src/sim/constants.ts`.
+- **Pacing is 10–15 minutes** (the GDD aimed at 30–40): 600 starting gold, 6.5 gold/s, 15-second waves, tiers bought with gold rather than unlocked on a timer, and sudden death from 10:00. All values are in `src/sim/constants.ts`.
 - **Towers:** I added one defensive tower behind each gate, and both towers and the Nexus deal splash damage. Without them, the first army advantage snowballed.
 - **Harmony Lattice** is capped at a 10% bonus, and **Pack Momentum** is a 35% first-hit bonus.
 - **Unit stats and the damage table** were tuned after two playtests (a Castle Fight veteran and a game designer): damage-type spreads widened to 0.6–1.5×, artillery splash cut, Colossus, Drone and Horncrest buffed, Aaren's turret buffed and Ruehnar's Refrain trimmed. All values are in `src/content/units.ts` and `src/sim/constants.ts`.

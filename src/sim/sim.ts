@@ -5,6 +5,7 @@ import { castAbility, orderAttack, orderMove, orderStop, updateChampion, updateZ
 import { canTarget, tickStatuses } from './combat';
 import { activateKeystone, isPulseTick, pickDoctrine, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateDoctrines, updateIncome } from './economy';
 import { checkTimeCap, chooseAnchorBuff, updateAnchors } from './objectives';
+import { updateRetinue } from './retinue';
 import { SpatialHash } from './spatial';
 import type { Command, Entity, MatchState } from './types';
 import { applyGateBlocking, separate, updateDelayed, updateProjectiles, updateStructure, updateUnit } from './units';
@@ -101,6 +102,7 @@ export function step(state: MatchState): void {
   updateIncome(state);
   updateConstruction(state);
   updateDoctrines(state);
+  updateRetinue(state);
 
   // 3. Reinforcement pulse
   if (isPulseTick(state.tick)) runPulse(state);
@@ -122,7 +124,7 @@ export function step(state: MatchState): void {
 
   // 5. Collision and gate blocking
   separate(state, hash);
-  for (const e of state.entities) if (e.alive && e.kind === 'unit') applyGateBlocking(gates, e);
+  for (const e of state.entities) if (e.alive && e.kind === 'unit' && e.escort === undefined) applyGateBlocking(gates, e);
 
   // 6. Projectiles and delayed effects
   hash.rebuild(state.entities);

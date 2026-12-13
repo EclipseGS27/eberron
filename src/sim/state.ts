@@ -265,6 +265,7 @@ export function createMatch(config: MatchConfig): MatchState {
       soulDeaths: 0,
       keystoneReadyAt: 0,
       armory: { weapons: 0, armor: 0 },
+      retinue: [],
       doctrines: [],
       doctrinePending: -1,
       stats: {

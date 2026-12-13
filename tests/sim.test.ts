@@ -56,7 +56,7 @@ describe('simulation', () => {
       for (const e of s.entities) {
         if (seen.has(e.id)) continue;
         seen.add(e.id);
-        if (e.kind === 'unit' && !e.summoned) expect(isPulseTick(tick), `spawn of ${e.defId} at ${tick}`).toBe(true);
+        if (e.kind === 'unit' && !e.summoned && e.escort === undefined) expect(isPulseTick(tick), `spawn of ${e.defId} at ${tick}`).toBe(true);
       }
       expect(popUsed(s, 0)).toBeLessThanOrEqual(C.POP_CAP);
       expect(popUsed(s, 1)).toBeLessThanOrEqual(C.POP_CAP);
@@ -151,6 +151,54 @@ describe('simulation', () => {
     expect(u.hp).toBe(Math.round(u.maxHp * 0.3));
     kill(s, u);
     expect(u.alive).toBe(false);
+  });
+
+  it('tiers are bought with gold, not unlocked by a timer', () => {
+    const s = newMatch();
+    const p = s.players[0];
+    p.gold = C.TIER2_COST - 1;
+    queueCommand(s, { type: 'tier_unlock', player: 0 });
+    step(s);
+    expect(p.tier).toBe(1);
+    p.gold = C.TIER2_COST;
+    queueCommand(s, { type: 'tier_unlock', player: 0 });
+    step(s);
+    expect(p.tier).toBe(2);
+    expect(s.tick).toBeLessThan(C.sec(5));
+  });
+
+  it('gives the champion a retinue that follows it, costs no population and returns after dying', () => {
+    const s = newMatch();
+    const p = s.players[0];
+    step(s);
+    const escorts = () => s.entities.filter((e) => e.alive && e.owner === 0 && e.escort !== undefined);
+    expect(escorts().map((e) => e.defId)).toEqual(['augmented_death_knight']);
+    expect(popUsed(s, 0)).toBe(0);
+    p.gold = C.TIER2_COST;
+    queueCommand(s, { type: 'tier_unlock', player: 0 });
+    step(s);
+    step(s);
+    expect(escorts().map((e) => e.defId).sort()).toEqual(['augmented_death_knight', 'harmony_technician']);
+    // follows the champion
+    const champ = s.entityById.get(p.championEntity)!;
+    queueCommand(s, { type: 'move', player: 0, x: champ.x + 14, y: champ.y, queue: false });
+    const x0 = champ.x;
+    for (let i = 0; i < C.sec(6); i++) step(s);
+    expect(champ.x - x0).toBeGreaterThan(10);
+    for (const e of escorts()) expect(Math.hypot(e.x - champ.x, e.y - champ.y)).toBeLessThan(C.RETINUE_LEASH);
+    // dies, returns after the timer
+    const guard = escorts().find((e) => e.defId === 'augmented_death_knight')!;
+    kill(s, guard);
+    step(s);
+    expect(escorts().length).toBe(1);
+    for (let i = 0; i < C.RETINUE_RESPAWN; i++) step(s);
+    expect(escorts().length).toBe(2);
+    // Tier III promotes them
+    p.gold = C.TIER3_COST;
+    queueCommand(s, { type: 'tier_unlock', player: 0 });
+    step(s);
+    step(s);
+    for (const e of escorts()) expect(e.upgradeLevel).toBe(2);
   });
 
   it('plays a full bot match to a result', () => {

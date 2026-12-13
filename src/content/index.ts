@@ -14,6 +14,8 @@ export interface FactionDef {
   subtitle: string;
   passive: { name: string; description: string };
   color: string;
+  /** Champion retinue: [bodyguard from Tier I, support from Tier II]. */
+  retinue: [string, string];
 }
 
 export const FACTIONS: Record<FactionId, FactionDef> = {
@@ -22,6 +24,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     name: 'Karrnath',
     subtitle: 'The Iron Legion',
     color: '#9fb4d8',
+    retinue: ['augmented_death_knight', 'harmony_technician'],
     passive: {
       name: 'Harmony Lattice · Soul Recycling',
       description:
@@ -33,6 +36,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     name: 'Talenta',
     subtitle: 'Clans of Gatherhold',
     color: '#e0a35c',
+    retinue: ['clanspear', 'tribal_mender'],
     passive: {
       name: 'Pack Momentum',
       description: 'Troops that march 4s uninterrupted gain +15% speed until they attack; that first attack deals +20% damage.',

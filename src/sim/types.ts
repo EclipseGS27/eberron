@@ -125,6 +125,8 @@ export interface Entity {
   gateLane?: Lane;
   gateOrder?: number; // 0 = outer, 1 = inner
   champ?: ChampionState;
+  /** Retinue troop: the champion entity it follows (undefined for lane troops). */
+  escort?: number;
 }
 
 export interface Building {
@@ -176,6 +178,8 @@ export interface Player {
   doctrinePending: number;
   /** Armory research: army-wide weapon / armor levels (0..3). */
   armory: { weapons: number; armor: number };
+  /** Champion retinue slots: which troop, its entity (-1 none) and when a fallen one returns. */
+  retinue: { defId: string; entityId: number; respawnAt: number }[];
   stats: PlayerStats;
 }
 
