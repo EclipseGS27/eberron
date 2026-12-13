@@ -2,6 +2,7 @@
 import { CHAMPIONS, FACTIONS, validateContent } from '../content';
 import { GRID_CELLS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { BotDifficulty, ChampionId, FactionId, MatchConfig } from '../sim/types';
+import * as C from '../sim/constants';
 import { audio, type AudioSettings } from './audio';
 import { Game, type MatchSummary } from './game';
 import { fmtTime, iconUrl } from './hud';
@@ -39,17 +40,18 @@ let game: Game | null = null;
 const HELP = `
   <b>Goal</b>: destroy the enemy Nexus. Break an outer gate, then the inner gate, to expose it.<br>
   <b>Build</b>: 1–8 or click a structure on the command card, then click your grid. Top half of the grid feeds the north lane, bottom half the south lane. Hold Shift to place several.<br>
-  <b>Waves</b>: every 20s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
+  <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
   <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, S stop. Abilities Q W E R; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
-  <b>Tiers</b>: T unlocks the next tier (Tier II from 3:00, Tier III from 10:00). Keystone structures from 17:00; once built, G activates its power.<br>
-  <b>Anchors</b>: from 4:00 a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for gold and a team blessing.<br>
+  <b>Tiers</b>: T unlocks the next tier (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
+  <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for gold and a team blessing.<br>
+  <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
   <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
   <b>Camera</b>: arrows or screen edges to pan, wheel to zoom, Space centre on your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
   <b>Game</b>: P pause · F10 / Esc menu · F9 help · 1×/2× speed (top left).`;
 
 const TIPS = [
-  'Income structures pay for themselves in about two and a half minutes. Build one early.',
+  'Income structures pay for themselves in under two and a half minutes. Build one early.',
   'Your army has a cap. When it is full, waves are skipped: upgrade instead of building more.',
   'Gates pay a bounty when they fall. Push one lane hard rather than both a little.',
   'Siege troops wreck gates; heavy troops hold the line. Mix them.',
@@ -138,7 +140,7 @@ function showMenu(): void {
         <div class="mapcard">
           <div class="wc-h">Map: The Fractured Crossing</div>
           <div id="mapSlot"></div>
-          <div class="desc">Two lanes, two bases. Production structures send waves down their lane every 20 seconds; your champion fights beside them. Break both gates on a lane to reach the enemy Nexus.<br><br>
+          <div class="desc">Two lanes, two bases. Production structures send waves down their lane every ${C.PULSE_TICKS / C.TICK_RATE} seconds; your champion fights beside them. Break both gates on a lane to reach the enemy Nexus.<br><br>
             Seed <input id="seed" type="number" value="${sel.seed || ''}" placeholder="random" style="width:100px"></div>
           <div class="startRow"><button class="wc-btn" id="start">Start Game</button></div>
           <div class="startRow"><button class="wc-btn alt" id="opts">Options</button><button class="wc-btn alt" id="how">How to Play</button></div>

@@ -121,10 +121,25 @@ export class Game {
     this.centerOn(spawn.x + 8, spawn.y + 6);
     this.renderObserver = () => this.frame();
     world.scene.onBeforeRenderObservable.add(this.renderObserver);
-    this.hud.message('Build production in your grid (top half → north lane, bottom half → south lane). Waves march every 20s.');
+    this.hud.message(`Build production in your grid (top half → north lane, bottom half → south lane). Waves march every ${C.PULSE_TICKS / C.TICK_RATE}s.`);
   }
 
   // ── Loop ──────────────────────────────────────────────────────────────────
+
+  /** Announcements for the match clock: the sudden-death warning and its start, and the time limit. */
+  private pacingCalls(): void {
+    const t = this.state.tick;
+    if (t === C.OVERTIME_START - C.sec(30)) this.hud.message('Sudden death in 30 seconds: structures will take more damage every minute.', 'bad');
+    if (t === C.OVERTIME_START) {
+      this.hud.message(`Sudden death! Structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute. The match ends at ${fmtTime(C.MATCH_CAP_TICKS)}.`, 'bad');
+      audio.ui('horn');
+    }
+    if (t > C.OVERTIME_START && (t - C.OVERTIME_START) % C.sec(60) === 0) {
+      const min = (t - C.OVERTIME_START) / C.sec(60) + 1;
+      this.hud.message(`Sudden death: structures take +${Math.round(Math.min(C.OVERTIME_MAX, C.OVERTIME_RAMP * min) * 100)}% damage.`, 'bad');
+    }
+    if (t === C.MATCH_CAP_TICKS - C.sec(60)) this.hud.message('One minute left: the side with more Nexus health wins.', 'bad');
+  }
 
   private frame(): void {
     const dt = Math.min(0.1, this.world.engine.getDeltaTime() / 1000);
@@ -135,6 +150,7 @@ export class Game {
         for (const bot of this.bots) for (const cmd of bot.think(this.state)) queueCommand(this.state, cmd);
         step(this.state);
         for (const ev of this.state.events) this.onEvent(ev);
+        this.pacingCalls();
         this.acc -= C.DT;
         steps++;
         if (this.state.result) break;
@@ -197,7 +213,7 @@ export class Game {
       case 'level_up': {
         const e = this.state.entityById.get(ev.id);
         if (e && e.owner === this.me) {
-          this.hud.message(`Level ${ev.level}!${ev.level === 3 ? ' Ultimate unlocks at 4:00.' : ''}`);
+          this.hud.message(`Level ${ev.level}!${ev.level === 3 && this.state.tick < C.ULTIMATE_UNLOCK ? ` Ultimate unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.` : ''}`);
         }
         break;
       }

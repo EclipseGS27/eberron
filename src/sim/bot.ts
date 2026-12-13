@@ -108,7 +108,7 @@ export class Bot {
     const incomeCount = p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length;
     const production = p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'production').length;
     const income = defs.find((d) => d.kind === 'income')!;
-    if (incomeCount < this.profile.incomeTarget && production >= 1 + incomeCount * 2 && state.tick < C.sec(9 * 60)) return income;
+    if (incomeCount < this.profile.incomeTarget && production >= 1 + incomeCount * 2 && state.tick < C.TIER3_TIME) return income;
 
     const t1Count = p.buildings.filter((b) => BUILDINGS[b.defId].tier === 1 && BUILDINGS[b.defId].kind === 'production').length;
     const options = defs.filter((d) => d.kind === 'production' && d.tier <= p.tier && !(d.tier === 1 && t1Count >= this.profile.tier1Cap));

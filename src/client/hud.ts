@@ -451,7 +451,7 @@ export class Hud {
       this.setSlot(
         i,
         k,
-        `<img src="${iconUrl(def.model)}" alt=""><span class="hk">${def.hotkey}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? '17:00' : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
+        `<img src="${iconUrl(def.model)}" alt=""><span class="hk">${def.hotkey}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? fmtTime(C.KEYSTONE_TIME) : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
         () => this.cb.selectBlueprint(def.id),
         () => buildingTooltip(def, this.player, state),
       );
@@ -478,7 +478,7 @@ export class Hud {
         () => {
           const c = this.champ();
           const tal = c ? talentNote(this.player.champion, j, c.talents) : '';
-          return `<h4>${a.name} <span class="hk">(${a.key})</span></h4><div class="tcd">${a.cooldown}s cooldown${a.range ? ` · range ${a.range}` : ''}${a.targeting === 'ally' ? ' · press twice to cast on yourself' : ''}</div>${a.description}${j === 3 ? '\n<span class="muted">Ultimate: unlocks at 4:00.</span>' : ''}${tal}`;
+          return `<h4>${a.name} <span class="hk">(${a.key})</span></h4><div class="tcd">${a.cooldown}s cooldown${a.range ? ` · range ${a.range}` : ''}${a.targeting === 'ally' ? ' · press twice to cast on yourself' : ''}</div>${a.description}${j === 3 ? '\n<span class="muted">Ultimate: unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.</span>' : ''}${tal}`;
         },
       );
       const btn = this.slots[i].btn;
@@ -546,7 +546,7 @@ export class Hud {
     if (key.startsWith('talent')) {
       const tier = ch.talentPending;
       const opts = CHAMPIONS[p.champion].talents[tier];
-      popup.innerHTML = `<h3>${icon('talent')} Choose a talent <span class="muted">(${tier === 0 ? '8' : '16'} minutes, permanent)</span></h3><div class="choices"></div>`;
+      popup.innerHTML = `<h3>${icon('talent')} Choose a talent <span class="muted">(${fmtTime(C.TALENT_TIMES[tier])}, permanent)</span></h3><div class="choices"></div>`;
       const row = popup.querySelector('.choices')!;
       opts.forEach((t, i) => {
         const b = h('button', {}, `<b>${t.name}</b><span class="muted">${t.description}</span>`);
@@ -586,7 +586,7 @@ function talentNote(champ: Player['champion'], slot: number, chosen: [number, nu
 
 function buildingTooltip(def: BuildingDef, p: Player, state: MatchState): string {
   const short = p.gold < def.cost;
-  let s = `<h4>Build ${def.name} <span class="hk">(${def.hotkey})</span></h4><div class="tcost ${short ? 'short' : ''}">${icon('gold', 'gi gold')} ${def.cost}<span class="muted"> · ${def.kind === 'keystone' ? 'Keystone · 17:00, Tier III' : 'Tier ' + def.tier}</span></div>${def.description}`;
+  let s = `<h4>Build ${def.name} <span class="hk">(${def.hotkey})</span></h4><div class="tcost ${short ? 'short' : ''}">${icon('gold', 'gi gold')} ${def.cost}<span class="muted"> · ${def.kind === 'keystone' ? `Keystone · ${fmtTime(C.KEYSTONE_TIME)}, Tier III` : 'Tier ' + def.tier}</span></div>${def.description}`;
   if (def.unit) {
     const u = UNITS[def.unit];
     s += `\n\n<b>${u.name}</b> <span class="muted">(${u.role})</span>\n${icon('damage')} ${u.damage} ${DMG_NAME[u.damageType]} every ${u.interval}s · range ${u.range}\n${icon('armor')} ${u.hp} HP · ${ARMOR_NAME[u.armor]} armor · speed ${u.speed}\n<span class="muted">${u.description}</span>`;

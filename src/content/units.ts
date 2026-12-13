@@ -149,6 +149,15 @@ add(unit({
   description: 'Monster (3 pop). Roars every 15s, slowing nearby enemy attacks by 15% for 4s. +100% damage to structures.',
 }));
 
+// Faction balance: in bot-vs-bot sims at the 10–15 minute pacing, Karrnath won 12 of 12. Talenta's wave units
+// get +10% HP and damage, which brings it to about even.
+for (const u of Object.values(UNITS)) {
+  if (u.faction === 'talenta' && u.perPulse > 0) {
+    u.hp = Math.round(u.hp * 1.1);
+    u.damage = Math.round(u.damage * 1.1);
+  }
+}
+
 // ── Champion summons ─────────────────────────────────────────────────────────
 add({
   id: 'aaren_turret', name: 'Arcbolt Turret', faction: 'karrnath', role: 'skirmisher', armor: 'heavy',

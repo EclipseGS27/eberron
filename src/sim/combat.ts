@@ -156,7 +156,7 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
   if (opts.fromChampion && !opts.ability && target.structureType === 'gate') mult *= C.CHAMPION_BASIC_VS_GATE;
   if (target.kind === 'structure' && state.tick >= C.OVERTIME_START) {
     const minutes = Math.floor((state.tick - C.OVERTIME_START) / C.sec(60)) + 1;
-    mult *= 1 + Math.min(0.5, 0.1 * minutes);
+    mult *= 1 + Math.min(C.OVERTIME_MAX, C.OVERTIME_RAMP * minutes);
   }
   let mitigation = 0;
   for (const s of target.statuses) mitigation += s.mitigation ?? 0;
