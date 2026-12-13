@@ -12,12 +12,13 @@ The six Droaam troop models from GDD §7 F3, built with the C03/C04 Blender kit 
 | III | Chimera | `chimera` | lion body, lion/goat/dragon heads (head + jaw, goat, drake), folded bat wings, serpent tail · idle, run, attack (bite), **cleave** (rears up for the 1s wind-up, then slams; the client already plays `cleave` for heavy hits) |
 
 Details:
-- **Goblin Raider:** an oversized head with long ears, a hooked copper blade and a painted-eye buckler.
+- **Sculpting pass:** `build.py` has `grow`, `lift` and `reshape`. They deform every part bound to the given bones after it is built, so proportions can be tuned without rewriting coordinates. They gave the harpy a 1.6× head and a 15% shorter span, and raised the chimera's goat and dragon heads on longer necks.
+- **Goblin Raider:** an oversized head with long, ringed ears, a big hooked copper blade and a painted-eye buckler.
 - **Screech Harpy:** arm-wings with three layers of feathers, a feather skirt, and wild hair. The mouth is open in the screech.
-- **Ogre Bruiser:** a pot belly and a skull-trophy belt. The stone-studded club hangs from the fist and drags.
+- **Ogre Bruiser:** a pot belly, heavy forearms and fists, and a skull-trophy belt. The stone-studded club hangs from the fist and drags.
 - **Hag Adept:** a hunched, hooded crone with a charm necklace and a caged hex orb on her staff.
 - **Colosseum Engine:** an arena-built catapult with a copper prow, gate bars, gladiator shields and a goblin crewman.
-- **Chimera:** the dragon head has ember eyes, and the serpent tail ends in a head of its own.
+- **Chimera:** heavy-shouldered legs on clawed paws; three heads at different heights. The dragon head has ember eyes, and the serpent tail ends in a head of its own.
 
 Wing flap: a wing bone's local Z axis is world +Y under the A-batch roll rule, so a flap is `(0, 0, -side * angle)`. The left and right wings take opposite signs.
 

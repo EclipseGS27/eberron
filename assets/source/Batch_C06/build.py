@@ -34,6 +34,27 @@ def astart(name):
     M.bone_roll = AROLL
 
 
+def reshape(bones, fn):
+    """Code-sculpt every part bound to one of these bones (exactly, or as the first of a weight list): fn(Vector) -> Vector."""
+    for ob, b in M.parts:
+        first = b[0] if isinstance(b, (list, tuple)) else b
+        if first in bones:
+            M.scale_region(ob, fn)
+
+
+def grow(bones, center, k):
+    """Scale the parts of these bones about center by k (a number or (kx, ky, kz))."""
+    c = Vector(center)
+    kk = Vector(k if isinstance(k, (tuple, list)) else (k, k, k))
+    reshape(bones, lambda v: c + (v - c) * kk)
+
+
+def lift(bones, z0, z1, d):
+    """Stretch a neck: verts above z0 move by d, fully from z1 up (the base stays attached)."""
+    dv = Vector(d)
+    reshape(bones, lambda v: v + dv * max(0, min(1, (v.z - z0) / (z1 - z0))))
+
+
 # C04's soldier rig, body, clip and kit pieces (sword, kite shield, plate, mail), without its models.
 exec(open(os.path.join(C04, 'models_soldiers.py')).read())
 BUILDERS.clear()

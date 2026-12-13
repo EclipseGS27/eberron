@@ -1,25 +1,25 @@
 {
   "goblin_raider": {
     "file": "goblin_raider.glb",
-    "triangles": 3190,
+    "triangles": 3530,
     "animations": [
       "idle",
       "run",
       "attack"
     ],
     "materials": 1,
-    "bytes": 402012
+    "bytes": 441908
   },
   "ogre_bruiser": {
     "file": "ogre_bruiser.glb",
-    "triangles": 3908,
+    "triangles": 4004,
     "animations": [
       "idle",
       "run",
       "attack"
     ],
     "materials": 1,
-    "bytes": 500536
+    "bytes": 511864
   },
   "hag_adept": {
     "file": "hag_adept.glb",
@@ -57,7 +57,7 @@
   },
   "chimera": {
     "file": "chimera.glb",
-    "triangles": 4252,
+    "triangles": 4124,
     "animations": [
       "idle",
       "run",
@@ -65,6 +65,6 @@
       "cleave"
     ],
     "materials": 1,
-    "bytes": 569800
+    "bytes": 554692
   }
 }

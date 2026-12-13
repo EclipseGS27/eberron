@@ -35,9 +35,9 @@ def goblin_raider():  # Droaam T1: light, fast goblin skirmisher with a hooked b
         box(sx * .055, -.155, 1.36, .05, .015, .035, eye, hb)
         box(sx * .055, -.162, 1.36, .018, .01, .03, '1c1410', hb)
         # ears: long, swept back and down, with a notch of copper rings
-        M.skin({'e': [(sx * .13, -.01, 1.39, .045, .03), (sx * .25, .03, 1.42, .035, .02), (sx * .37, .08, 1.38, .01)]}, gob,
+        M.skin({'e': [(sx * .13, -.01, 1.39, .055, .035), (sx * .28, .03, 1.44, .05, .022), (sx * .44, .07, 1.47, .025, .012), (sx * .54, .1, 1.45, .008)]}, gob,
                lambda p, n: '9a6a5a' if n.y < -.3 else gob, 1, hb)
-        ring(sx * .2, .015, 1.405, .03, .008, .02, copper, 8, hb, angle=m.pi / 2)
+        ring(sx * .24, .02, 1.425, .036, .008, .02, copper, 8, hb, angle=m.pi / 2)
         spike((sx * .05, -.15, 1.29), (sx * .05, -.16, 1.255), .012, ivory, hb, 4)  # tusklets
     box(0, -.155, 1.29, .12, .015, .025, '3a1a1a', hb)  # mouth
     spike((0, -.15, 1.34), (0, -.21, 1.32), .03, gob, hb, 4)  # nose
@@ -54,7 +54,7 @@ def goblin_raider():  # Droaam T1: light, fast goblin skirmisher with a hooked b
         if s > 0:  # hooked blade (kopesh-style)
             limb((.42, -.07, .58), (.42, -.07, .78), .022, .024, leather, f, 6)
             box(.42, -.07, .78, .14, .04, .03, copper, f, bevel=.008)
-            curve([(.42, -.07, .8), (.43, -.09, 1.0), (.47, -.12, 1.18), (.42, -.16, 1.28), (.36, -.15, 1.24)], .045, .012, edge, f, 6,
+            curve([(.42, -.07, .8), (.44, -.1, 1.02), (.5, -.14, 1.24), (.44, -.2, 1.38), (.34, -.19, 1.34), (.31, -.16, 1.26)], .065, .014, edge, f, 6,
                   painter=lambda p, n: shade(edge, 1.25) if n.z > .2 else edge)
         else:  # round wooden buckler with a copper rim and painted eye
             limb((-.46, -.12, .78), (-.46, -.16, .78), .17, .17, darkwood, f, 14,
@@ -113,8 +113,9 @@ def ogre_bruiser():  # Droaam T2: vanguard ogre with a stone-studded club; every
         curve([(0, .02, 1.44), (0, .08 + .02 * k, 1.52), (0, .16 + .03 * k, 1.5 - .04 * k)], .03, .01, '2c2420', hb, 5)
     for s, sd in ((1, 'L'), (-1, 'R')):
         a, f, t, l = 'arm.' + sd, 'fore.' + sd, 'leg.' + sd, 'shin.' + sd
-        M.skin({'arm': [(s * .3, 0, 1.15, .14), (s * .4, 0, .94, .12), (s * .43, -.03, .72, .11), (s * .44, -.05, .62, .12)]}, ogre, None, 1, ['chest', a, f])
-        limb((s * .42, -.03, .8), (s * .43, -.04, .7), .125, .12, leather, f, 10, bands([leather, '8a7448'], 'z', .03))
+        M.skin({'arm': [(s * .3, 0, 1.15, .17), (s * .41, 0, .94, .15), (s * .43, -.03, .76, .15), (s * .44, -.05, .6, .16)]}, ogre, None, 1, ['chest', a, f])
+        M.skin({'fist': [(s * .45, -.06, .52, .13, .12), (s * .45, -.07, .46, .11)]}, ogredark, None, 1, f)
+        limb((s * .42, -.03, .82), (s * .43, -.04, .7), .16, .16, leather, f, 10, bands([leather, '8a7448'], 'z', .03))
         M.skin({'leg': [(s * .15, 0, .7, .17), (s * .19, 0, .43, .14), (s * .2, 0, .13, .12)]}, ogre, None, 1, ['root', t, l])
         box(s * .2, -.07, .02, .26, .36, .12, ogredark, l, bevel=.04)
         for j in (-1, 0, 1):

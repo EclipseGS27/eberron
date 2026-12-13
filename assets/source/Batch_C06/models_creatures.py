@@ -27,16 +27,16 @@ def screech_harpy():  # Droaam T1 skirmisher: a hovering harpy whose screech rev
         if p.z < 1.0:
             return plumage if (int(p.z * 30) + int((p.x + 1) * 12)) % 3 else plumage2  # feathered hips
         return skinc if n.z > -.6 else skind
-    M.skin({'spine': [(0, 0, .86, .14, .11), (0, 0, 1.0, .13, .1), (0, -.01, 1.16, .15, .11), (0, 0, 1.3, .14, .1), (0, 0, 1.38, .05)]},
+    M.skin({'spine': [(0, 0, .86, .17, .14), (0, 0, 1.0, .16, .13), (0, -.02, 1.16, .21, .15), (0, 0, 1.29, .2, .14), (0, 0, 1.38, .07)]},
            skinc, bodyp, 1, ['root', 'chest'])
     # plum feather mantle over the shoulders and a feather skirt
     for k in range(9):
         aa = -m.pi / 2 + (k - 4) * .38
-        feather(.15 * m.cos(aa), .1 * m.sin(aa), 1.34, .05 * m.cos(aa), .05 * m.sin(aa) + .02, -.17, (plumage, plumage2)[k % 2], .05, 'chest', tip=copper)
+        feather(.2 * m.cos(aa), .14 * m.sin(aa), 1.35, .07 * m.cos(aa), .06 * m.sin(aa) + .02, -.2, (plumage, plumage2)[k % 2], .05, 'chest', tip=copper)
     for k in range(11):
         aa = k * m.tau / 11
-        feather(.14 * m.cos(aa), .11 * m.sin(aa), .95, .08 * m.cos(aa), .08 * m.sin(aa), -.2, (plumage, plumage2, mossdark)[k % 3], .05, 'root')
-    ring(0, 0, 1.0, .145, .02, .035, copper, 14, 'root')
+        feather(.17 * m.cos(aa), .14 * m.sin(aa), .95, .1 * m.cos(aa), .09 * m.sin(aa), -.24, (plumage, plumage2, mossdark)[k % 3], .05, 'root')
+    ring(0, 0, 1.0, .17, .02, .035, copper, 14, 'root')
     hb = 'head'
     M.skin({'h': [(0, -.01, 1.4, .06), (0, -.03, 1.49, .1, .095), (0, -.03, 1.57, .08)]}, skinc, None, 1, hb)
     for sx in (-1, 1):
@@ -54,7 +54,7 @@ def screech_harpy():  # Droaam T1 skirmisher: a hovering harpy whose screech rev
     for s, sd in ((1, 'L'), (-1, 'R')):
         w, tip, lg, sh = 'wing.' + sd, 'wingtip.' + sd, 'leg.' + sd, 'shin.' + sd
         # arm-wings: skin arm with a clawed hand at the wrist, then three layers of feathers
-        M.skin({'w': [(s * .12, 0, 1.3, .07), (s * .45, .02, 1.36, .05), (s * .72, .04, 1.4, .035), (s * 1.28, .17, 1.32, .02)]}, skinc,
+        M.skin({'w': [(s * .14, 0, 1.3, .09), (s * .45, .02, 1.36, .05), (s * .72, .04, 1.4, .035), (s * 1.28, .17, 1.32, .02)]}, skinc,
                lambda p, n: plumage if abs(p.x) > .5 else skinc, 1, ['chest', w, tip])
         for k in range(3):
             curve([(s * .72, .03, 1.4), (s * (.76 + .02 * k), -.04, 1.38 - .03 * k), (s * (.78 + .02 * k), -.08, 1.33 - .04 * k)], .012, .003, talon, w, 4)
@@ -70,6 +70,10 @@ def screech_harpy():  # Droaam T1 skirmisher: a hovering harpy whose screech rev
         for j in (-1, 0, 1):
             curve([(s * .14, .04, .3), (s * (.14 + .04 * j), -.06, .25), (s * (.14 + .05 * j), -.12, .17), (s * (.14 + .05 * j), -.1, .12)], .022, .004, talon, sh, 4)
         curve([(s * .14, .05, .3), (s * .14, .12, .24), (s * .14, .12, .17)], .02, .004, talon, sh, 4)
+    grow(['head'], (0, -.01, 1.38), 1.6)  # a big screaming head reads at game zoom
+    # trim the span to 85% outside the shoulders so the body, not the wings, carries the silhouette
+    reshape(['chest', 'wing.L', 'wing.R', 'wingtip.L', 'wingtip.R'],
+            lambda v: Vector((m.copysign(.2 + (abs(v.x) - .2) * .85, v.x), v.y, v.z)) if abs(v.x) > .2 else v)
     for k in range(5):  # tail fan
         feather((k - 2) * .04, .3, .86, (k - 2) * .06, .3, -.12, (plumage, plumage2)[k % 2], .05, 'tail', tip=copper)
 
@@ -232,10 +236,10 @@ def chimera():  # Droaam T3 monster: lion body, goat and dragon heads, serpent t
         mesh(vs, [(0, 1, 5), (1, 2, 3), (1, 3, 4), (1, 4, 5)], plumdark, ['root', w, tip], lambda p, n: plum if (int(abs(p.y) * 9)) % 2 else plumdark)
         for tag, y in (('front', -.4), ('hind', .42)):
             a, l = tag + '.' + sd, tag + 'lower.' + sd
-            M.skin({'leg': [(s * .24, y, 1.0, .18), (s * .3, y + .05, .5, .1), (s * .29, y - .04, .14, .08)]}, tawny, coat, 1, ['root', a, l])
-            M.skin({'paw': [(s * .29, y - .04, .1, .1, .09), (s * .29, y - .16, .07, .09, .06)]}, shade(tawny, 1.1), None, 1, l)
+            M.skin({'leg': [(s * .24, y, 1.0, .22, .26), (s * .29, y + .04, .72, .17, .19), (s * .3, y + .05, .5, .13), (s * .29, y - .04, .16, .1)]}, tawny, coat, 1, ['root', a, l])
+            M.skin({'paw': [(s * .29, y - .04, .1, .13, .12), (s * .29, y - .18, .08, .12, .08)]}, shade(tawny, 1.1), None, 1, l)
             for j in (-1, 0, 1):
-                spike((s * .29 + j * .05, y - .23, .06), (s * .29 + j * .055, y - .29, .03), .02, ivory, l, 4)
+                spike((s * .29 + j * .06, y - .27, .07), (s * .29 + j * .065, y - .34, .03), .025, ivory, l, 4)
     # serpent tail ending in a snake head
     M.tube([(0, .6, 1.0), (0, .9, 1.08), (.05, 1.15, 1.28), (.02, 1.28, 1.5), (-.04, 1.3, 1.68)], [.09, .075, .065, .055, .05], serp, ['root', 'tail', 'tail2'], 10, 4,
            lambda p, n: shade(serp, 1.3) if (int(p.z * 14) % 3 == 0) else serp)
@@ -243,6 +247,11 @@ def chimera():  # Droaam T3 monster: lion body, goat and dragon heads, serpent t
     for sx in (-1, 1):
         box(-.05 + sx * .04, 1.16, 1.8, .02, .02, .015, eye, 'tail2')
     curve([(-.05, 1.08, 1.77), (-.05, 1.02, 1.76), (-.06, .98, 1.79)], .008, .003, '9a2a3a', 'tail2', 3)  # forked tongue
+    # three distinct heads: the goat and dragon rise on longer necks either side of a bigger lion head
+    lift(['goat'], 1.2, 1.55, (.08, -.02, .2))
+    lift(['drake'], 1.2, 1.55, (-.08, -.04, .16))
+    grow(['goat', 'drake'], (0, -.4, 1.2), (1.1, 1.0, 1.0))
+    grow(['head', 'jaw'], (0, -.78, 1.42), 1.15)
 
     def chim(n, t, mode):
         p = m.sin(m.tau * t); q = (1 - m.cos(m.tau * t)) / 2; s = sided(n); k = n.split('.')[0]
