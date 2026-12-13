@@ -3,6 +3,9 @@
 import { Color3, LoadAssetContainerAsync, StandardMaterial, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 
+/** Loader hint for a model URL: binary .glb normally, glTF JSON when a host only serves .json (see tools/glb2json.py). */
+export const modelExt = (url: string) => (url.endsWith('.json') ? '.gltf' : '.glb');
+
 const urls = import.meta.glob('../../../assets/models/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
 export const MODEL_URLS: Record<string, string> = Object.fromEntries(
@@ -43,7 +46,7 @@ export class AssetLibrary {
     await Promise.all(
       names.map(async (name) => {
         try {
-          const container = await LoadAssetContainerAsync(MODEL_URLS[name], this.scene, { pluginExtension: '.glb' });
+          const container = await LoadAssetContainerAsync(MODEL_URLS[name], this.scene, { pluginExtension: modelExt(MODEL_URLS[name]) });
           for (const g of container.animationGroups) g.stop();
           for (const m of container.meshes) {
             if (m.material) m.material = this.vertexColorMat;

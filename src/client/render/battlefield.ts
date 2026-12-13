@@ -20,6 +20,7 @@ import {
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import { MAP_H, MID_X } from '../../sim/map';
+import { modelExt } from './assets';
 import layoutJson from '../../../assets/env/layout.json';
 import coreTexUrl from '../../../assets/env/terrain_core.webp?url';
 import outerTexUrl from '../../../assets/env/terrain_outer.webp?url';
@@ -150,7 +151,7 @@ export class Battlefield {
 
   private async loadTerrain(): Promise<void> {
     const s = this.scene;
-    const c = await LoadAssetContainerAsync(ENV_URLS.terrain, s, { pluginExtension: '.glb' });
+    const c = await LoadAssetContainerAsync(ENV_URLS.terrain, s, { pluginExtension: modelExt(ENV_URLS.terrain) });
     c.addAllToScene();
     const detail = new Texture(detailUrl, s);
     const mk = (name: string, url: string, tiles: number) => {
@@ -221,7 +222,7 @@ export class Battlefield {
 
   private async loadProp(name: string): Promise<void> {
     const s = this.scene;
-    const c = await LoadAssetContainerAsync(ENV_URLS[name], s, { pluginExtension: '.glb' });
+    const c = await LoadAssetContainerAsync(ENV_URLS[name], s, { pluginExtension: modelExt(ENV_URLS[name]) });
     c.addAllToScene();
     // Bucket instances into 24-unit chunks: each chunk is its own mesh, so the camera culls
     // the chunks it cannot see instead of drawing every tree on the map every frame.
