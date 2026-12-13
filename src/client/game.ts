@@ -138,6 +138,10 @@ export class Game {
   /** Announcements for the match clock: the sudden-death warning and its start, and the time limit. */
   private pacingCalls(): void {
     const t = this.state.tick;
+    if (t === C.ULTIMATE_UNLOCK) this.hud.message('Ultimate abilities unlocked (R).', 'good');
+    if (t === C.TIER2_TIME) this.hud.message('Tier II is available.', 'good');
+    if (t === C.TIER3_TIME) this.hud.message('Tier III is available.', 'good');
+    if (t === C.KEYSTONE_TIME) this.hud.message('Keystones can now be built (Tier III).', 'good');
     if (t === C.OVERTIME_START - C.sec(30)) this.hud.message('Sudden death in 30 seconds: structures will take more damage every minute.', 'bad');
     if (t === C.OVERTIME_START) {
       this.hud.message(`Sudden death! Structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute. The match ends at ${fmtTime(C.MATCH_CAP_TICKS)}.`, 'bad');
@@ -293,10 +297,6 @@ export class Game {
       default:
         break;
     }
-    if (this.state.tick === C.ULTIMATE_UNLOCK) this.hud.message('Ultimate abilities unlocked (R).', 'good');
-    if (this.state.tick === C.TIER2_TIME) this.hud.message('Tier II is available.', 'good');
-    if (this.state.tick === C.TIER3_TIME) this.hud.message('Tier III is available.', 'good');
-    if (this.state.tick === C.KEYSTONE_TIME) this.hud.message('Keystones can now be built (Tier III).', 'good');
   }
 
   /** Test/debug hook: fast-forward the simulation (optionally with the local player on autopilot). */

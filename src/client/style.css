@@ -289,3 +289,7 @@ table.stats td.best { color: #fff1c4; font-weight: 700; }
 #ghostTip { position: absolute; pointer-events: none; transform: translate(14px, 12px); padding: 3px 8px; font-size: 13px; color: #ffd0c8; background: rgba(20, 8, 6, 0.85); border: 1px solid #a3392c; white-space: nowrap; display: none; }
 .endtips { text-align: left; margin: 6px 0 4px; }
 .endtips ul { margin: 0; padding-left: 20px; line-height: 1.5; }
+.dial.sudden { border-color: #d8402c; box-shadow: 0 0 0 2px #1a0806, 0 0 18px rgba(255, 60, 40, 0.65), inset 0 0 14px #000; animation: sdPulse 1.6s infinite; }
+.dial.sudden #clock { color: #ff8a70; }
+.dial.sudden #clockSub { color: #ffb0a0; font-weight: 600; }
+@keyframes sdPulse { 50% { box-shadow: 0 0 0 2px #1a0806, 0 0 6px rgba(255, 60, 40, 0.3), inset 0 0 14px #000; } }

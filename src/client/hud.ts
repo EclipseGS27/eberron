@@ -75,6 +75,7 @@ export class Hud {
   private slots: Slot[] = [];
   private tooltip: HTMLElement;
   private tipFn: (() => string) | null = null;
+  private tipEl: HTMLElement | null = null;
   private lastText = 0;
   private infoKey = '';
   private stateRef: MatchState | null = null;
@@ -123,6 +124,7 @@ export class Hud {
   private tip(el: HTMLElement, text: () => string): void {
     el.addEventListener('mouseenter', () => {
       this.tipFn = text;
+      this.tipEl = el;
       const t = text();
       this.tooltip.innerHTML = t;
       this.tooltip.style.display = t ? 'block' : 'none';
@@ -130,6 +132,7 @@ export class Hud {
     });
     el.addEventListener('mouseleave', () => {
       this.tipFn = null;
+      this.tipEl = null;
       this.tooltip.style.display = 'none';
     });
   }
@@ -246,6 +249,7 @@ export class Hud {
     if (tip) this.tip(fresh, tip);
     if (hovered) {
       this.tipFn = tip;
+      this.tipEl = tip ? fresh : null;
       this.tooltip.style.display = tip ? 'block' : 'none';
     }
   }
@@ -298,14 +302,26 @@ export class Hud {
 
     if (!force && now - this.lastText < 100) return;
     this.lastText = now;
+    // A tooltip whose button was replaced or left without a mouseleave must not stick on screen.
+    if (this.tipFn && (!this.tipEl || !this.tipEl.isConnected || !this.tipEl.matches(':hover'))) {
+      this.tipFn = null;
+      this.tipEl = null;
+      this.tooltip.style.display = 'none';
+    }
     if (this.tipFn) {
       const t = this.tipFn();
       if (this.tooltip.innerHTML !== t) this.tooltip.innerHTML = t;
     }
 
     this.els.clock.textContent = fmtTime(state.tick);
+    const sd = state.tick >= C.OVERTIME_START;
+    this.els.dial.classList.toggle('sudden', sd);
+    if (sd) {
+      const mult = 1 + Math.min(C.OVERTIME_MAX, C.OVERTIME_RAMP * ((state.tick - C.OVERTIME_START) / C.sec(60)));
+      this.els.clockSub.dataset.sd = `Sudden death ×${mult.toFixed(1)}`;
+    }
     this.els.mbTime.textContent = fmtTime(state.tick);
-    this.els.clockSub.textContent = now < this.waveFlashUntil ? this.waveFlashText : state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;
+    this.els.clockSub.textContent = now < this.waveFlashUntil ? this.waveFlashText : sd ? this.els.clockSub.dataset.sd! : state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;
     this.updateLanes(state);
     const nexus = [0, 1].map((t) => state.entities.find((e) => e.structureType === 'nexus' && e.team === t)!);
     const mine = nexus[p.team];
