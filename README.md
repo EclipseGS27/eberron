@@ -24,11 +24,29 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 | Q W E R | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
 | S | Stop |
 | 1–8 | Building blueprint; click a grid cell to place, right-click to cancel |
-| Click building → U / X / L | Upgrade / sell / switch lane |
-| G | Faction keystone power (once the keystone building is built) |
+| Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
+| Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
+| T | Unlock the next tier |
+| G | Faction keystone power (the keystone's command-card slot turns into it once built) |
 | Space / F1 / F2 | Centre on hero / base / last structure under attack |
-| Arrows, screen edge, mouse wheel, minimap | Camera |
-| P, Esc | Pause, menu |
+| Arrows, screen edge, mouse wheel, minimap | Camera (right-click the minimap to move the champion) |
+| P · F10 or Esc · F9 | Pause · game menu (Help, Options with volume sliders, Credits) · help |
+
+## Interface and sound
+
+The HUD follows Warcraft III: a bottom console with the minimap, a portrait and info panel, and a 4×3 command card
+(buildings 1–8 on the top two rows, Q W E R on the bottom row, with hotkey letters, costs, and clock-wipe cooldowns);
+tooltips in a fixed box above the command card; a top bar with gold, income, army and tier; a wave dial with both
+Nexus bars and gate pips; a Castle Fight-style multiboard; a hero icon; and WC3-style text messages. The console is
+themed per faction (iron and rivets for Karrnath, wood for Talenta). Portraits and building icons are rendered from
+the game's models (`tools/render-icons.cjs`); other icons come from game-icons.net.
+
+Sound is recorded effects and orchestral music from free packs (CC0, plus one CC-BY track), credited in
+`assets/audio/CREDITS.md` and rebuilt by `assets/source/audio/build_audio.py`. `src/client/audio.ts` mixes them on
+master/music/effects/interface buses with saved volumes, random variations and pitch, per-sound voice limits, and
+camera-based falloff and panning; `src/client/sounds.ts` maps game events to sounds (weapon swings and impacts per
+unit, deaths, spawns of big creatures, abilities, keystones, gates, anchors, level-ups, victory and defeat), and plays
+a gong with a minimap ping when an off-screen structure of yours is attacked.
 
 ## Architecture
 
@@ -36,7 +54,7 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 src/sim/       Deterministic simulation (no Babylon, no DOM). 20 Hz fixed tick, seeded RNG kept in state,
                validated command queue + command log, FNV state hash. Bots emit ordinary commands.
 src/content/   Data: units, buildings, keystones, champions, factions (+ validateContent()).
-src/client/    Babylon.js renderer (interpolated), DOM HUD, minimap, input, menus.
+src/client/    Babylon.js renderer (interpolated), WC3-style DOM HUD, minimap, input, menus, audio.
 tools/         Headless balance tools.
 tests/         Vitest.
 ```
@@ -58,7 +76,7 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 
 The deviations were made during implementation and balancing. Each one is open for discussion.
 
-- **The HUD is plain DOM, not React.** The HUD is small, and this keeps the build simple. Moving to React later is easy.
+- **The HUD is plain DOM, not React.** It keeps the build simple. Moving to React later is easy.
 - **Base income is 5 gold/s** (the GDD says 8). At 8, players had more gold than buildings to spend it on before the 3:00 tier unlock.
 - **Towers:** I added one defensive tower behind each gate, and both towers and the Nexus deal splash damage. Without them, the first army advantage snowballed and matches ended in 5–8 minutes. Bot matches now average about 27 minutes.
 - **Harmony Lattice** is capped at a 10% bonus, and **Pack Momentum** is a 35% first-hit bonus.

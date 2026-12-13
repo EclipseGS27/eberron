@@ -36,3 +36,22 @@ let cur: any = null;
   return true;
 };
 (window as any).ready = true;
+
+// Icon mode: transparent background, no ground, framed as a full view (buildings) or a bust (units),
+// used by tools/render-icons.cjs to make the HUD's portraits and command-card icons.
+(window as any).icon = async (name: string, bust: boolean, yaw = 0.5) => {
+  await (window as any).show(name, null, 0, yaw);
+  ground.setEnabled(false);
+  scene.clearColor = new Color4(0, 0, 0, 0);
+  const root = cur.rootNodes[0] as TransformNode;
+  const { min, max } = root.getHierarchyBoundingVectors(true);
+  const ext = max.subtract(min);
+  let ctr = min.add(max).scale(0.5);
+  let s = Math.max(ext.x, ext.y, ext.z) * 0.5;
+  if (bust) { s = Math.max(ext.x, ext.z, ext.y * 0.75) * 0.42; ctr = new Vector3(ctr.x, max.y - s * 1.05, ctr.z); }
+  const dir = new Vector3(1.2, 1.1, -3).normalize();
+  cam.position = ctr.add(dir.scale(30)); cam.setTarget(ctr);
+  cam.orthoLeft = -s; cam.orthoRight = s; cam.orthoTop = s; cam.orthoBottom = -s;
+  for (let i = 0; i < 3; i++) scene.render();
+  return true;
+};

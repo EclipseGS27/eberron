@@ -50,7 +50,10 @@ export class EntityView {
   private anchorVisual: TransformNode | null = null;
   private anchorSpins = true;
   selectedBuilding = -1;
+  /** Any entity being inspected (WC3 selection circle: green ally, red enemy). */
+  selectedEntity = -1;
   private selectRing: Mesh;
+  private unitRing: Mesh[];
 
   constructor(private world: World, private assets: AssetLibrary, private localTeam: Team) {
     const scene = world.scene;
@@ -86,6 +89,13 @@ export class EntityView {
     this.selectRing = MeshBuilder.CreateTorus('sel', { diameter: 3.4, thickness: 0.12, tessellation: 32 }, scene);
     this.selectRing.material = mat(scene, '#ffe36b', 1);
     this.selectRing.isVisible = false;
+    this.unitRing = ['#5cff6e', '#ff4a3a'].map((c, i) => {
+      const r = MeshBuilder.CreateTorus('usel' + i, { diameter: 1, thickness: 0.06, tessellation: 40 }, scene);
+      r.material = mat(scene, c, 1);
+      r.isVisible = false;
+      r.isPickable = false;
+      return r;
+    });
   }
 
   private scene(): Scene {
@@ -412,6 +422,16 @@ export class EntityView {
       this.selectRing.position.copyFrom(sel.root.position);
       this.selectRing.position.y = 0.1;
     }
+    const ent = this.selectedEntity >= 0 ? state.entityById.get(this.selectedEntity) : undefined;
+    const vis = ent?.alive ? this.visuals.get(ent.id) : undefined;
+    this.unitRing.forEach((r, i) => {
+      r.isVisible = !!vis && (ent!.team === this.localTeam ? 0 : 1) === i;
+      if (r.isVisible) {
+        const d = Math.max(1, ent!.radius * 2.6);
+        r.scaling.set(d, 1, d);
+        r.position.set(vis!.root.position.x, 0.08, vis!.root.position.z);
+      }
+    });
   }
 
   private createBuilding(p: Player, id: number, defId: string, cx: number, cy: number) {

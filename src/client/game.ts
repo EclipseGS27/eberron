@@ -1,15 +1,17 @@
 // Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
-import { Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
+import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
 import { BUILDINGS, CHAMPIONS, KEYSTONES, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
-import { buildError, buildingAt } from '../sim/economy';
+import { buildError, buildingAt, tierUnlockCost, tierUnlockTime, upgradeError } from '../sim/economy';
 import { CELL, GRID_CELLS, MAP_H, MAP_W, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
 import { createMatch } from '../sim/state';
 import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '../sim/types';
+import { audio } from './audio';
 import { Hud, fmtTime } from './hud';
+import { SoundDirector } from './sounds';
 import { Minimap } from './minimap';
 import type { AssetLibrary } from './render/assets';
 import { EntityView, cellWorld } from './render/entities';
@@ -46,6 +48,9 @@ export class Game {
   private disposers: Array<() => void> = [];
   private ended = false;
   private renderObserver: () => void;
+  private sounds: SoundDirector;
+  private floaters: Array<{ el: HTMLElement; x: number; y: number; t0: number }> = [];
+  private ui: HTMLElement;
 
   constructor(
     private world: World,
@@ -53,8 +58,9 @@ export class Game {
     ui: HTMLElement,
     readonly config: MatchConfig,
     private onEnd: (summary: MatchSummary) => void,
-    private onPauseMenu: () => void,
+    private onPauseMenu: (tab?: 'menu' | 'help') => void,
   ) {
+    this.ui = ui;
     this.state = createMatch(config);
     config.players.forEach((p, i) => {
       if (p.isBot) this.bots.push(new Bot(i, config.seed, p.botDifficulty ?? 'normal'));
@@ -65,12 +71,9 @@ export class Game {
     this.hud = new Hud(ui, me, {
       selectBlueprint: (id) => this.toggleBlueprint(id),
       castSlot: (s) => this.beginCast(s),
-      tierUnlock: () => this.issue({ type: 'tier_unlock', player: this.me }),
-      upgrade: (id) => this.issue({ type: 'upgrade', player: this.me, buildingId: id }),
-      sell: (id) => {
-        this.issue({ type: 'sell', player: this.me, buildingId: id });
-        this.selectBuilding(-1);
-      },
+      tierUnlock: () => this.tierUnlock(),
+      upgrade: (id) => this.upgrade(id),
+      sell: (id) => this.sell(id),
       toggleLane: (id) => this.toggleLane(id),
       togglePause: (id) => {
         const b = me.buildings.find((x) => x.id === id);
@@ -81,9 +84,21 @@ export class Game {
       anchorBuff: (c) => this.issue({ type: 'anchor_buff', player: this.me, choice: c }),
       setSpeed: (s) => (this.speed = s),
       togglePauseGame: () => this.togglePause(),
-      showHelp: () => this.onPauseMenu(),
+      showHelp: () => this.onPauseMenu('help'),
+      showMenu: () => this.onPauseMenu('menu'),
+      centerHero: () => {
+        const c = this.state.entityById.get(me.championEntity)!;
+        this.centerOn(c.x, c.y);
+        this.inspect(-1);
+      },
+      deselect: () => this.selectBuilding(-1),
     });
-    this.minimap = new Minimap(ui, me.team, (x, y, button) => {
+    this.sounds = new SoundDirector(me.team, (x, y) => {
+      this.minimap.ping(x, y);
+      this.hud.message('Your base is under attack!', 'bad');
+    });
+    audio.setPlaylist(me.faction === 'karrnath' ? ['battle_b', 'battle_a', 'battle_c', 'battle_d'] : ['battle_d', 'battle_a', 'battle_c', 'battle_b']);
+    this.minimap = new Minimap(this.hud.minimapSlot, me.team, (x, y, button) => {
       if (button === 2) this.issue({ type: 'move', player: this.me, x, y, queue: false });
       else this.centerOn(x, y);
     });
@@ -129,11 +144,15 @@ export class Game {
     this.panCamera(dt);
     this.updateHover();
     this.entities.selectedBuilding = this.hud.selectedBuilding;
+    this.entities.selectedEntity = this.hud.selectedBuilding >= 0 ? -1 : this.hud.inspected >= 0 ? this.hud.inspected : this.state.players[this.me].championEntity;
     this.entities.sync(this.state, alpha, this.paused ? 0 : dt, this.hoverEntity);
     this.fx.update(this.state, alpha, this.paused ? 0 : dt);
     this.updateIndicators();
     this.hud.update(this.state);
-    this.minimap.draw(this.state, this.viewRect());
+    const vr = this.viewRect();
+    this.minimap.draw(this.state, vr);
+    audio.listener = { x: (vr.x0 + vr.x1) / 2, y: (vr.y0 + vr.y1) / 2, hw: Math.abs(vr.x1 - vr.x0) / 2, hh: Math.abs(vr.y1 - vr.y0) / 2 };
+    this.updateFloaters();
     if (this.state.result && !this.ended) {
       this.ended = true;
       setTimeout(() => this.onEnd({ state: this.state, config: this.config }), 1800);
@@ -142,12 +161,18 @@ export class Game {
 
   private onEvent(ev: GameEvent): void {
     this.fx.handle(ev, this.state);
+    this.sounds.handle(ev, this.state);
     const myTeam = this.state.players[this.me].team;
     switch (ev.t) {
-      case 'gate_down':
+      case 'gate_down': {
+        const g = this.state.entityById.get(ev.id);
+        if (g && ev.team !== myTeam) this.floatText(g.x, g.y, `+${C.GATE_BOUNTY}`, 'gold');
+        if (g && ev.team === myTeam) this.minimap.ping(g.x, g.y);
         this.hud.message(ev.team === myTeam ? `Your ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate has fallen!` : `Enemy ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate destroyed! +${C.GATE_BOUNTY} gold`, ev.team === myTeam ? 'bad' : 'good');
         break;
+      }
       case 'anchor_spawn':
+        this.minimap.ping(ev.x, ev.y, '#e2b8ff');
         this.hud.message('A Manifest Anchor has appeared at the central crossing. Stand in it with your champion to capture.');
         break;
       case 'anchor_captured':
@@ -156,7 +181,11 @@ export class Game {
       case 'building_done':
         if (ev.player === this.me) {
           const b = this.state.players[this.me].buildings.find((x) => x.id === ev.buildingId);
-          if (b) this.hud.message(`${BUILDINGS[b.defId].name} complete.`);
+          if (b) {
+            this.hud.message(`${BUILDINGS[b.defId].name} complete.`);
+            const c = cellWorld(this.state.players[this.me].team, b.cellX, b.cellY, BUILDINGS[b.defId].size);
+            audio.playAt('build_done', c.x, MAP_H - c.z, 0.9);
+          }
         }
         break;
       case 'death':
@@ -285,7 +314,7 @@ export class Game {
     this.keys.add(e.key);
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const me = this.state.players[this.me];
-    if (k === 'F10' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
+    if (k === 'F10' || k === 'F9' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
     switch (k) {
       case 'q':
         return this.beginCast(0);
@@ -297,8 +326,17 @@ export class Game {
         return this.beginCast(3);
       case 's':
         return this.issue({ type: 'stop', player: this.me });
+      case 't':
+        return this.tierUnlock();
+      case 'z':
+        if (this.hud.selectedBuilding >= 0) {
+          const b = me.buildings.find((x) => x.id === this.hud.selectedBuilding);
+          if (b) this.issue({ type: 'pause_building', player: this.me, buildingId: b.id, paused: !b.paused });
+        }
+        return;
       case ' ': {
         const c = this.state.entityById.get(me.championEntity)!;
+        this.inspect(-1);
         return this.centerOn(c.x, c.y);
       }
       case 'F1':
@@ -317,13 +355,10 @@ export class Game {
         else this.hud.message('Build: press 1–8 or click a structure in the panel.');
         return;
       case 'u':
-        if (this.hud.selectedBuilding >= 0) this.issue({ type: 'upgrade', player: this.me, buildingId: this.hud.selectedBuilding });
+        if (this.hud.selectedBuilding >= 0) this.upgrade(this.hud.selectedBuilding);
         return;
       case 'x':
-        if (this.hud.selectedBuilding >= 0) {
-          this.issue({ type: 'sell', player: this.me, buildingId: this.hud.selectedBuilding });
-          this.selectBuilding(-1);
-        }
+        if (this.hud.selectedBuilding >= 0) this.sell(this.hud.selectedBuilding);
         return;
       case 'l':
         if (this.hud.selectedBuilding >= 0) this.toggleLane(this.hud.selectedBuilding);
@@ -331,11 +366,14 @@ export class Game {
       case 'p':
         return this.togglePause();
       case 'F10':
-        return this.onPauseMenu();
+        return this.onPauseMenu('menu');
+      case 'F9':
+        return this.onPauseMenu('help');
       case 'Escape':
         if (this.mode.type !== 'none') return this.setMode({ type: 'none' });
         if (this.hud.selectedBuilding >= 0) return this.selectBuilding(-1);
-        return this.onPauseMenu();
+        if (this.hud.inspected >= 0) return this.inspect(-1);
+        return this.onPauseMenu('menu');
       default: {
         const def = factionBuildings(me.faction).find((b) => b.hotkey === k);
         if (def) this.toggleBlueprint(def.id);
@@ -355,9 +393,10 @@ export class Game {
     const me = this.state.players[this.me];
     const err = buildError(this.state, me, defId, -1, -1);
     if (err && err !== 'invalid placement') {
-      this.hud.message(`${BUILDINGS[defId].name}: ${err}`, 'bad');
+      this.error(`${BUILDINGS[defId].name}: ${err}`);
       return;
     }
+    audio.ui('ui_select', 0.7);
     this.setMode({ type: 'build', defId });
   }
 
@@ -367,10 +406,13 @@ export class Game {
     const ab = CHAMPIONS[me.champion].abilities[slot];
     if (!champ.alive) return;
     if (slot === 3 && this.state.tick < C.ULTIMATE_UNLOCK) {
-      this.hud.message(`${ab.name} unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.`, 'bad');
+      this.error(`${ab.name} unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.`);
       return;
     }
-    if (champ.champ!.cooldowns[slot] > 0) return;
+    if (champ.champ!.cooldowns[slot] > 0) {
+      this.error(`${ab.name} is not ready yet.`);
+      return;
+    }
     if (ab.targeting === 'none') {
       this.issue({ type: 'cast', player: this.me, slot, x: champ.x, y: champ.y, targetId: -1 });
       return;
@@ -399,10 +441,11 @@ export class Game {
         const { cx, cy } = this.hoverCell(def.size);
         const err = buildError(this.state, me, def.id, cx, cy);
         if (err) {
-          this.hud.message(err, 'bad');
+          this.error(err[0].toUpperCase() + err.slice(1) + '.');
           return;
         }
         this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(cy, def.size) });
+        audio.play('build_start', { vol: 0.9, bus: 'ui' });
         if (!shift) this.setMode({ type: 'none' });
         return;
       }
@@ -423,10 +466,18 @@ export class Game {
         this.setMode({ type: 'none' });
         return;
       default: {
-        // Select own building under cursor
+        // Select own building under cursor, else inspect any unit or structure (WC3 click-select).
         const { cx, cy } = worldToCell(me.team, p.x, p.y);
         const b = cx >= 0 && cy >= 0 && cx < GRID_CELLS && cy < GRID_CELLS ? buildingAt(me, cx, cy) : undefined;
-        this.selectBuilding(b ? b.id : -1);
+        if (b) {
+          this.selectBuilding(b.id);
+          audio.ui('ui_select', 0.6);
+          return;
+        }
+        this.selectBuilding(-1);
+        const e = this.nearestEntity(p.x, p.y, 0.9, () => true);
+        this.inspect(e ? e.id : -1);
+        if (e) audio.ui('ui_select', 0.5);
       }
     }
   }
@@ -438,8 +489,10 @@ export class Game {
     const me = this.state.players[this.me];
     const champ = this.state.entityById.get(me.championEntity)!;
     const enemy = this.nearestEntity(p.x, p.y, 1.2, (e) => e.team !== me.team && canTarget(this.state, champ, e));
-    if (enemy) this.issue({ type: 'attack', player: this.me, targetId: enemy.id });
-    else {
+    if (enemy) {
+      this.issue({ type: 'attack', player: this.me, targetId: enemy.id });
+      this.fx.handle({ t: 'impact', x: enemy.x, y: enemy.y, radius: 0.6, kind: 'cleave', team: 1 - me.team as 0 | 1 }, this.state);
+    } else {
       this.issue({ type: 'move', player: this.me, x: p.x, y: p.y, queue: shift });
       this.fx.handle({ t: 'impact', x: p.x, y: p.y, radius: 0.6, kind: 'cleave', team: me.team }, this.state);
     }
@@ -447,6 +500,79 @@ export class Game {
 
   private selectBuilding(id: number): void {
     this.hud.selectedBuilding = id;
+  }
+
+  private inspect(id: number): void {
+    const me = this.state.players[this.me];
+    this.hud.inspected = id === me.championEntity ? -1 : id;
+  }
+
+  private error(text: string): void {
+    this.hud.message(text, 'bad');
+    audio.ui('ui_error', 0.8);
+  }
+
+  private tierUnlock(): void {
+    const me = this.state.players[this.me];
+    if (me.tier >= 3) return this.error('All tiers are unlocked.');
+    if (this.state.tick < tierUnlockTime(me)) return this.error(`Tier ${['', 'I', 'II', 'III'][me.tier + 1]} unlocks at ${fmtTime(tierUnlockTime(me))}.`);
+    if (me.gold < tierUnlockCost(me)) return this.error(`Not enough gold: Tier ${['', 'I', 'II', 'III'][me.tier + 1]} costs ${tierUnlockCost(me)}.`);
+    this.issue({ type: 'tier_unlock', player: this.me });
+    audio.play('jingle_good', { vol: 0.8, pitch: 0, bus: 'ui' });
+    this.hud.message(`Tier ${['', 'I', 'II', 'III'][me.tier + 1]} unlocked!`, 'good');
+  }
+
+  private upgrade(id: number): void {
+    const me = this.state.players[this.me];
+    const b = me.buildings.find((x) => x.id === id);
+    if (!b) return;
+    const err = upgradeError(me, b);
+    if (err) return this.error(err[0].toUpperCase() + err.slice(1) + '.');
+    this.issue({ type: 'upgrade', player: this.me, buildingId: id });
+    audio.play('upgrade', { vol: 0.8, bus: 'ui' });
+  }
+
+  private sell(id: number): void {
+    const me = this.state.players[this.me];
+    const b = me.buildings.find((x) => x.id === id);
+    if (!b) return;
+    const refund = b.completed ? Math.floor(b.invested * C.SELL_REFUND) : b.invested;
+    const c = cellWorld(me.team, b.cellX, b.cellY, BUILDINGS[b.defId].size);
+    this.issue({ type: 'sell', player: this.me, buildingId: id });
+    audio.play('ui_sell', { vol: 0.9, bus: 'ui' });
+    this.floatText(c.x, MAP_H - c.z, `+${refund}`, 'gold');
+    this.selectBuilding(-1);
+  }
+
+  /** WC3-style floating combat text at a map position (e.g. gold bounties). */
+  floatText(x: number, y: number, text: string, cls: string): void {
+    const el = document.createElement('div');
+    el.className = `floater ${cls}`;
+    el.textContent = text;
+    this.ui.appendChild(el);
+    this.floaters.push({ el, x, y, t0: performance.now() });
+  }
+
+  private updateFloaters(): void {
+    const now = performance.now();
+    const eng = this.world.engine;
+    const w = eng.getRenderWidth();
+    const hgt = eng.getRenderHeight();
+    const sx = window.innerWidth / w;
+    const sy = window.innerHeight / hgt;
+    const vp = this.world.camera.viewport.toGlobal(w, hgt);
+    const tm = this.world.scene.getTransformMatrix();
+    this.floaters = this.floaters.filter((f) => {
+      const t = (now - f.t0) / 1600;
+      if (t >= 1) {
+        f.el.remove();
+        return false;
+      }
+      const p = Vector3.Project(toWorld(f.x, f.y, 1.5 + t * 2), Matrix.Identity(), tm, vp);
+      f.el.style.transform = `translate(${p.x * sx}px, ${p.y * sy}px) translate(-50%, -50%)`;
+      f.el.style.opacity = String(t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3);
+      return true;
+    });
   }
 
   private toggleLane(id: number): void {
@@ -537,6 +663,7 @@ export class Game {
     this.world.scene.onBeforeRenderObservable.removeCallback(this.renderObserver);
     this.disposers.forEach((d) => d());
     this.entities.dispose();
+    this.floaters.forEach((f) => f.el.remove());
     this.hud.dispose();
     this.minimap.dispose();
     this.ghost.dispose();

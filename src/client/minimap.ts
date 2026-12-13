@@ -13,7 +13,7 @@ export class Minimap {
   constructor(parent: HTMLElement, private localTeam: Team, onClick: (x: number, y: number, button: number) => void) {
     this.el = document.createElement('div');
     this.el.id = 'minimap';
-    this.el.className = 'panel';
+    this.el.className = 'interactive';
     this.canvas = document.createElement('canvas');
     this.canvas.width = MAP_W * SCALE;
     this.canvas.height = MAP_H * SCALE;
@@ -103,9 +103,32 @@ export class Minimap {
       g.arc(a.x * SCALE, a.y * SCALE, 6 + Math.sin(performance.now() / 200) * 1.5, 0, Math.PI * 2);
       g.stroke();
     }
+    this.drawPings(g);
     g.strokeStyle = 'rgba(255,255,255,0.8)';
     g.lineWidth = 1;
     g.strokeRect(view.x0 * SCALE, view.y0 * SCALE, (view.x1 - view.x0) * SCALE, (view.y1 - view.y0) * SCALE);
+  }
+
+  private pings: Array<{ x: number; y: number; color: string; t0: number }> = [];
+
+  /** WC3-style alert ping: expanding rings at a map position for a few seconds. */
+  ping(x: number, y: number, color = '#ff3b2f'): void {
+    this.pings.push({ x, y, color, t0: performance.now() });
+  }
+
+  private drawPings(g: CanvasRenderingContext2D): void {
+    const now = performance.now();
+    this.pings = this.pings.filter((p) => now - p.t0 < 3500);
+    for (const p of this.pings) {
+      const t = ((now - p.t0) % 1000) / 1000;
+      g.strokeStyle = p.color;
+      g.globalAlpha = 1 - t;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(p.x * SCALE, p.y * SCALE, 4 + t * 16, 0, Math.PI * 2);
+      g.stroke();
+      g.globalAlpha = 1;
+    }
   }
 
   dispose(): void {
