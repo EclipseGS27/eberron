@@ -7,6 +7,7 @@ export * from './buildings';
 export * from './doctrines';
 export * from './champions';
 export * from './units';
+export * from './planes';
 
 export interface FactionDef {
   id: FactionId;

@@ -1,6 +1,7 @@
 // The fixed-step simulation. One call to step() advances the match by one 20 Hz tick.
 // Tick order: commands → income/construction → pulse spawns → statuses/zones → movement, targeting
 // and attacks → collision → projectiles/delayed effects → cleanup → objectives → win state.
+import { updateManifest } from './manifest';
 import { castAbility, orderAttack, orderMove, orderStop, updateChampion, updateZones } from './champions';
 import { canTarget, tickStatuses } from './combat';
 import { activateKeystone, isPulseTick, pickDoctrine, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateDoctrines, updateIncome } from './economy';
@@ -111,6 +112,7 @@ export function step(state: MatchState): void {
   hash.rebuild(state.entities);
   for (const e of state.entities) if (e.alive) tickStatuses(state, e);
   updateZones(state, hash);
+  updateManifest(state);
   const gates: Entity[] = [];
   for (const e of state.entities) if (e.structureType === 'gate' && e.alive) gates.push(e);
   // Iterate over a snapshot: summons spawned mid-tick act from the next tick.
@@ -159,6 +161,11 @@ export function stateHash(state: MatchState): string {
   };
   mix(state.tick);
   mix(state.rngState);
+  if (state.manifest) {
+    mix(state.manifest.site);
+    mix(state.manifest.openTick);
+    mix(state.manifestPlanes.length);
+  }
   for (const e of state.entities) {
     mix(e.id);
     mix(e.x);

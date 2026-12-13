@@ -1,4 +1,5 @@
 // Champion control: orders, basic attacks, leveling, respawn and the Aaren / Ruehnar kits.
+import { planeMod } from './manifest';
 import { CHAMPIONS, UNITS } from '../content';
 import * as C from './constants';
 import { addShield, addStatus, attackSpeedMult, canTarget, dealDamage, edgeDistance, heal, isStunned, kill, moveSpeedMult } from './combat';
@@ -109,7 +110,7 @@ export function updateChampion(state: MatchState, hash: SpatialHash, e: Entity):
 
   const spear = spearActive(state, e);
   const def = CHAMPIONS[ch.defId];
-  e.range = spear ? 2.0 : def.range;
+  e.range = spear ? 2.0 : Math.max(1.5, def.range * (1 + planeMod(state, e, 'range')));
 
   const order = ch.order;
   if (order.type === 'move') {

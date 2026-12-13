@@ -1,5 +1,5 @@
 // Entry point: lobby → loading screen → match → victory/defeat and score screen. WC3-style menus.
-import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, validateContent } from '../content';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, PLANES, validateContent } from '../content';
 import { cameraSettings, setCameraSetting } from './settings';
 import { BUILD_COLS, BUILD_ROWS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } from '../sim/types';
@@ -23,6 +23,8 @@ interface Selection {
   enemyChampion: ChampionId;
   difficulty: BotDifficulty;
   seed: number;
+  /** Optional rule: Manifest Zones (off by default). */
+  zones?: boolean;
 }
 
 const saved = (() => {
@@ -50,6 +52,7 @@ const HELP = `
   <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: hover the icons.<br>
   <b>Armory</b>: A researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), D researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your army is near the population cap.<br>
   <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
+  <b>Manifest Zones</b> (optional rule, ticked on the main menu): every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes from ${fmtTime(C.ZONE_FIRST)} a plane opens a zone mid-field for ${C.ZONE_DURATION / C.TICK_RATE}s (${C.ZONE_WARNING / C.TICK_RATE}s warning). Its rules apply to both armies inside it, never to structures, and it surges for the last ${C.ZONE_SURGE / C.TICK_RATE}s: ${Object.values(PLANES).map((d) => `<i>${d.plane}</i> (${d.effect})`).join(', ')}.<br>
   <b>Gates &amp; Nexus</b>: each gate you break knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus, each tower ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%.<br>
   <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
   <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
@@ -149,6 +152,8 @@ function showMenu(): void {
           <div id="mapSlot"></div>
           <div class="desc">Two lanes, two bases. Production structures send waves down their lane every ${C.PULSE_TICKS / C.TICK_RATE} seconds; your champion fights beside them. Break both gates on a lane to reach the enemy Nexus.<br><br>
             Seed <input id="seed" type="number" value="${sel.seed || ''}" placeholder="random" style="width:100px"></div>
+          <div class="wc-h">Optional rules</div>
+          <label class="ruleOpt" title="From ${fmtTime(C.ZONE_FIRST)}, every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes a plane grows coterminous and a zone opens on the field for ${C.ZONE_DURATION / C.TICK_RATE}s. Its rules apply to both armies inside it."><input type="checkbox" id="zones" ${sel.zones ? 'checked' : ''}> <b>Manifest Zones</b><small>Planar zones open mid-field every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes and change the rules of the fight inside them.</small></label>
           <div class="startRow"><button class="wc-btn" id="start">Start Game</button></div>
           <div class="startRow"><button class="wc-btn alt" id="opts">Options</button><button class="wc-btn alt" id="how">How to Play</button></div>
         </div>
@@ -161,6 +166,7 @@ function showMenu(): void {
     (o.querySelector('#ef') as HTMLSelectElement).onchange = (e) => (sel.enemyFaction = (e.target as HTMLSelectElement).value as FactionId);
     (o.querySelector('#ec') as HTMLSelectElement).onchange = (e) => (sel.enemyChampion = (e.target as HTMLSelectElement).value as ChampionId);
     (o.querySelector('#diff') as HTMLSelectElement).onchange = (e) => (sel.difficulty = (e.target as HTMLSelectElement).value as BotDifficulty);
+    (o.querySelector('#zones') as HTMLInputElement).onchange = (e) => (sel.zones = (e.target as HTMLInputElement).checked);
     (o.querySelector('#seed') as HTMLInputElement).onchange = (e) => (sel.seed = Number((e.target as HTMLInputElement).value) || 0);
     (o.querySelector('#start') as HTMLButtonElement).onclick = () => {
       localStorage.setItem('fa_selection', JSON.stringify(sel));
@@ -199,6 +205,7 @@ async function startMatch(): Promise<void> {
   ]);
   const config: MatchConfig = {
     seed: sel.seed || Math.floor(Math.random() * 1e9),
+    manifestZones: !!sel.zones,
     players: [
       { faction: sel.faction, champion: sel.champion, isBot: false },
       { faction: sel.enemyFaction, champion: sel.enemyChampion, isBot: true, botDifficulty: sel.difficulty },

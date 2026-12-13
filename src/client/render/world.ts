@@ -33,7 +33,7 @@ export class World {
   readonly camera: FreeCamera;
   readonly shadows: ShadowGenerator;
   target = new Vector3(20, 0, MAP_H - 32);
-  zoom = 17; // half-height of the orthographic view in world units
+  zoom = 13.5; // half-height of the orthographic view in world units
   private shakeAmt = 0;
 
   /** Kick the camera (decays over ~0.5s). Bigger events add more. */

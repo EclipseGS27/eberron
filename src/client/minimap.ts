@@ -1,4 +1,6 @@
 // 2D minimap: lanes, structures, armies, champions, anchor and the camera view.
+import { PLANES } from '../content/planes';
+import * as C from '../sim/constants';
 import { BASE_LINE, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { MatchState, Team } from '../sim/types';
 import { GROUND_TEXTURE } from './render/battlefield';
@@ -113,6 +115,24 @@ export class Minimap {
       g.beginPath();
       g.arc(a.x * SCALE, a.y * SCALE, 6 + Math.sin(performance.now() / 200) * 1.5, 0, Math.PI * 2);
       g.stroke();
+    }
+    const z = state.manifest;
+    if (z) {
+      const col = PLANES[z.plane].color;
+      const r = C.ZONE_RADIUS * (state.tick >= z.surgeTick ? C.ZONE_SURGE_RADIUS : 1) * SCALE;
+      g.strokeStyle = col;
+      g.lineWidth = 2;
+      g.setLineDash(state.tick < z.openTick ? [3, 3] : []);
+      g.beginPath();
+      g.arc(z.x * SCALE, z.y * SCALE, r, 0, Math.PI * 2);
+      g.stroke();
+      g.setLineDash([]);
+      if (state.tick >= z.openTick) {
+        g.globalAlpha = 0.2;
+        g.fillStyle = col;
+        g.fill();
+        g.globalAlpha = 1;
+      }
     }
     this.drawPings(g);
     g.strokeStyle = 'rgba(255,255,255,0.8)';

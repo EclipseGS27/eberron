@@ -70,6 +70,8 @@ export type ChampionOrder =
 
 export interface Entity {
   id: number;
+  /** The plane of the open Manifest Zone this entity stands in (troops and champions only). */
+  plane?: import('../content/planes').PlaneId;
   kind: EntityKind;
   defId: string;
   team: Team;
@@ -294,6 +296,10 @@ export type GameEvent =
   | { t: 'anchor_spawn'; x: number; y: number }
   | { t: 'anchor_captured'; team: Team }
   | { t: 'anchor_expired' }
+  | { t: 'zone_warning' }
+  | { t: 'zone_open' }
+  | { t: 'zone_surge' }
+  | { t: 'zone_close' }
   | { t: 'building_done'; player: number; buildingId: number }
   | { t: 'pulse'; tick: number }
   | { t: 'level_up'; id: number; level: number }
@@ -322,6 +328,19 @@ export type AnchorChoice = 'attack' | 'reinforce';
 export interface MatchConfig {
   seed: number;
   players: Array<{ faction: FactionId; champion: ChampionId; isBot: boolean; botDifficulty?: BotDifficulty }>;
+  /** Manifest Zones (a main-menu option, off by default). */
+  manifestZones?: boolean;
+}
+
+export interface ManifestZone {
+  plane: import('../content/planes').PlaneId;
+  site: number; // index into MANIFEST_SITES
+  x: number;
+  y: number;
+  warnTick: number;
+  openTick: number;
+  surgeTick: number;
+  closeTick: number;
 }
 
 export interface MatchResult {
@@ -341,6 +360,12 @@ export interface MatchState {
   delayed: DelayedEffect[];
   zones: Zone[];
   anchors: Anchor[];
+  manifestEnabled: boolean;
+  /** The zone being announced or open, if any. */
+  manifest: ManifestZone | null;
+  nextManifestTick: number; // when the next zone opens (its warning comes ZONE_WARNING earlier)
+  manifestPlanes: import('../content/planes').PlaneId[]; // planes used so far (no repeats)
+  manifestLastSite: number;
   players: Player[];
   teams: [TeamState, TeamState];
   pending: Command[];

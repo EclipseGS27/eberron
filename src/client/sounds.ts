@@ -124,6 +124,12 @@ export class SoundDirector {
       case 'anchor_spawn':
         audio.play('bell', { vol: 0.7 });
         return;
+      case 'zone_warning':
+        audio.play('horn', { vol: 0.6, pitch: 0 });
+        return;
+      case 'zone_open':
+        audio.play('bell', { vol: 0.8 });
+        return;
       case 'anchor_captured':
         audio.play(ev.team === this.myTeam ? 'jingle_good' : 'jingle_bad', { vol: 0.8, pitch: 0 });
         return;

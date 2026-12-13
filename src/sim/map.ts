@@ -152,6 +152,13 @@ export const ANCHOR_POS: Vec2[] = [
   { x: MID_X, y: 38.5 },
 ];
 
+/** Manifest Zone sites: symmetric between the teams, so a zone never opens on one player's doorstep. */
+export const MANIFEST_SITES: { name: string; x: number; y: number }[] = [
+  { name: 'north crossing', x: MID_X, y: LANE_Y[0] + 2.5 },
+  { name: 'south crossing', x: MID_X, y: LANE_Y[1] - 2.5 },
+  { name: 'rotunda', x: MID_X, y: 32 },
+];
+
 export function cellCenter(team: Team, cellX: number, cellY: number, size = 2): Vec2 {
   const o = GRID_ORIGIN[team];
   return { x: o.x + (cellX + size / 2) * CELL, y: o.y + (cellY + size / 2) * CELL };

@@ -1,9 +1,10 @@
 // WC3-style heads-up display: top resource bar and wave dial, multiboard, hero icon, and the bottom console
 // (minimap slot, portrait + info panel, 4×3 command card). Reads match state; sends intent back via callbacks.
-import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, UNITS, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from '../sim/constants';
 import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, upgradeCost, upgradeError } from '../sim/economy';
 import { incomePerSecond, popUsed } from '../sim/state';
+import { MANIFEST_SITES } from '../sim/map';
 import { overtimeMult, totalShield } from '../sim/combat';
 import type { ArmorType, Building, Entity, MatchState, Player } from '../sim/types';
 import { audio } from './audio';
@@ -214,12 +215,12 @@ export class Hud {
   private buildObjectives(): void {
     const box = h('div', { id: 'objectives', class: 'wc-frame' });
     box.innerHTML = `<div class="ob-title"><span>${icon('trophy')} Objectives</span><span class="hk">O</span></div>
-      <div class="ob-row" id="obTier"></div><div class="ob-row" id="obAnchor"></div><div class="ob-row" id="obGates"></div><div class="ob-row" id="obNext"></div>`;
+      <div class="ob-row" id="obTier"></div><div class="ob-row" id="obAnchor"></div><div class="ob-row hidden" id="obZone"></div><div class="ob-row" id="obGates"></div><div class="ob-row" id="obNext"></div>`;
     this.root.appendChild(box);
     this.els.objectives = box;
     if (localStorage.getItem('fa_obj_collapsed') === '1') box.classList.add('collapsed');
     (box.querySelector('.ob-title') as HTMLElement).onclick = () => this.toggleObjectives();
-    for (const id of ['obTier', 'obAnchor', 'obGates', 'obNext']) this.els[id] = box.querySelector('#' + id)!;
+    for (const id of ['obTier', 'obAnchor', 'obZone', 'obGates', 'obNext']) this.els[id] = box.querySelector('#' + id)!;
     const p = this.player;
     const roman = ['', 'I', 'II', 'III'];
     this.els.obTier.onclick = () => this.cb.tierUnlock();
@@ -229,6 +230,13 @@ export class Hud {
       return `<h4>Unlock Tier ${roman[p.tier + 1]} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Tiers are how your army grows stronger. Buy one whenever you can afford it: teching early means fewer structures now and stronger ones later. Press T, or click the tier button at the top right or this row.\n<b>Tier ${roman[p.tier + 1]} unlocks:</b>\n${next.map((b) => `· ${b.name}${b.kind === 'keystone' ? ` (keystone, from ${fmtTime(C.KEYSTONE_TIME)})` : b.kind === 'income' ? ' (income)' : b.unit ? `: ${UNITS[b.unit].name}` : ''}`).join('\n')}\n· Structure upgrade level ${p.tier} (U on a selected structure)\n· Armory level ${p.tier + 1}\n· ${this.retinueNote(p.tier + 1)}`;
     });
     this.tip(this.els.obAnchor, () => `<h4>${icon('anchor')} Manifest Anchor</h4>A rune circle in the middle of the field lights up from ${fmtTime(C.ANCHOR_FIRST)}, then every ${C.ANCHOR_INTERVAL / C.TICK_RATE}s, alternating north and south. It lasts ${C.ANCHOR_LIFETIME / C.TICK_RATE}s.\nStand your <b>champion</b> in it for ${C.ANCHOR_CHANNEL / C.TICK_RATE}s with no enemy champion inside to capture it: <b class="goldtxt">+${C.ANCHOR_GOLD} gold</b> and a blessing for your army:\n· <b>Fury</b>: +${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s\n· <b>War-horn</b>: one extra troop per structure on the next wave\n<span class="muted">Anchors captured also break ties at the ${fmtTime(C.MATCH_CAP_TICKS)} time limit.</span>`);
+    this.tip(this.els.obZone, () => {
+      const z = this.stateRef?.manifest;
+      const intro = `Every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes from ${fmtTime(C.ZONE_FIRST)} a plane grows coterminous and a zone opens mid-field for ${C.ZONE_DURATION / C.TICK_RATE}s, with ${C.ZONE_WARNING / C.TICK_RATE}s warning. Its rules apply to <b>both</b> armies inside (troops and champions, never structures). For the last ${C.ZONE_SURGE / C.TICK_RATE}s it surges: ${Math.round((C.ZONE_SURGE_RADIUS - 1) * 100)}% bigger, effects ×${C.ZONE_SURGE_POWER}.\nFight inside it if its rules suit your army; switch a structure's lane (L) to send troops there.`;
+      if (!z) return `<h4>Manifest Zones</h4>${intro}`;
+      const d = PLANES[z.plane];
+      return `<h4><i class="ob-plane" style="background:${d.color}"></i> ${d.plane}: ${d.name}</h4><b>Inside:</b> ${d.effect}.\n<b>Favours:</b> ${d.favours}.\n\n<span class="muted">${intro}</span>`;
+    });
     this.tip(this.els.obGates, () => `<h4>${icon('gate')} Break the enemy defences</h4>Each lane has an outer gate, then an inner gate, each with a tower behind it. Your troops attack them on their own; your champion helps (at half damage).\n· A gate falling pays <b class="goldtxt">${C.GATE_BOUNTY} gold</b> and knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus\n· A tower falling knocks off ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%\n· Once both gates of a lane are down, troops march on the <b>Nexus</b>. Destroy it to win.\n<span class="muted">From ${fmtTime(C.OVERTIME_START)} sudden death raises structure damage every minute.</span>`);
     this.tip(this.els.obNext, () => {
       const rows = this.milestones(this.stateRef?.tick ?? 0).map((m) => `${m.done ? '<span class="muted">' : ''}${fmtTime(m.at)} · <b>${m.name}</b>: ${m.what}${m.done ? '</span>' : ''}`);
@@ -245,12 +253,14 @@ export class Hud {
     const roman = ['I', 'II', 'III'];
     const list = [
       { at: C.ANCHOR_FIRST, name: 'First Manifest Anchor', what: 'capture it with your champion' },
-      { at: C.ULTIMATE_UNLOCK, name: 'Ultimate', what: 'your champion\'s R ability unlocks' },
       ...C.DOCTRINE_TIMES.map((at, i) => ({ at, name: `Doctrine ${roman[i]}`, what: 'pick one of three army-wide upgrades' })),
       ...C.TALENT_TIMES.map((at, i) => ({ at, name: `Talent ${roman[i]}`, what: 'change how one champion ability works' })),
       { at: C.KEYSTONE_TIME, name: 'Keystone', what: 'build your faction\'s keystone (needs Tier III), then G to use it' },
       { at: C.OVERTIME_START, name: 'Sudden death', what: `structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute` },
       { at: C.MATCH_CAP_TICKS, name: 'Time limit', what: 'highest Nexus HP wins, then gates, then anchors' },
+      ...(this.stateRef?.manifestEnabled
+        ? [0, 1, 2, 3].map((k) => C.ZONE_FIRST + k * C.ZONE_INTERVAL).filter((at) => at < C.MATCH_CAP_TICKS).map((at) => ({ at, name: 'Manifest Zone', what: 'a plane opens a zone mid-field' }))
+        : []),
     ].sort((a, b) => a.at - b.at);
     return list.map((m) => ({ ...m, done: tick >= m.at }));
   }
@@ -292,6 +302,22 @@ export class Hud {
       const where = state.anchorSide % 2 === 0 ? 'north' : 'south';
       set(this.els.obAnchor, `${icon('anchor')}<div><b>Anchor</b> in ${fmtTime(Math.max(0, state.nextAnchorTick - state.tick))}<small>${where} centre · captured ${state.teams[p.team].anchorsCaptured} – ${state.teams[1 - p.team].anchorsCaptured}</small></div>`);
     }
+    // Manifest Zone (optional rule)
+    if (!state.manifestEnabled) set(this.els.obZone, '', 'hidden');
+    else {
+      const z = state.manifest;
+      if (!z) set(this.els.obZone, `<i class="ob-plane"></i><div><b>Manifest Zone</b> in ${fmtTime(Math.max(0, state.nextManifestTick - state.tick))}<small>A plane opens a zone mid-field</small></div>`);
+      else {
+        const d = PLANES[z.plane];
+        const where = MANIFEST_SITES[z.site].name;
+        const dot = `<i class="ob-plane" style="background:${d.color}"></i>`;
+        if (state.tick < z.openTick) set(this.els.obZone, `${dot}<div><b>${d.plane}</b> opens in ${fmtTime(z.openTick - state.tick)}<small>${d.name}, ${where}: ${d.effect}</small></div>`, 'soon');
+        else {
+          const surge = state.tick >= z.surgeTick;
+          set(this.els.obZone, `${dot}<div><b>${d.plane}</b> · ${where} · ${fmtTime(z.closeTick - state.tick)}<small>${surge ? '<span class="goldtxt">Coterminous surge!</span> ' : ''}${d.effect}</small></div>`, surge ? 'ready' : '');
+        }
+      }
+    }
     // Gates
     const enemy = 1 - p.team;
     const gates = state.entities.filter((e) => e.kind === 'structure' && e.team === enemy && e.structureType === 'gate');
@@ -305,7 +331,7 @@ export class Hud {
       open.length ? 'ready' : '',
     );
     // Next milestone
-    const m = this.milestones(state.tick).find((x) => !x.done && !x.name.startsWith('Tier') && !x.name.startsWith('First'));
+    const m = this.milestones(state.tick).find((x) => !x.done && !x.name.startsWith('Tier') && !x.name.startsWith('First') && !x.name.startsWith('Manifest'));
     if (m) set(this.els.obNext, `${icon('hourglass')}<div><b>${m.name}</b> in ${fmtTime(m.at - state.tick)}<small>${m.what}</small></div>`, m.at - state.tick < C.sec(15) ? 'soon' : '');
     else set(this.els.obNext, '', 'hidden');
   }

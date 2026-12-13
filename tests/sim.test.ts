@@ -208,6 +208,80 @@ describe('simulation', () => {
   });
 });
 
+describe('manifest zones', () => {
+  const zoneMatch = (on: boolean, seed = 7) =>
+    createMatch({
+      seed,
+      manifestZones: on,
+      players: [
+        { faction: 'karrnath', champion: 'aaren', isBot: true },
+        { faction: 'talenta', champion: 'ruehnar', isBot: true },
+      ],
+    });
+
+  it('are off unless the match turns them on', () => {
+    const s = zoneMatch(false);
+    while (s.tick < C.ZONE_FIRST + 5) step(s);
+    expect(s.manifest).toBeNull();
+  });
+
+  it('warn 20s ahead, open on schedule on a symmetric site, and never repeat a plane', () => {
+    const s = zoneMatch(true);
+    const seen: { plane: string; site: number; warn: number; open: number }[] = [];
+    while (s.tick < C.MATCH_CAP_TICKS - 1 && !s.result) {
+      step(s);
+      if (s.manifest && !seen.some((z) => z.open === s.manifest!.openTick))
+        seen.push({ plane: s.manifest.plane, site: s.manifest.site, warn: s.manifest.warnTick, open: s.manifest.openTick });
+      if (s.tick > C.ZONE_FIRST + 2 * C.ZONE_INTERVAL + 5) break;
+    }
+    expect(seen.map((z) => z.open)).toEqual([C.ZONE_FIRST, C.ZONE_FIRST + C.ZONE_INTERVAL, C.ZONE_FIRST + 2 * C.ZONE_INTERVAL]);
+    for (const z of seen) expect(z.open - z.warn).toBe(C.ZONE_WARNING);
+    expect(new Set(seen.map((z) => z.plane)).size).toBe(seen.length);
+    for (let i = 1; i < seen.length; i++) expect(seen[i].site).not.toBe(seen[i - 1].site);
+    // the 11:00 zone opens during sudden death: a high-swing plane
+    expect(['fernia', 'risia', 'mabar', 'shavarath']).toContain(seen[2].plane);
+  });
+
+  it('applies the plane to troops of both teams inside, never outside and never to structures', () => {
+    const s = zoneMatch(true);
+    while (s.tick < C.ZONE_FIRST + 1) step(s);
+    const z = s.manifest!;
+    const a = spawnUnit(s, UNITS.undying_legionary, 0, z.x, z.y, 0);
+    const b = spawnUnit(s, UNITS.clanspear, 1, z.x + 1, z.y, 0);
+    const far = spawnUnit(s, UNITS.clanspear, 1, z.x + C.ZONE_RADIUS + 6, z.y, 0);
+    step(s);
+    expect(a.plane).toBe(z.plane);
+    expect(b.plane).toBe(z.plane);
+    expect(far.plane).toBeUndefined();
+    expect(s.entities.some((e) => e.kind === 'structure' && e.plane)).toBe(false);
+  });
+
+  it('Warfield raises damage both ways inside', () => {
+    const s = zoneMatch(true);
+    while (s.tick < C.ZONE_FIRST + 1) step(s);
+    s.manifest!.plane = 'shavarath';
+    const z = s.manifest!;
+    const t = spawnUnit(s, UNITS.undying_legionary, 0, z.x, z.y, 0);
+    step(s);
+    const before = t.hp;
+    dealDamage(s, null, t, 100, 'kinetic');
+    expect(before - t.hp).toBe(Math.round(100 * C.DAMAGE_MULT.kinetic.heavy * 1.25));
+  });
+
+  it('is deterministic with zones on', () => {
+    const run = () => {
+      const s = zoneMatch(true, 11);
+      const bots = [new Bot(0, 11, 'normal'), new Bot(1, 11, 'normal')];
+      while (s.tick < C.ZONE_FIRST + C.sec(60)) {
+        for (const b of bots) for (const c of b.think(s)) queueCommand(s, c);
+        step(s);
+      }
+      return stateHash(s);
+    };
+    expect(run()).toBe(run());
+  });
+});
+
 describe('architecture', () => {
   it('keeps the simulation free of renderer and DOM imports', () => {
     const dir = join(__dirname, '../src/sim');

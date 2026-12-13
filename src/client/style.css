@@ -341,3 +341,10 @@ table.stats td.best { color: #fff1c4; font-weight: 700; }
 #objectives .ob-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #7fc8ff, #1c6fc0); }
 #objectives .ob-bar.enemy > i { background: linear-gradient(90deg, #ff9a8a, #b8261a); }
 #objectives .bad { color: #ff8a7a; }
+
+/* Optional rules on the main menu */
+.ruleOpt { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; margin: 4px 0 8px; cursor: pointer; font-size: 13px; }
+.ruleOpt input { margin: 0; }
+.ruleOpt small { grid-column: 2; color: #b8ab8c; font-size: 11px; line-height: 1.3; }
+#objectives .ob-row > .ob-plane, .ob-plane { flex: none; display: inline-block; width: 14px; height: 14px; margin: 2px 2px 0; border-radius: 50%; background: #6a6050; box-shadow: 0 0 6px currentColor, inset 0 0 0 2px rgba(0,0,0,.35); vertical-align: -2px; }
+#objectives .ob-row.soon b { color: #ffd27a; }

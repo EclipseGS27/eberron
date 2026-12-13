@@ -1,5 +1,5 @@
 // Headless bot-vs-bot balance runner.
-// Usage: npm run simulate -- [matches=8] [difficulty=normal]
+// Usage: npm run simulate -- [matches=8] [difficulty=normal] [zones]
 import { BUILDINGS } from '../src/content';
 import { TICK_RATE, type BotDifficulty, type ChampionId, type FactionId } from '../src/sim';
 import { runBotMatch } from '../src/sim/headless';
@@ -12,6 +12,7 @@ const fmt = (ticks: number) => {
 {
   const n = Number(process.argv[2] ?? 8);
   const difficulty = (process.argv[3] ?? 'normal') as BotDifficulty;
+  const zones = process.argv[4] === 'zones';
   const wins = { karrnath: 0, talenta: 0, draw: 0 };
   let totalLen = 0;
   const t0 = Date.now();
@@ -19,7 +20,7 @@ const fmt = (ticks: number) => {
     const swap = i % 2 === 1;
     const factions: [FactionId, FactionId] = swap ? ['talenta', 'karrnath'] : ['karrnath', 'talenta'];
     const champs: [ChampionId, ChampionId] = i % 4 < 2 ? ['aaren', 'ruehnar'] : ['ruehnar', 'aaren'];
-    const s = runBotMatch(1000 + i, factions, champs, difficulty);
+    const s = runBotMatch(1000 + i, factions, champs, difficulty, Infinity, zones);
     const r = s.result!;
     totalLen += r.tick;
     const winner = r.winner === -1 ? 'draw' : factions[r.winner];

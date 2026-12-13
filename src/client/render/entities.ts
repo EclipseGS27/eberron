@@ -1,7 +1,8 @@
 // Mirrors sim entities into the Babylon scene: models, animation state, team rings, HP/shield bars,
 // death animations, Ruehnar's griffon and Aaren's deployables.
 import { Color3, InstancedMesh, Mesh, MeshBuilder, StandardMaterial, TransformNode, type Scene } from '@babylonjs/core';
-import { BUILDINGS, CHAMPIONS, UNITS } from '../../content';
+import { BUILDINGS, CHAMPIONS, PLANES, UNITS } from '../../content';
+import * as C from '../../sim/constants';
 import { LANE_HALF_WIDTH } from '../../sim/map';
 import type { Entity, MatchState, Player, Team } from '../../sim/types';
 import { totalShield } from '../../sim/combat';
@@ -47,6 +48,8 @@ export class EntityView {
   private buildingVisuals = new Map<number, { root: TransformNode; level: number; completed: boolean; lane: number; laneMarker: Mesh; pips: Mesh[] }>();
   private drones = new Map<number, ModelInstance | TransformNode>();
   private zoneVisuals = new Map<number, TransformNode>();
+  /** The Manifest Zone: ground disc, rim, turning sigil and drifting motes in the plane's colour. */
+  private manifest: { key: string; root: TransformNode; disc: StandardMaterial; rim: StandardMaterial; sigil: TransformNode; motes: Mesh[] } | null = null;
   private anchorVisual: TransformNode | null = null;
   private anchorSpins = true;
   selectedBuilding = -1;
@@ -147,8 +150,8 @@ export class EntityView {
       const unitDef = e.kind === 'unit' ? UNITS[e.defId] : null;
       const modelName = e.kind === 'champion' ? CHAMPIONS[e.champ!.defId].model : unitDef?.model;
       height = (e.kind === 'champion' ? ROLE_HEIGHT.champion : ROLE_HEIGHT[e.role] ?? 1.5) * (unitDef?.modelScale ?? 1);
-      // Troops read small next to the structures at the default zoom: draw them 1.3× (champions 1.15×).
-      height *= e.kind === 'champion' ? 1.15 : 1.3;
+      // Troops read small next to the structures and the map: draw them 1.45× (champions 1.3×).
+      height *= e.kind === 'champion' ? 1.3 : 1.45;
       if (e.defId === 'aaren_turret') height = 1.7;
       model = modelName ? this.assets.instantiate(modelName, height) : null;
       if (model) {
@@ -265,6 +268,7 @@ export class EntityView {
     this.syncDrones(state, alpha);
     this.syncZones(state);
     this.syncAnchor(state);
+    this.syncManifest(state);
   }
 
   private updateVisual(v: Visual, e: Entity, state: MatchState, alpha: number, dt: number, hoverId: number): void {
@@ -455,7 +459,7 @@ export class EntityView {
   private createBuilding(p: Player, id: number, defId: string, cx: number, cy: number) {
     const scene = this.scene();
     const def = BUILDINGS[defId];
-    const footprint = def.size * 1.5 * 0.92;
+    const footprint = def.size * 1.5;
     const inst = def.model ? this.assets.instantiate(def.model, footprint, true) : null;
     const root = new TransformNode(`bld${id}`, scene);
     const visual = inst ? inst.root : placeholderBuilding(scene, defId, p.faction);
@@ -556,6 +560,88 @@ export class EntityView {
         this.zoneVisuals.delete(id);
       }
     }
+  }
+
+  private syncManifest(state: MatchState): void {
+    const z = state.manifest;
+    const key = z ? `${z.plane}@${z.openTick}` : '';
+    if (this.manifest && this.manifest.key !== key) {
+      this.manifest.root.dispose(false, true);
+      this.manifest = null;
+    }
+    if (!z) return;
+    const scene = this.scene();
+    if (!this.manifest) {
+      const color = Color3.FromHexString(PLANES[z.plane].color);
+      const root = new TransformNode('manifest', scene);
+      root.position = toWorld(z.x, z.y);
+      const discM = new StandardMaterial('mzDisc', scene);
+      discM.diffuseColor = color;
+      discM.emissiveColor = color.scale(0.7);
+      discM.specularColor = Color3.Black();
+      discM.backFaceCulling = false;
+      discM.alpha = 0;
+      const rimM = new StandardMaterial('mzRim', scene);
+      rimM.diffuseColor = color;
+      rimM.emissiveColor = color;
+      rimM.disableLighting = true;
+      const R = C.ZONE_RADIUS;
+      const disc = MeshBuilder.CreateDisc('mzD', { radius: R, tessellation: 64 }, scene);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.y = 0.32; // above the rotunda floor and road decals
+      disc.material = discM;
+      discM.disableDepthWrite = true;
+      const rim = MeshBuilder.CreateTorus('mzR', { diameter: R * 2, thickness: 0.22, tessellation: 64 }, scene);
+      rim.position.y = 0.34;
+      rim.material = rimM;
+      // sigil: an inner ring and eight spokes, turning slowly
+      const sigil = new TransformNode('mzS', scene);
+      sigil.parent = root;
+      const inner = MeshBuilder.CreateTorus('mzI', { diameter: R * 1.1, thickness: 0.1, tessellation: 48 }, scene);
+      inner.position.y = 0.33;
+      inner.material = rimM;
+      inner.parent = sigil;
+      for (let k = 0; k < 8; k++) {
+        const spoke = MeshBuilder.CreateBox('mzK', { width: 0.12, height: 0.03, depth: R * 0.32 }, scene);
+        const a = (k / 8) * Math.PI * 2;
+        spoke.position.set(Math.sin(a) * R * 0.72, 0.33, Math.cos(a) * R * 0.72);
+        spoke.rotation.y = a;
+        spoke.material = rimM;
+        spoke.parent = sigil;
+      }
+      const motes: Mesh[] = [];
+      for (let k = 0; k < 18; k++) {
+        const m = MeshBuilder.CreateSphere('mzM', { diameter: 0.28, segments: 4 }, scene);
+        m.material = rimM;
+        m.parent = root;
+        motes.push(m);
+      }
+      for (const m of [disc, rim, inner, ...motes]) m.isPickable = false;
+      disc.parent = root;
+      rim.parent = root;
+      this.manifest = { key, root, disc: discM, rim: rimM, sigil, motes };
+    }
+    const v = this.manifest;
+    const now = performance.now() / 1000;
+    const open = state.tick >= z.openTick;
+    const surge = state.tick >= z.surgeTick;
+    // warning: a flickering outline only; open: tinted ground; surge: bigger and pulsing
+    v.disc.alpha = open ? (surge ? 0.3 + 0.08 * Math.sin(now * 6) : 0.22) : 0;
+    v.rim.alpha = open ? 1 : 0.45 + 0.35 * Math.sin(now * 5);
+    const fadeOut = Math.max(0, Math.min(1, (z.closeTick - state.tick) / C.sec(3)));
+    v.disc.alpha *= fadeOut;
+    const s = surge ? C.ZONE_SURGE_RADIUS * (1 + 0.025 * Math.sin(now * 6)) : 1;
+    v.root.scaling.set(s, 1, s);
+    v.sigil.rotation.y = now * 0.25;
+    v.sigil.setEnabled(open);
+    v.motes.forEach((m, k) => {
+      m.setEnabled(open);
+      const a = k * 2.4 + now * 0.3;
+      const r = C.ZONE_RADIUS * (0.15 + 0.8 * ((k * 0.37) % 1));
+      const h = ((now * 0.6 + k * 0.23) % 1);
+      m.position.set(Math.cos(a) * r, 0.3 + h * 3, Math.sin(a) * r);
+      m.scaling.setAll(1 - h);
+    });
   }
 
   private syncAnchor(state: MatchState): void {

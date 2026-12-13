@@ -1,11 +1,15 @@
 // Damage, healing, shields, statuses, targeting rules and deaths.
+import { PLANES } from '../content/planes';
 import * as C from './constants';
+import { planeMod } from './manifest';
 import { LANE_HALF_WIDTH } from './map';
 import type { DamageType, Entity, MatchState, Status, Team } from './types';
 
 // ── Statuses ────────────────────────────────────────────────────────────────
 
 export function addStatus(e: Entity, s: Status): void {
+  // Daanvi (Lawful Ground): no slows or stuns inside the zone
+  if (e.plane && PLANES[e.plane].noControl && (s.slow || s.stun) && s.key !== 'rising') return;
   const i = e.statuses.findIndex((x) => x.key === s.key);
   if (i >= 0) e.statuses[i] = s; // same-named statuses refresh, never stack
   else e.statuses.push(s);
@@ -31,13 +35,13 @@ export function teamBuff(state: MatchState, team: Team, kind: 'attack'): number 
 }
 
 export function attackSpeedMult(state: MatchState, e: Entity): number {
-  return Math.max(0.4, 1 + sum(e, 'attackSpeed') + teamBuff(state, e.team, 'attack'));
+  return Math.max(0.4, 1 + sum(e, 'attackSpeed') + teamBuff(state, e.team, 'attack') + planeMod(state, e, 'attackSpeed'));
 }
 
-export function moveSpeedMult(_state: MatchState, e: Entity): number {
+export function moveSpeedMult(state: MatchState, e: Entity): number {
   let slow = 0;
   for (const s of e.statuses) if (s.slow && s.slow > slow) slow = s.slow;
-  return Math.max(0, (1 + sum(e, 'moveSpeed')) * (1 - slow));
+  return Math.max(0, (1 + sum(e, 'moveSpeed')) * (1 - slow) * (1 + planeMod(state, e, 'moveSpeed')));
 }
 
 export function outgoingMult(e: Entity): number {
@@ -150,6 +154,17 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
     if (!structureExposed(state, target)) return 0;
   }
   let mult = C.DAMAGE_MULT[type][target.armor];
+  // Manifest Zone rules (troops and champions only: zones never touch structures)
+  const planar = target.kind !== 'structure' && (!!target.plane || !!source?.plane);
+  if (planar) {
+    if ((target.plane && PLANES[target.plane].flatten) || (source?.plane && PLANES[source.plane].flatten)) mult = 1 + (mult - 1) / 2;
+    mult *= 1 + planeMod(state, target, 'damageIn');
+    if (source) {
+      mult *= 1 + planeMod(state, source, 'damageOut');
+      if (opts.ability && source.kind === 'champion') mult *= 1 + planeMod(state, source, 'abilityDamage');
+      if (!opts.ability && source.range >= 2.6) mult *= 1 + planeMod(state, source, 'rangedDamage');
+    }
+  }
   if (source) mult *= outgoingMult(source);
   if (opts.bonusMult) mult *= opts.bonusMult;
   if (opts.ability && target.kind === 'champion') mult *= C.ABILITY_VS_CHAMPION;
@@ -180,8 +195,28 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
     if (target.kind === 'structure') st.structureDamage += dealt;
   }
   state.events.push({ t: 'hit', id: target.id, amount: dealt, x: target.x, y: target.y, ability: !!opts.ability });
-  if (target.hp <= 0) kill(state, target);
+  if (planar && source && source.alive) {
+    const ls = planeMod(state, source, 'lifesteal');
+    if (ls > 0) heal(state, source, dealt * ls, source.owner);
+  }
+  if (target.hp <= 0) {
+    if (target.plane && target.kind === 'unit') zoneDeathGold(state, target, owner);
+    kill(state, target);
+  }
   return dealt;
+}
+
+/** Shavarath pays the killer, Thelanis pays the dead troop's enemy. */
+function zoneDeathGold(state: MatchState, target: Entity, killer: number): void {
+  const def = PLANES[target.plane!];
+  const pay = (p: number, g: number) => {
+    if (p < 0 || !g) return;
+    state.players[p].gold += g;
+    state.players[p].stats.goldEarned += g;
+  };
+  pay(killer, def.killGold ?? 0);
+  const foe = state.players.find((p) => p.team !== target.team);
+  if (foe) pay(foe.index, def.deathGoldToFoe ?? 0);
 }
 
 /** Sudden-death structure damage multiplier (1 before overtime). */

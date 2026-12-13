@@ -10,10 +10,12 @@ export function runBotMatch(
   champs: [ChampionId, ChampionId],
   difficulty: BotDifficulty | [BotDifficulty, BotDifficulty] = 'normal',
   maxTicks = Infinity,
+  manifestZones = false,
 ): MatchState {
   const diff: [BotDifficulty, BotDifficulty] = Array.isArray(difficulty) ? difficulty : [difficulty, difficulty];
   const state = createMatch({
     seed,
+    manifestZones,
     players: [
       { faction: factions[0], champion: champs[0], isBot: true, botDifficulty: diff[0] },
       { faction: factions[1], champion: champs[1], isBot: true, botDifficulty: diff[1] },

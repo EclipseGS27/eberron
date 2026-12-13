@@ -1,10 +1,10 @@
 // Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
 import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
-import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, UNITS, factionBuildings } from '../content';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
 import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, tierUnlockCost, upgradeError } from '../sim/economy';
-import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
+import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MANIFEST_SITES, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
 import { createMatch, popUsed } from '../sim/state';
@@ -44,7 +44,7 @@ export class Game {
   private hoverEntity = -1;
   private keys = new Set<string>();
   private camVel = { x: 0, z: 0 };
-  private zoomGoal = 17;
+  private zoomGoal = 13.5;
   private camLocked = false;
   /** Middle-mouse drag: the ground point grabbed when the button went down. */
   private drag: Vector3 | null = null;
@@ -293,6 +293,24 @@ export class Game {
         this.minimap.ping(ev.x, ev.y, '#e2b8ff');
         this.hud.message('A Manifest Anchor has appeared at the central crossing. Stand in it with your champion to capture.');
         break;
+      case 'zone_warning': {
+        const z = this.state.manifest!;
+        const d = PLANES[z.plane];
+        this.minimap.ping(z.x, z.y, d.color);
+        this.hud.message(`${d.plane} grows coterminous! ${d.name} opens at the ${MANIFEST_SITES[z.site].name} in ${C.ZONE_WARNING / C.TICK_RATE} seconds: ${d.effect}.`, 'gold');
+        break;
+      }
+      case 'zone_open': {
+        const d = PLANES[this.state.manifest!.plane];
+        this.hud.announce(`${d.plane}: ${d.name}`, 'good');
+        break;
+      }
+      case 'zone_surge':
+        this.hud.message(`${PLANES[this.state.manifest!.plane].plane} surges: the zone grows and its effects strengthen for the last ${C.ZONE_SURGE / C.TICK_RATE} seconds.`, 'gold');
+        break;
+      case 'zone_close':
+        this.hud.message('The manifest zone fades.');
+        break;
       case 'anchor_captured':
         this.hud.message(ev.team === myTeam ? `Anchor captured! +${C.ANCHOR_GOLD} gold: choose a blessing.` : 'The enemy captured the Manifest Anchor.', ev.team === myTeam ? 'good' : 'bad');
         audio.ui(ev.team === myTeam ? 'jingle_good' : 'jingle_bad', 0.7);
@@ -527,7 +545,7 @@ export class Game {
       e.preventDefault();
       // Trackpads send many small deltas, mouse wheels a few big ones: scale by the delta rather than per event.
       const d = Math.max(-1, Math.min(1, e.deltaY / (e.deltaMode === 1 ? 3 : 100)));
-      this.zoomGoal = Math.max(12, Math.min(30, this.zoomGoal * Math.pow(1.18, d * cameraSettings().zoomSpeed)));
+      this.zoomGoal = Math.max(9, Math.min(28, this.zoomGoal * Math.pow(1.18, d * cameraSettings().zoomSpeed)));
     });
     on(window, 'resize', () => {
       this.world.engine.resize();

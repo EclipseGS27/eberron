@@ -1,6 +1,12 @@
 # Manifest Zones: design
 
-**Status:** design only, not implemented. Proposed as the next map system after the objectives panel.
+**Status:** implemented as an **optional rule** (main menu → Optional rules → Manifest Zones; off by default). The first version differs from the design below:
+
+- **Cadence:** 3:00, 7:00, 11:00 and 15:00 (open question 1), 20s warning, 120s open, surge for the last 20s.
+- **Sites:** single sites only (north crossing, south crossing, rotunda), no twin fords.
+- **Simplified planes:** Risia is just the slows (no bonus against slowed units). Irian is just the heal (no 1 HP floor). Lamannia's miss chance became −30% ranged damage, which is deterministic and easier to read. Daanvi has no shield bonus.
+- **Not built yet:** the bot doesn't react to zones (open question in the bot section), and planar ambience is a pitch-shifted horn and bell.
+- **Code:** `src/content/planes.ts` (data), `src/sim/manifest.ts` (schedule, tagging, per-second effects), hooks in `combat.ts`, and `npm run simulate -- 24 normal zones` for balance runs.
 
 ## Concept
 

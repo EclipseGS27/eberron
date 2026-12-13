@@ -24,6 +24,15 @@ export const TIER3_COST = 800;
 export const RETINUE_RESPAWN = sec(30);
 export const RETINUE_LEASH = 9; // further than this from the champion: drop the fight and regroup
 export const RETINUE_ASSIST = 7; // only fight enemies this close to the champion
+// Manifest Zones (optional): a plane grows coterminous at 3:00, 7:00, 11:00 and 15:00 (docs/MANIFEST_ZONES.md).
+export const ZONE_FIRST = sec(180);
+export const ZONE_INTERVAL = sec(240);
+export const ZONE_WARNING = sec(20);
+export const ZONE_DURATION = sec(120);
+export const ZONE_SURGE = sec(20); // the last 20s: radius ×1.3, effects ×1.5
+export const ZONE_RADIUS = 7;
+export const ZONE_SURGE_RADIUS = 1.3;
+export const ZONE_SURGE_POWER = 1.5;
 export const KEYSTONE_TIME = sec(7 * 60);
 export const BUILD_TIME = [0, sec(4), sec(6), sec(9)];
 export const SELL_REFUND = 0.6;
