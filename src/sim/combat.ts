@@ -206,6 +206,15 @@ function chipNexus(state: MatchState, s: Entity): void {
 
 export function kill(state: MatchState, e: Entity): void {
   if (!e.alive) return;
+  // Undying Oath: a Legionary rises once instead of dying (not when it simply expires).
+  if (e.kind === 'unit' && e.defId === 'undying_legionary' && !e.risen && e.owner >= 0 && state.players[e.owner].doctrines.includes('k_undying')) {
+    e.risen = true;
+    e.hp = Math.round(e.maxHp * 0.3);
+    e.shields = [];
+    addStatus(e, { key: 'rising', until: state.tick + C.sec(1), stun: true });
+    state.events.push({ t: 'risen', id: e.id });
+    return;
+  }
   e.alive = false;
   e.hp = 0;
   state.events.push({ t: 'death', id: e.id, x: e.x, y: e.y, defId: e.defId, team: e.team, kind: e.kind });
@@ -213,6 +222,10 @@ export function kill(state: MatchState, e: Entity): void {
     if (e.owner >= 0 && !e.summoned) {
       const p = state.players[e.owner];
       p.stats.unitsLost++;
+      if (p.doctrines.includes('k_tithe')) {
+        p.gold += 4;
+        p.stats.goldEarned += 4;
+      }
       if (p.faction === 'karrnath') {
         p.soulDeaths++;
         if (p.soulDeaths >= 5) {

@@ -1,6 +1,6 @@
 // Skirmish bot. Reads match state and emits ordinary commands; it never mutates state directly,
 // so the same validation applies to bots and humans.
-import { BUILDINGS, CHAMPIONS, KEYSTONES, factionBuildings, type BuildingDef } from '../content';
+import { BUILDINGS, CHAMPIONS, KEYSTONES, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from './constants';
 import { canTarget } from './combat';
 import { armoryCost, armoryError, buildError, canPlace, keystoneError, tierUnlockCost, tierUnlockTime, upgradeError } from './economy';
@@ -50,6 +50,7 @@ export class Bot {
     const me = this.player;
     const champ = state.entityById.get(p.championEntity)!;
     if (champ.champ!.talentPending >= 0) out.push({ type: 'talent_pick', player: me, choice: this.rng.next() < 0.5 ? 0 : 1 });
+    if (p.doctrinePending >= 0) out.push({ type: 'doctrine_pick', player: me, choice: this.pickDoctrine(p) });
     if (state.teams[p.team].pendingBuffChoice >= 0) out.push({ type: 'anchor_buff', player: me, choice: this.rng.next() < 0.5 ? 'attack' : 'reinforce' });
 
     if (this.profile.keystone && !keystoneError(state, p)) {
@@ -99,6 +100,17 @@ export class Bot {
         .sort((a, b) => BUILDINGS[b.defId].tier - BUILDINGS[a.defId].tier || a.level - b.level);
       if (upgradable.length) out.push({ type: 'upgrade', player: me, buildingId: upgradable[0].id });
     }
+  }
+
+  /** Favour doctrines for troops it already fields; otherwise pick at random. */
+  private pickDoctrine(p: Player): number {
+    const opts = doctrineChoices(p.faction, p.doctrinePending);
+    const scores = opts.map((d) => {
+      const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : 0;
+      const generic = d.building ? 0 : 0.8; // economy / army-wide picks are always fine
+      return own + generic + this.rng.next() * 1.2;
+    });
+    return scores.indexOf(Math.max(...scores));
   }
 
   private freeSlot(p: Player): { x: number; y: number } | null {

@@ -181,7 +181,8 @@ function basicAttack(state: MatchState, hash: SpatialHash, e: Entity, t: Entity)
   e.lastCombatTick = state.tick;
   if (spearActive(state, e)) {
     state.events.push({ t: 'attack', from: e.id, to: t.id, ranged: false });
-    dealDamage(state, e, t, e.damage, 'kinetic', { fromChampion: true, bonusMult: 1.3 });
+    const dealt = dealDamage(state, e, t, e.damage, 'kinetic', { fromChampion: true, bonusMult: 1.3 });
+    if (ch.talents[1] === 0 && dealt > 0) heal(state, e, dealt * 0.35, e.owner);
     let extra = 2;
     hash.query(t.x, t.y, 1.6, (o) => {
       if (extra <= 0 || o === t || o.team === e.team || o.kind === 'structure' || !canTarget(state, e, o)) return;
@@ -329,9 +330,12 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
   const ch = e.champ!;
   switch (slot) {
     case 0: {
-      for (const o of state.entities) if (o.alive && o.defId === 'aaren_turret' && o.owner === e.owner) kill(state, o);
+      // Max one turret (Twin Turrets: two); the oldest is recalled.
+      const max = ch.talents[0] === 0 ? 2 : 1;
+      const mine = state.entities.filter((o) => o.alive && o.defId === 'aaren_turret' && o.owner === e.owner).sort((a, b) => a.spawnTick - b.spawnTick);
+      while (mine.length >= max) kill(state, mine.shift()!);
       const turret = spawnUnit(state, UNITS.aaren_turret, e.owner, x, y, laneNear(y), { summoned: true, lifetimeTicks: C.sec(12) });
-      turret.damage = (42 + (ch.talents[0] === 0 ? 10 : 0)) * ap;
+      turret.damage = 42 * ap;
       turret.faction = e.faction === 'neutral' ? 'karrnath' : e.faction;
       break;
     }
@@ -339,21 +343,34 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
       state.zones = state.zones.filter((z) => !(z.kind === 'shield_projector' && z.owner === e.owner));
       state.zones.push({
         id: state.nextId++, kind: 'shield_projector', team: e.team, owner: e.owner, sourceId: e.id, x, y, radius: 3,
-        start: state.tick, until: state.tick + C.sec(6), amount: (100 + (ch.talents[0] === 1 ? 50 : 0)) * ap, touched: [], nextPulse: 0,
+        start: state.tick, until: state.tick + C.sec(6), amount: 100 * ap * (ch.talents[0] === 1 ? 0.7 : 1), touched: [],
+        nextPulse: ch.talents[0] === 1 ? state.tick + C.sec(2) : 0, variant: ch.talents[0] === 1 ? 'pulse' : undefined,
       });
       break;
     }
     case 2: {
-      const total = (120 + (ch.talents[1] === 1 ? 60 : 0) + (ally.construct ? 30 : 0)) * ap;
+      const total = (120 + (ally.construct ? 30 : 0)) * ap;
       const ticks = C.sec(3);
       addStatus(ally, { key: 'repair_drone', until: state.tick + ticks, healPerTick: total / ticks, sourceId: e.id });
+      if (ch.talents[1] === 1) {
+        // Drone Swarm: two more drones peel off to the most injured allies near the target.
+        const extra = state.entities
+          .filter((o) => o.alive && o !== ally && o.team === e.team && o.kind !== 'structure' && o.hp < o.maxHp && Math.hypot(o.x - ally.x, o.y - ally.y) <= 4)
+          .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)
+          .slice(0, 2);
+        for (const o of extra) {
+          addStatus(o, { key: 'repair_drone', until: state.tick + ticks, healPerTick: (total * 0.6) / ticks, sourceId: e.id });
+          state.events.push({ t: 'chain', from: ally.id, to: o.id });
+        }
+      }
       break;
     }
     case 3: {
-      const dur = C.sec(8 + (ch.talents[1] === 0 ? 2 : 0));
+      const dur = C.sec(8);
       state.zones.push({
         id: state.nextId++, kind: 'tapestry_array', team: e.team, owner: e.owner, sourceId: e.id, x: e.x, y: e.y, radius: 5,
         start: state.tick, until: state.tick + dur, amount: 40 * ap, touched: [], nextPulse: state.tick,
+        variant: ch.talents[1] === 0 ? 'zap' : undefined,
       });
       break;
     }
@@ -387,7 +404,7 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
         for (const o of victims) dealDamage(state, e, o, 100 * ap, 'kinetic', { ability: true, fromChampion: true });
         state.events.push({ t: 'cone', x: e.x, y: e.y, dir, range, halfAngle: half, kind: 'spear_sweep', team: e.team });
       } else {
-        const range = 6 + (ch.talents[0] === 0 ? 2 : 0);
+        const range = 6;
         const half = (35 * Math.PI) / 180;
         const victims: Entity[] = [];
         const allies: Entity[] = [e];
@@ -400,12 +417,33 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
         for (const o of victims) dealDamage(state, e, o, 80 * ap, 'arcane', { ability: true, fromChampion: true });
         for (const a of allies) addStatus(a, { key: 'lores_refrain', until: state.tick + C.sec(3), attackSpeed: 0.1 });
         state.events.push({ t: 'cone', x: e.x, y: e.y, dir, range, halfAngle: half, kind: 'lores_refrain', team: e.team });
+        if (ch.talents[0] === 0) {
+          // Echoing Verse: the song rebounds where the cone ends.
+          const ex = e.x + Math.cos(dir) * (range - 2);
+          const ey = e.y + Math.sin(dir) * (range - 2);
+          const delay = C.sec(0.8);
+          state.delayed.push({
+            id: state.nextId++, at: state.tick + delay, team: e.team, sourceId: e.id, owner: e.owner, x: ex, y: ey, radius: 2.6,
+            damage: 80 * 0.6 * ap, damageType: 'arcane', kind: 'refrain_echo', fromChampion: true, isAbility: true, hitsStructures: false,
+          });
+          state.events.push({ t: 'telegraph', x: ex, y: ey, radius: 2.6, ticks: delay, team: e.team, kind: 'refrain_echo' });
+        }
       }
       break;
     }
     case 1: {
-      heal(state, ally, (115 + (ch.talents[0] === 1 ? 50 : 0)) * ap, e.owner);
+      heal(state, ally, 115 * ap, e.owner);
       ally.statuses = ally.statuses.filter((s) => !s.slow);
+      if (ch.talents[0] === 1) {
+        // Rallying Ballad: the whole group around the target.
+        hash.query(ally.x, ally.y, 3.5, (o) => {
+          if (o === ally || o.team !== e.team || o.kind === 'structure' || !o.alive) return;
+          if (Math.hypot(o.x - ally.x, o.y - ally.y) > 3.5) return;
+          heal(state, o, 115 * 0.6 * ap, e.owner);
+          o.statuses = o.statuses.filter((s) => !s.slow);
+        });
+        state.events.push({ t: 'impact', x: ally.x, y: ally.y, radius: 3.5, kind: 'ballad', team: e.team });
+      }
       break;
     }
     case 2: {
@@ -413,17 +451,19 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
       ch.griffon.diveUntil = state.tick + delay;
       ch.griffon.diveX = x;
       ch.griffon.diveY = y;
-      const radius = 2 + (ch.talents[1] === 1 ? 1 : 0);
+      const radius = 2;
+      const talon = ch.talents[1] === 1;
       state.delayed.push({
         id: state.nextId++, at: state.tick + delay, team: e.team, sourceId: e.id, owner: e.owner, x, y, radius,
         damage: 115 * ap, damageType: 'kinetic', kind: 'griffon_dive', fromChampion: true, isAbility: true,
-        slow: { value: 0.25, ticks: C.sec(2) }, hitsStructures: false,
+        slow: talon ? undefined : { value: 0.25, ticks: C.sec(2) }, stun: talon ? C.sec(1) : undefined, hitsStructures: false,
       });
+      if (talon) ch.griffon.strikeReadyAt = state.tick; // Talon Strike: the griffon is ready to strike again
       state.events.push({ t: 'telegraph', x, y, radius, ticks: delay, team: e.team, kind: 'griffon_dive' });
       break;
     }
     case 3: {
-      const dur = C.sec(12 + (ch.talents[1] === 0 ? 3 : 0));
+      const dur = C.sec(12 + (ch.talents[1] === 0 ? 3 : 0)); // Unbroken Resolve: +3s and lifesteal
       ch.spearUntil = state.tick + dur;
       addStatus(e, { key: 'spear_of_resolve', until: state.tick + dur, moveSpeed: 0.25 });
       break;
@@ -449,6 +489,24 @@ export function updateZones(state: MatchState, hash: SpatialHash): void {
   for (const z of state.zones) {
     const pulse = z.kind === 'tapestry_array' && state.tick >= z.nextPulse;
     if (pulse) z.nextPulse = state.tick + C.sec(3);
+    // Pulse Emitter: the projector forgets who it shielded every 2s, so everyone inside is topped up again.
+    if (z.kind === 'shield_projector' && z.variant === 'pulse' && state.tick >= z.nextPulse) {
+      z.touched = [];
+      z.nextPulse = state.tick + C.sec(2);
+    }
+    // Storm Lattice: each array pulse zaps enemies inside.
+    if (pulse && z.variant === 'zap') {
+      const src = state.entityById.get(z.sourceId) ?? null;
+      const foes: Entity[] = [];
+      hash.query(z.x, z.y, z.radius, (o) => {
+        if (o.team === z.team || o.kind === 'structure' || !o.alive || Math.hypot(o.x - z.x, o.y - z.y) > z.radius) return;
+        foes.push(o);
+      });
+      for (const o of foes) {
+        dealDamage(state, src, o, 70, 'arcane', { ability: true, fromChampion: true, owner: z.owner });
+        if (src) state.events.push({ t: 'chain', from: src.id, to: o.id });
+      }
+    }
     hash.query(z.x, z.y, z.radius, (o) => {
       if (o.team !== z.team || o.kind === 'structure' || !o.alive) return;
       if (Math.hypot(o.x - z.x, o.y - z.y) > z.radius) return;
@@ -464,7 +522,7 @@ export function updateZones(state: MatchState, hash: SpatialHash): void {
           if (pulse) addShield(state, o, 'tapestry_array', z.amount, C.sec(3), z.owner);
           break;
         case 'overclock':
-          if (o.kind === 'unit' && o.faction === 'karrnath') addStatus(o, { key: 'overclock', until: z.until, attackSpeed: 0.25 });
+          if (o.kind === 'unit' && o.faction === 'karrnath') addStatus(o, { key: 'overclock', until: z.until, attackSpeed: 0.25, moveSpeed: z.amount > 0 ? 0.15 : 0 });
           break;
       }
     });

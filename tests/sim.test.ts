@@ -14,7 +14,7 @@ import {
   type MatchState,
 } from '../src/sim';
 import * as C from '../src/sim/constants';
-import { dealDamage } from '../src/sim/combat';
+import { dealDamage, kill } from '../src/sim/combat';
 import { isPulseTick } from '../src/sim/economy';
 import { spawnUnit } from '../src/sim/state';
 
@@ -112,6 +112,29 @@ describe('simulation', () => {
       return s.players[0].stats.unitsSpawned;
     };
     expect(count(true)).toBe(count(false) + 1);
+  });
+
+  it('offers a doctrine on schedule, auto-picks after the timeout and accepts a pick', () => {
+    const s = newMatch();
+    while (s.tick <= C.DOCTRINE_TIMES[0]) step(s);
+    expect(s.players[0].doctrinePending).toBe(0);
+    queueCommand(s, { type: 'doctrine_pick', player: 1, choice: 2 });
+    step(s);
+    expect(s.players[1].doctrines).toEqual(['t_caravans']);
+    while (s.tick < C.DOCTRINE_TIMES[0] + C.DOCTRINE_TIMEOUT + 1) step(s);
+    expect(s.players[0].doctrines).toEqual(['k_undying']);
+    expect(s.players[0].doctrinePending).toBe(-1);
+  });
+
+  it('Undying Oath raises a Legionary once', () => {
+    const s = newMatch();
+    s.players[0].doctrines.push('k_undying');
+    const u = spawnUnit(s, UNITS.undying_legionary, 0, 20, 14, 0);
+    kill(s, u);
+    expect(u.alive).toBe(true);
+    expect(u.hp).toBe(Math.round(u.maxHp * 0.3));
+    kill(s, u);
+    expect(u.alive).toBe(false);
   });
 
   it('plays a full bot match to a result', () => {

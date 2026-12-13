@@ -63,12 +63,12 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
     ],
     talents: [
       [
-        { name: 'Overcharged Coils', description: 'Turret +10 DPS.' },
-        { name: 'Layered Wards', description: 'Projector shield +50.' },
+        { name: 'Twin Turrets', description: 'Arcbolt Turret: keep two turrets deployed at once.' },
+        { name: 'Pulse Emitter', description: 'Shield Projector re-shields everyone inside every 2s (70% strength).' },
       ],
       [
-        { name: 'Extended Tapestry', description: 'Array lasts +2s.' },
-        { name: 'Field Surgeon', description: 'Drone heals +60.' },
+        { name: 'Storm Lattice', description: 'Tapestry Array also zaps every enemy inside for 70 each pulse.' },
+        { name: 'Drone Swarm', description: 'Repair Drone also heals up to 2 more injured allies near the target (60%).' },
       ],
     ],
   },
@@ -96,12 +96,12 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
     ],
     talents: [
       [
-        { name: 'Far-Carrying Verse', description: "Lore's Refrain range +2." },
-        { name: 'Swelling Chorus', description: 'Inspiring Ballad heals +50.' },
+        { name: 'Echoing Verse', description: "Lore's Refrain echoes 0.8s later where it ends, hitting again for 60%." },
+        { name: 'Rallying Ballad', description: 'Inspiring Ballad also heals and cleanses every ally within 3.5 of the target (60%).' },
       ],
       [
-        { name: 'Unbroken Resolve', description: 'Spear of Resolve lasts +3s.' },
-        { name: 'Wide Talons', description: 'Griffon Dive radius +1.' },
+        { name: 'Unbroken Resolve', description: 'Spear of Resolve: basic attacks heal Rue for 35% of the damage, and it lasts +3s.' },
+        { name: 'Talon Strike', description: 'Griffon Dive stuns for 1s instead of slowing, and readies the griffon to strike again.' },
       ],
     ],
   },

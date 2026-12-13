@@ -1,6 +1,6 @@
 // WC3-style heads-up display: top resource bar and wave dial, multiboard, hero icon, and the bottom console
 // (minimap slot, portrait + info panel, 4×3 command card). Reads match state; sends intent back via callbacks.
-import { BUILDINGS, CHAMPIONS, FACTIONS, KEYSTONES, UNITS, factionBuildings, type BuildingDef } from '../content';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, UNITS, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from '../sim/constants';
 import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, tierUnlockTime, upgradeCost, upgradeError } from '../sim/economy';
 import { incomePerSecond, popUsed } from '../sim/state';
@@ -23,6 +23,7 @@ export interface HudCallbacks {
   togglePause(buildingId: number): void;
   keystone(): void;
   talent(choice: number): void;
+  doctrine(choice: number): void;
   anchorBuff(choice: 'attack' | 'reinforce'): void;
   setSpeed(speed: number): void;
   togglePauseGame(): void;
@@ -444,7 +445,8 @@ export class Hud {
       const gates = state.entities.filter((e) => e.structureType === 'gate' && e.team === pl.team && e.alive).length;
       const color = i === this.player.index ? 'var(--ally)' : 'var(--enemy)';
       const champ = state.entityById.get(pl.championEntity)!.champ!;
-      return `<tr><td><i class="dot" style="background:${color}"></i>${i === this.player.index ? 'You' : 'Computer'} <span class="muted">${FACTIONS[pl.faction].name.split(' ')[0]} · ${CHAMPIONS[pl.champion].name} ${champ.level}</span></td><td>${Math.round((100 * nx.hp) / nx.maxHp)}%</td><td>${gates}/4</td><td>${incomePerSecond(pl).toFixed(1)}</td><td>${popUsed(state, i)}</td><td>${pl.stats.unitsLost}</td></tr>`;
+      const docs = pl.doctrines.map((id) => `<img class="doc" src="${iconUrl(DOCTRINES[id].icon)}" title="${DOCTRINES[id].name}: ${DOCTRINES[id].description.replace(/"/g, '&quot;')}" alt="">`).join('');
+      return `<tr><td><i class="dot" style="background:${color}"></i>${i === this.player.index ? 'You' : 'Computer'} <span class="muted">${FACTIONS[pl.faction].name.split(' ')[0]} · ${CHAMPIONS[pl.champion].name} ${champ.level}</span>${docs ? `<div class="docs">${docs}</div>` : ''}</td><td>${Math.round((100 * nx.hp) / nx.maxHp)}%</td><td>${gates}/4</td><td>${incomePerSecond(pl).toFixed(1)}</td><td>${popUsed(state, i)}</td><td>${pl.stats.unitsLost}</td></tr>`;
     });
     const html = rows.join('');
     if (this.els.mbBody.innerHTML !== html) this.els.mbBody.innerHTML = html;
@@ -661,6 +663,7 @@ export class Hud {
     const popup = this.els.popup;
     let key = '';
     if (ch.talentPending >= 0) key = `talent${ch.talentPending}`;
+    else if (p.doctrinePending >= 0) key = `doctrine${p.doctrinePending}`;
     else if (state.teams[p.team].pendingBuffChoice >= 0) key = 'anchor';
     if (popup.dataset.key === key) {
       if (key) this.popupTimer(key);
@@ -687,6 +690,19 @@ export class Hud {
         b.onclick = () => this.cb.talent(i);
         row.appendChild(b);
       });
+    } else if (key.startsWith('doctrine')) {
+      const tier = p.doctrinePending;
+      const opts = doctrineChoices(p.faction, tier);
+      popup.innerHTML = `<h3>${icon('tier')} Choose a doctrine <span class="muted">(${['I', 'II', 'III'][tier]} of III · permanent, whole army)</span></h3><div class="choices doctrines"></div><div class="ptimer"></div>`;
+      const row = popup.querySelector('.choices')!;
+      opts.forEach((d, i) => {
+        const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : -1;
+        const fit = d.building ? (own > 0 ? `<span class="goodtxt">You have ${own} ${BUILDINGS[d.building].name}${own > 1 ? 's' : ''}</span>` : `<span class="muted">For ${BUILDINGS[d.building].name} (Tier ${['', 'I', 'II', 'III'][BUILDINGS[d.building].tier]})</span>`) : '<span class="muted">Army-wide</span>';
+        const img = iconUrl(d.icon);
+        const b = h('button', {}, `<div class="dhead">${img ? `<img src="${img}" alt="">` : icon('tier', 'gi big')}<b><span class="hk">${i + 1}</span> ${d.name}</b></div><span>${d.description}</span>${fit}`);
+        b.onclick = () => this.cb.doctrine(i);
+        row.appendChild(b);
+      });
     } else {
       popup.innerHTML = `<h3>${icon('anchor')} Manifest Anchor captured: choose a blessing</h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
@@ -704,11 +720,11 @@ export class Hud {
     const now = performance.now();
     if (this.paused) this.popupAt += now - this.popupTick;
     this.popupTick = now;
-    const limit = key === 'anchor' ? 10 : 20;
+    const limit = key === 'anchor' ? 10 : 20; // doctrines: the sim also defaults after 25s
     const left = limit - (performance.now() - this.popupAt) / 1000;
     const el = this.els.popup.querySelector('.ptimer') as HTMLElement | null;
     if (el) {
-      const t = `Press 1 or 2 · picks <b>${key === 'anchor' ? 'Fury' : 'the first'}</b> in ${Math.max(0, Math.ceil(left))}s`;
+      const t = `Press ${key.startsWith('doctrine') ? '1, 2 or 3' : '1 or 2'} · picks <b>${key === 'anchor' ? 'Fury' : 'the first'}</b> in ${Math.max(0, Math.ceil(left))}s`;
       if (el.innerHTML !== t) el.innerHTML = t;
     }
     if (left <= 0) {
@@ -721,7 +737,11 @@ export class Hud {
   choosePopup(i: number): boolean {
     const key = this.els.popup.dataset.key ?? '';
     if (!key) return false;
-    if (key.startsWith('talent')) this.cb.talent(i);
+    if (key.startsWith('talent')) {
+      if (i > 1) return false;
+      this.cb.talent(i);
+    } else if (key.startsWith('doctrine')) this.cb.doctrine(i);
+    else if (i > 1) return false;
     else this.cb.anchorBuff(i === 0 ? 'attack' : 'reinforce');
     audio.ui('ui_confirm', 0.8);
     return true;
@@ -774,6 +794,10 @@ function buildingTooltip(def: BuildingDef, p: Player, state: MatchState): string
   if (def.kind === 'keystone') {
     const ks = Object.values(KEYSTONES).find((k) => k.building === def.id)!;
     s += `\n\n<b>${ks.name}</b>: ${ks.description}`;
+  }
+  for (const id of p.doctrines) {
+    const d = DOCTRINES[id];
+    if (d.building === def.id || (id === 'k_breach' && def.id === 'obsidian_foundry')) s += `\n<span class="goodtxt">Doctrine: ${d.name}: ${d.description}</span>`;
   }
   const err = buildError(state, p, def.id, -1, -1);
   if (err && err !== 'invalid placement') s += `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>`;

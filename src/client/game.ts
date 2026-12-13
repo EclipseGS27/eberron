@@ -1,6 +1,6 @@
 // Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
 import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
-import { BUILDINGS, CHAMPIONS, KEYSTONES, factionBuildings } from '../content';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, KEYSTONES, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
 import { armoryCost, armoryError, buildError, buildingAt, tierUnlockCost, tierUnlockTime, upgradeError } from '../sim/economy';
@@ -91,6 +91,7 @@ export class Game {
       },
       keystone: () => this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' }),
       talent: (c) => this.issue({ type: 'talent_pick', player: this.me, choice: c }),
+      doctrine: (c) => this.issue({ type: 'doctrine_pick', player: this.me, choice: c }),
       anchorBuff: (c) => this.issue({ type: 'anchor_buff', player: this.me, choice: c }),
       setSpeed: (s) => (this.speed = s),
       togglePauseGame: () => this.togglePause(),
@@ -292,6 +293,22 @@ export class Game {
         this.minimap.ping(ev.x, ev.y, ev.team === myTeam ? '#ffe36b' : '#ff6a5a');
         this.hud.message(ev.team === myTeam ? `${KEYSTONES[ev.faction].name}!` : `The enemy unleashes ${KEYSTONES[ev.faction].name}!`, ev.team === myTeam ? 'good' : 'bad');
         break;
+      case 'doctrine_ready':
+        if (ev.player === this.me) this.hud.message(`Doctrine ${['I', 'II', 'III'][ev.tier]} ready: choose how your army fights.`, 'good');
+        break;
+      case 'doctrine': {
+        const d = DOCTRINES[ev.id];
+        if (ev.player === this.me) {
+          this.hud.message(`Doctrine adopted: ${d.name}.`, 'good');
+          this.hud.announce(d.name, 'good');
+        } else this.hud.message(`The enemy adopts ${d.name}: ${d.description}`, 'bad');
+        break;
+      }
+      case 'risen': {
+        const e = this.state.entityById.get(ev.id);
+        if (e && e.owner === this.me && Math.random() < 0.15) this.floatText(e.x, e.y, 'Undying!', 'good');
+        break;
+      }
       case 'armory':
         if (ev.player === this.me) this.hud.message(`${ev.kind === 'weapons' ? 'Weapons' : 'Armor'} ${['', 'I', 'II', 'III'][ev.level]} researched: new troops get ${ev.kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 100 * ev.level)}% damage` : `+${Math.round(C.ARMORY_HP * 100 * ev.level)}% HP`}.`, 'good');
         break;
@@ -439,9 +456,8 @@ export class Game {
     const me = this.state.players[this.me];
     if (k === 'F10' || k === 'F9' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
     // While a talent / blessing choice is open, 1 and 2 pick it (it's on screen and labelled).
-    if ((k === '1' || k === '2') && this.hud.popupOpen && this.mode.type !== 'build') {
-      this.hud.choosePopup(Number(k) - 1);
-      return;
+    if ((k === '1' || k === '2' || k === '3') && this.hud.popupOpen && this.mode.type !== 'build') {
+      if (this.hud.choosePopup(Number(k) - 1)) return;
     }
     switch (k) {
       case 'q':
@@ -823,7 +839,7 @@ export class Game {
       this.ghost.isVisible = true;
     } else if (this.mode.type === 'cast' && champ.alive) {
       const ab = CHAMPIONS[me.champion].abilities[this.mode.slot];
-      const range = ab.id === 'lores_refrain' ? ab.range + (champ.champ!.talents[0] === 0 ? 2 : 0) : ab.range;
+      const range = ab.range;
       this.rangeRing.position.copyFrom(toWorld(champ.x, champ.y, 0.1));
       this.rangeRing.scaling.set(range, 1, range);
       this.rangeRing.isVisible = true;
@@ -835,7 +851,7 @@ export class Game {
           tx = champ.x + ((tx - champ.x) / d) * range;
           ty = champ.y + ((ty - champ.y) / d) * range;
         }
-        const r = ab.targeting === 'direction' ? 0.6 : ab.radius + (ab.id === 'griffon_dive' && champ.champ!.talents[1] === 1 ? 1 : 0);
+        const r = ab.targeting === 'direction' ? 0.6 : ab.radius;
         this.aoeDisc.position.copyFrom(toWorld(tx, ty, 0.12));
         this.aoeDisc.scaling.set(r, r, 1);
         this.aoeDisc.isVisible = true;

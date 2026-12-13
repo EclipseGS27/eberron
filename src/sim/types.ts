@@ -118,6 +118,8 @@ export interface Entity {
   attackCount: number;
   abilityReadyAt: number; // unit special-ability timer
   chargeTargetId: number; // horncrest: target already charged
+  risen?: boolean; // Undying Oath: already rose once
+  doctrineReadyAt?: number; // doctrine-granted ability timer (Seismic Stomp)
   moving: boolean;
   structureType?: StructureType;
   gateLane?: Lane;
@@ -168,6 +170,10 @@ export interface Player {
   soulCharges: number;
   soulDeaths: number;
   keystoneReadyAt: number;
+  /** Doctrine ids picked so far (one per doctrine tier). */
+  doctrines: string[];
+  /** Doctrine tier awaiting a choice, -1 none. */
+  doctrinePending: number;
   /** Armory research: army-wide weapon / armor levels (0..3). */
   armory: { weapons: number; armor: number };
   stats: PlayerStats;
@@ -213,6 +219,7 @@ export interface DelayedEffect {
   fromChampion: boolean;
   isAbility: boolean;
   slow?: { value: number; ticks: number };
+  stun?: number; // ticks
   hitsStructures: boolean;
 }
 
@@ -232,6 +239,8 @@ export interface Zone {
   amount: number;
   touched: number[]; // entity ids already affected (projector: once per entry)
   nextPulse: number;
+  /** Talent variant: projector re-pulses, array zaps enemies. */
+  variant?: 'pulse' | 'zap';
 }
 
 export interface Anchor {
@@ -275,6 +284,9 @@ export type GameEvent =
   | { t: 'structure_down'; id: number; team: Team; x: number; y: number; kind: 'gate' | 'tower'; chip: number }
   | { t: 'keystone'; team: Team; faction: FactionId; x: number; y: number }
   | { t: 'armory'; player: number; kind: 'weapons' | 'armor'; level: number }
+  | { t: 'doctrine'; player: number; id: string }
+  | { t: 'doctrine_ready'; player: number; tier: number }
+  | { t: 'risen'; id: number }
   | { t: 'anchor_spawn'; x: number; y: number }
   | { t: 'anchor_captured'; team: Team }
   | { t: 'anchor_expired' }
@@ -297,6 +309,7 @@ export type Command =
   | { type: 'stop'; player: number }
   | { type: 'cast'; player: number; slot: number; x: number; y: number; targetId: number }
   | { type: 'talent_pick'; player: number; choice: number }
+  | { type: 'doctrine_pick'; player: number; choice: number }
   | { type: 'activate_keystone'; player: number; x: number; y: number }
   | { type: 'anchor_buff'; player: number; choice: AnchorChoice };
 

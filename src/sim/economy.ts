@@ -1,5 +1,5 @@
 // Construction, upgrades, tiers, income and reinforcement pulses.
-import { BUILDINGS, KEYSTONES, UNITS } from '../content';
+import { BUILDINGS, KEYSTONES, UNITS, doctrineChoices } from '../content';
 import * as C from './constants';
 import { addShield, dealDamage } from './combat';
 import { GRID_CELLS, LANE_Y, cellCenter } from './map';
@@ -40,7 +40,7 @@ export function buildError(state: MatchState, p: Player, defId: string, cx: numb
   const def = BUILDINGS[defId];
   if (!def || def.faction !== p.faction) return 'unknown building';
   if (def.tier > p.tier) return `requires Tier ${def.tier}`;
-  if (def.kind === 'income' && p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length >= C.MAX_INCOME_BUILDINGS) return 'income structure limit reached';
+  if (def.kind === 'income' && p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length >= C.MAX_INCOME_BUILDINGS + (p.doctrines.includes('t_caravans') ? 1 : 0)) return 'income structure limit reached';
   if (def.kind === 'keystone') {
     if (state.tick < C.KEYSTONE_TIME) return `keystone available at ${Math.floor(C.KEYSTONE_TIME / C.sec(60))}:${String(Math.floor((C.KEYSTONE_TIME % C.sec(60)) / C.TICK_RATE)).padStart(2, '0')}`;
     if (p.buildings.some((b) => BUILDINGS[b.defId].kind === 'keystone')) return 'keystone already built';
@@ -146,6 +146,30 @@ export function processEconomyCommand(state: MatchState, cmd: Extract<import('./
   }
 }
 
+// ── Doctrines ───────────────────────────────────────────────────────────────
+
+export function updateDoctrines(state: MatchState): void {
+  for (const p of state.players) {
+    const next = p.doctrines.length;
+    if (p.doctrinePending < 0 && next < C.DOCTRINE_TIMES.length && state.tick >= C.DOCTRINE_TIMES[next]) {
+      p.doctrinePending = next;
+      state.events.push({ t: 'doctrine_ready', player: p.index, tier: next });
+    }
+    if (p.doctrinePending >= 0 && state.tick >= C.DOCTRINE_TIMES[p.doctrinePending] + C.DOCTRINE_TIMEOUT) pickDoctrine(state, p, 0);
+  }
+}
+
+export function pickDoctrine(state: MatchState, p: Player, choice: number): string | null {
+  if (p.doctrinePending < 0) return 'no doctrine pending';
+  const opts = doctrineChoices(p.faction, p.doctrinePending);
+  const d = opts[choice];
+  if (!d) return 'invalid choice';
+  p.doctrines.push(d.id);
+  p.doctrinePending = -1;
+  state.events.push({ t: 'doctrine', player: p.index, id: d.id });
+  return null;
+}
+
 export function keystoneError(state: MatchState, p: Player): string | null {
   const ks = KEYSTONES[p.faction];
   const b = p.buildings.find((x) => x.defId === ks.building);
@@ -161,11 +185,13 @@ export function activateKeystone(state: MatchState, p: Player, x: number, y: num
   const err = keystoneError(state, p);
   if (err) return err;
   const ks = KEYSTONES[p.faction];
-  p.keystoneReadyAt = state.tick + C.sec(ks.cooldown);
+  const fast = p.doctrines.includes('k_overclock') || p.doctrines.includes('t_worm');
+  p.keystoneReadyAt = state.tick + C.sec(ks.cooldown - (fast ? 30 : 0));
   if (p.faction === 'karrnath') {
+    const proto = p.doctrines.includes('k_overclock');
     state.zones.push({
       id: state.nextId++, kind: 'overclock', team: p.team, owner: p.index, sourceId: -1, x, y, radius: ks.radius,
-      start: state.tick, until: state.tick + C.sec(8), amount: 0, touched: [], nextPulse: 0,
+      start: state.tick, until: state.tick + C.sec(proto ? 12 : 8), amount: proto ? 1 : 0, touched: [], nextPulse: 0,
     });
     state.events.push({ t: 'impact', x, y, radius: ks.radius, kind: 'overclock', team: p.team });
     state.events.push({ t: 'keystone', team: p.team, faction: p.faction, x, y });
@@ -175,7 +201,7 @@ export function activateKeystone(state: MatchState, p: Player, x: number, y: num
     state.events.push({ t: 'line', x1: x - WORM_LENGTH / 2, y1: y, x2: x + WORM_LENGTH / 2, y2: y, width: WORM_HALF_WIDTH * 2, kind: 'worm_warning', team: p.team });
     state.delayed.push({
       id: state.nextId++, at: state.tick + C.sec(1), team: p.team, sourceId: -1, owner: p.index, x, y, radius: 0,
-      damage: 260, damageType: 'kinetic', kind: 'worm', fromChampion: false, isAbility: false, hitsStructures: false,
+      damage: p.doctrines.includes('t_worm') ? 450 : 260, damageType: 'kinetic', kind: 'worm', fromChampion: false, isAbility: false, hitsStructures: false,
     });
   }
   return null;

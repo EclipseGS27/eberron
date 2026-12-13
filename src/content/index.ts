@@ -4,6 +4,7 @@ import { CHAMPIONS } from './champions';
 import { UNITS } from './units';
 
 export * from './buildings';
+export * from './doctrines';
 export * from './champions';
 export * from './units';
 

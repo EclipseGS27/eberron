@@ -4,6 +4,7 @@ import * as C from './constants';
 import { addShield, addStatus, attackSpeedMult, canTarget, dealDamage, edgeDistance, heal, isStunned, kill, moveSpeedMult } from './combat';
 import { LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from './map';
 import type { SpatialHash } from './spatial';
+import { hasDoctrine } from './state';
 import type { Entity, MatchState } from './types';
 
 const MELEE_LIMIT = 2.6;
@@ -54,6 +55,7 @@ export function updateUnit(state: MatchState, hash: SpatialHash, e: Entity): voi
   if (isStunned(e)) return;
 
   updateUnitAbility(state, hash, e, def);
+  if (e.defId === 'rhodar_colossus' && hasDoctrine(state, e.owner, 'k_stomp')) seismicStomp(state, hash, e);
   if (e.faction === 'karrnath' && (state.tick + e.id) % C.TICK_RATE === 0) harmonyLattice(state, hash, e);
 
   let target = state.entityById.get(e.targetId);
@@ -114,7 +116,8 @@ function march(state: MatchState, e: Entity): void {
 
   // Talenta Pack Momentum: 4s of uninterrupted marching and 8s out of combat primes the next attack.
   if (e.faction === 'talenta' && !e.summoned && !e.momentum) {
-    if (state.tick - e.marchStartTick >= C.sec(4) && state.tick - e.lastCombatTick >= C.sec(8)) e.momentum = true;
+    const k = hasDoctrine(state, e.owner, 't_hunt') ? 0.5 : 1; // Wild Hunt: primes twice as fast
+    if (state.tick - e.marchStartTick >= C.sec(4 * k) && state.tick - e.lastCombatTick >= C.sec(8 * k)) e.momentum = true;
   }
 }
 
@@ -126,42 +129,68 @@ function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: 
   let bonus = def.bonusVsHeavy && target.armor === 'heavy' ? 1 + def.bonusVsHeavy : 1;
   if (def.bonusVsStructure && target.kind === 'structure') bonus *= 1 + def.bonusVsStructure;
   if (e.momentum) {
-    bonus *= MOMENTUM_BONUS;
+    bonus *= hasDoctrine(state, e.owner, 't_hunt') ? 1.6 : MOMENTUM_BONUS;
     e.momentum = false;
   }
+  // Doctrines that change how specific troops attack.
+  if (e.defId === 'raptor_scout' && e.chargeTargetId !== target.id && hasDoctrine(state, e.owner, 't_pounce')) {
+    e.chargeTargetId = target.id;
+    bonus *= 2;
+  }
+  if ((e.defId === 'undying_legionary' || e.defId === 'augmented_death_knight') && target.kind === 'structure' && hasDoctrine(state, e.owner, 'k_breach')) bonus *= 1.6;
   const ranged = e.range >= MELEE_LIMIT;
   state.events.push({ t: 'attack', from: e.id, to: target.id, ranged });
   const ab = def.ability;
 
   if (ab?.kind === 'siege_shot') {
     const delay = C.sec(ab.telegraph);
+    const conc = hasDoctrine(state, e.owner, 'k_concussive');
+    const splash = ab.splash + (conc ? 0.6 : 0);
     state.delayed.push({
       id: state.nextId++, at: state.tick + delay, team: e.team, sourceId: e.id, owner: e.owner,
-      x: target.x, y: target.y, radius: ab.splash, damage: e.damage * bonus, damageType: e.damageType,
+      x: target.x, y: target.y, radius: splash, damage: e.damage * bonus, damageType: e.damageType,
       kind: 'siege_shell', fromChampion: false, isAbility: false, hitsStructures: true,
+      slow: conc ? { value: 0.4, ticks: C.sec(2.5) } : undefined,
     });
-    state.events.push({ t: 'telegraph', x: target.x, y: target.y, radius: ab.splash, ticks: delay, team: e.team, kind: 'siege' });
+    state.events.push({ t: 'telegraph', x: target.x, y: target.y, radius: splash, ticks: delay, team: e.team, kind: 'siege' });
     return;
   }
 
   if (ranged) {
+    let chain = ab?.kind === 'chain_lightning' ? ab.targets - 1 : 0;
+    let chainFactor = ab?.kind === 'chain_lightning' ? ab.factor : 0;
+    if (chain && hasDoctrine(state, e.owner, 't_thunder')) {
+      chain += 2;
+      chainFactor = 0.85;
+    }
+    if (e.defId === 'arcbolt_drone' && e.attackCount % 3 === 0 && hasDoctrine(state, e.owner, 'k_capacitors')) {
+      chain = 2;
+      chainFactor = 0.6;
+    }
     state.projectiles.push({
       id: state.nextId++, team: e.team, sourceId: e.id, owner: e.owner, targetId: target.id,
       x: e.x, y: e.y, px: e.x, py: e.y, speed: 16, damage: e.damage * bonus, damageType: e.damageType,
       visual: def.projectile ?? 'bolt', fromChampion: false, isAbility: false,
-      chain: ab?.kind === 'chain_lightning' ? ab.targets - 1 : 0,
-      chainFactor: ab?.kind === 'chain_lightning' ? ab.factor : 0,
+      chain,
+      chainFactor,
       hitIds: [], splash: 0,
     });
     return;
   }
 
   // Melee
-  dealDamage(state, e, target, e.damage, e.damageType, { bonusMult: bonus });
+  const dealt = dealDamage(state, e, target, e.damage, e.damageType, { bonusMult: bonus });
   if (ab?.kind === 'charge_slow' && e.chargeTargetId !== target.id) {
     e.chargeTargetId = target.id;
-    if (target.kind !== 'structure') addStatus(target, { key: 'horncrest_charge', until: state.tick + C.sec(ab.duration), slow: ab.slow });
+    if (target.kind !== 'structure') {
+      addStatus(target, { key: 'horncrest_charge', until: state.tick + C.sec(ab.duration), slow: ab.slow });
+      if (hasDoctrine(state, e.owner, 't_stampede')) addStatus(target, { key: 'stampede', until: state.tick + C.sec(1.2), stun: true });
+    }
   }
+  if (e.defId === 'clanspear' && target.armor === 'heavy' && target.kind !== 'structure' && hasDoctrine(state, e.owner, 't_spearwall')) {
+    addStatus(target, { key: 'spear_wall', until: state.tick + C.sec(2), slow: 0.45 });
+  }
+  if (e.defId === 'tyrant_beast' && dealt > 0 && hasDoctrine(state, e.owner, 't_apex')) heal(state, e, dealt * 0.3, e.owner);
   if (ab?.kind === 'cleave_every' && e.attackCount % ab.nth === 0) {
     let extra = ab.targets - 1;
     hash.query(target.x, target.y, ab.radius, (o) => {
@@ -180,6 +209,14 @@ function updateUnitAbility(state: MatchState, hash: SpatialHash, e: Entity, def:
     case 'self_shield':
       addShield(state, e, 'adk_shield', ab.amount, C.sec(ab.every), e.owner);
       e.abilityReadyAt = state.tick + C.sec(ab.every);
+      if (hasDoctrine(state, e.owner, 'k_bulwark')) {
+        let n = 4;
+        hash.query(e.x, e.y, 2.5, (o) => {
+          if (n <= 0 || o === e || o.team !== e.team || o.kind === 'structure' || !o.alive) return;
+          n--;
+          addShield(state, o, 'bulwark', 35, C.sec(6), e.owner);
+        });
+      }
       break;
     case 'heal_ally': {
       let best: Entity | null = null;
@@ -194,9 +231,16 @@ function updateUnitAbility(state: MatchState, hash: SpatialHash, e: Entity, def:
         }
       });
       if (best) {
-        heal(state, best, ab.amount * (1 + C.UPGRADE_BONUS * e.upgradeLevel), e.owner);
-        state.events.push({ t: 'chain', from: e.id, to: (best as Entity).id });
-        e.abilityReadyAt = state.tick + C.sec(ab.every);
+        const b = best as Entity;
+        heal(state, b, ab.amount * (1 + C.UPGRADE_BONUS * e.upgradeLevel), e.owner);
+        state.events.push({ t: 'chain', from: e.id, to: b.id });
+        let every = ab.every;
+        if (e.defId === 'harmony_technician' && hasDoctrine(state, e.owner, 'k_repairs')) {
+          every /= 2;
+          addShield(state, b, 'field_repairs', 30, C.sec(4), e.owner);
+        }
+        if (e.defId === 'tribal_mender' && hasDoctrine(state, e.owner, 't_wards')) addStatus(b, { key: 'spirit_ward', until: state.tick + C.sec(3), mitigation: 0.25 });
+        e.abilityReadyAt = state.tick + C.sec(every);
       } else {
         e.abilityReadyAt = state.tick + C.sec(0.5);
       }
@@ -211,7 +255,7 @@ function updateUnitAbility(state: MatchState, hash: SpatialHash, e: Entity, def:
       });
       if (any) {
         state.events.push({ t: 'impact', x: e.x, y: e.y, radius: ab.radius, kind: 'roar', team: e.team });
-        e.abilityReadyAt = state.tick + C.sec(ab.every);
+        e.abilityReadyAt = state.tick + C.sec(hasDoctrine(state, e.owner, 't_apex') ? 9 : ab.every);
       } else {
         e.abilityReadyAt = state.tick + C.sec(0.5);
       }
@@ -220,6 +264,26 @@ function updateUnitAbility(state: MatchState, hash: SpatialHash, e: Entity, def:
     default:
       break;
   }
+}
+
+/** Seismic Stomp doctrine: periodic stun around the Colossus once enemies are close. */
+function seismicStomp(state: MatchState, hash: SpatialHash, e: Entity): void {
+  if (state.tick < (e.doctrineReadyAt ?? 0)) return;
+  const victims: Entity[] = [];
+  hash.query(e.x, e.y, 2.6 + 1, (o) => {
+    if (o.team === e.team || o.kind === 'structure' || !o.alive || !canTarget(state, e, o)) return;
+    if (Math.hypot(o.x - e.x, o.y - e.y) - o.radius <= 2.6) victims.push(o);
+  });
+  if (!victims.length) {
+    e.doctrineReadyAt = state.tick + C.sec(0.5);
+    return;
+  }
+  e.doctrineReadyAt = state.tick + C.sec(9);
+  for (const o of victims) {
+    dealDamage(state, e, o, 45, 'kinetic', {});
+    if (o.alive) addStatus(o, { key: 'stomp', until: state.tick + C.sec(0.7), stun: true });
+  }
+  state.events.push({ t: 'impact', x: e.x, y: e.y, radius: 2.6, kind: 'stomp', team: e.team });
 }
 
 function harmonyLattice(state: MatchState, hash: SpatialHash, e: Entity): void {
@@ -342,6 +406,7 @@ export function updateDelayed(state: MatchState, hash: SpatialHash): void {
     for (const o of victims) {
       dealDamage(state, source, o, d.damage, d.damageType, { ability: d.isAbility, fromChampion: d.fromChampion, owner: d.owner });
       if (d.slow && o.alive && o.kind !== 'structure') addStatus(o, { key: d.kind + '_slow', until: state.tick + d.slow.ticks, slow: d.slow.value });
+      if (d.stun && o.alive && o.kind !== 'structure') addStatus(o, { key: d.kind + '_stun', until: state.tick + d.stun, stun: true });
     }
     state.events.push({ t: 'impact', x: d.x, y: d.y, radius: d.radius, kind: d.kind, team: d.team });
   }

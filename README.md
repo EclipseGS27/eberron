@@ -28,7 +28,7 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
 | T | Unlock the next tier |
 | A / D | Armory research: Weapons / Armor (army-wide, three levels each) |
-| 1 / 2 (popup open) | Pick a talent or Anchor blessing (auto-picks after a timeout) |
+| 1 / 2 / 3 (popup open) | Pick a doctrine, talent or Anchor blessing (auto-picks after a timeout) |
 | G | Faction keystone power (the keystone's command-card slot turns into it once built) |
 | Space / F1 / F2 | Centre on hero / base / last structure under attack |
 | Arrows, screen edge, mouse wheel, minimap | Camera (right-click the minimap to move the champion) |
@@ -78,9 +78,13 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 - **Armory:** army-wide Weapons (+8% damage) and Armor (+10% HP) research, three levels each (300 / 550 / 850 gold, level n needs Tier n). This is the late-game gold sink.
 - **Map:** two lanes, two gates per lane per side (the inner gate is only exposed once the outer one falls), one defensive tower behind each gate, and the Nexus. Every gate that falls knocks 8% off its Nexus, every tower 5%, so the Nexus bar tracks the whole match.
 - **Combat:** damage types × armor, shields, slows, stuns, splash, chain lightning, delayed artillery shells with telegraphs, and flankers that dive the backline.
+- **Doctrines:** at 2:30, 5:30 and 8:30 each player chooses one of three faction doctrines. Most give one troop type a new ability rather than more stats:
+  - **Karrnath.** Tier 1: Undying Oath (a Legionary rises once at 30% HP), Arc Capacitors (every third Drone shot chains) or Soul Tithe (+4 gold per troop death). Tier 2: Bulwark Protocol (a Death Knight's shield also covers nearby allies), Field Repairs (Technicians repair twice as often and add a shield) or Breaching Drill (Legionaries and Death Knights deal +60% to structures). Tier 3: Concussive Shells (wider, slowing artillery splash), Seismic Stomp (Colossi stomp and stun) or Overclock Protocol (a longer, faster, more frequent keystone).
+  - **Talenta.** Tier 1: Pounce (a Raptor's first hit on each target deals double), Spear Wall (Clanspears slow heavy units) or Trade Caravans (more income and one extra income building). Tier 2: Stampede (Horncrest charges stun), Spirit Wards (Mender heals add damage reduction) or Wild Hunt (Pack Momentum primes twice as fast and hits harder). Tier 3: Thunderhead (Storm Rider lightning jumps further), Apex Predator (Tyrant Beasts heal off damage and roar) or Call of the Deep (a stronger, more frequent Sandworm).
+  - The scoreboard shows both players' doctrines, so the opponent's choices can be scouted.
 - **Faction passives:** Karrnath's Soul Recycling (troop deaths charge a shield) and Harmony Lattice. Talenta's Pack Momentum.
 - **Keystones:** Karrnath's Overclock zone and Talenta's Sandworm Emergence.
-- **Champions:** four abilities each plus a passive, leveling to 10, the ultimate at 1:45, talent picks at 3:30 and 7:00, and a respawn timer.
+- **Champions:** four abilities each plus a passive, leveling to 10, the ultimate at 1:45, talent picks at 3:30 and 7:00, and a respawn timer. Talents change how an ability works: Twin Turrets, Pulse Emitter, Storm Lattice and Drone Swarm for Aaren; Echoing Verse, Rallying Ballad, Unbroken Resolve and Talon Strike for Ruehnar.
 - **Manifest Anchors:** rotating capture points that pay 100 gold and a blessing: Fury (+20% attack speed for 30s) or War-horn (one extra troop per structure on the next wave).
 - **Match end:** sudden death from 10:00 (structures take +25% damage per minute, up to ×2), a 16-minute cap with tiebreaks, and an end screen with stats and tips.
 - **Readability:** lane-strength bars with the enemy's main troop types per lane, matchup percentages in every troop tooltip, a damage table on the Help page, placement reasons, build nudges, champion low-health and tower warnings.

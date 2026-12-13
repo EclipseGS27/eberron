@@ -1,5 +1,5 @@
 // Entry point: lobby → loading screen → match → victory/defeat and score screen. WC3-style menus.
-import { BUILDINGS, CHAMPIONS, FACTIONS, validateContent } from '../content';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, validateContent } from '../content';
 import { GRID_CELLS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } from '../sim/types';
 import * as C from '../sim/constants';
@@ -44,6 +44,7 @@ const HELP = `
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
   <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, S stop. Abilities Q W E R; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
   <b>Tiers</b>: T unlocks the next tier (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
+  <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: hover the icons.<br>
   <b>Armory</b>: A researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), D researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your grid is full.<br>
   <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
   <b>Gates &amp; Nexus</b>: each gate you break knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus, each tower ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%.<br>
@@ -341,6 +342,7 @@ function showEnd(summary: MatchSummary): void {
     ['Healing', (i) => Math.round(s.players[i].stats.healing), true],
     ['Shielding', (i) => Math.round(s.players[i].stats.shielding), true],
     ['Anchors', (i) => s.players[i].stats.anchorsCaptured, true],
+    ['Doctrines', (i) => s.players[i].doctrines.map((id) => DOCTRINES[id].name).join(', ') || '—'],
     ['Gates lost', (i) => s.teams[s.players[i].team].gatesLost],
     ['Champion deaths', (i) => s.entityById.get(s.players[i].championEntity)!.champ!.deaths],
   ];

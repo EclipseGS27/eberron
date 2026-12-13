@@ -310,3 +310,9 @@ table.stats td.best { color: #fff1c4; font-weight: 700; }
 .dmgtab td.hi { color: #8fe08a; } .dmgtab td.lo { color: #ff8a7a; }
 .floater.good { color: #b8ff9a; font-size: 15px; }
 .floater.bad { color: #ff7a6a; }
+.popup .choices.doctrines button { width: 250px; gap: 5px; }
+.popup .choices.doctrines .dhead { display: flex; align-items: center; gap: 8px; }
+.popup .choices.doctrines .dhead img { width: 34px; height: 34px; border: 1px solid #8a6d33; background: #000; }
+.popup .choices.doctrines button > span:not(.hk) { font-size: 12px; line-height: 1.35; }
+#multiboard .docs { margin: 1px 0 0 14px; line-height: 0; }
+#multiboard img.doc { width: 16px; height: 16px; margin-right: 3px; border: 1px solid #6d5a33; background: #000; }

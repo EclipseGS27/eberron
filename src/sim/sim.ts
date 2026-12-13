@@ -3,7 +3,7 @@
 // and attacks → collision → projectiles/delayed effects → cleanup → objectives → win state.
 import { castAbility, orderAttack, orderMove, orderStop, updateChampion, updateZones } from './champions';
 import { canTarget, tickStatuses } from './combat';
-import { activateKeystone, isPulseTick, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateIncome } from './economy';
+import { activateKeystone, isPulseTick, pickDoctrine, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateDoctrines, updateIncome } from './economy';
 import { checkTimeCap, chooseAnchorBuff, updateAnchors } from './objectives';
 import { SpatialHash } from './spatial';
 import type { Command, Entity, MatchState } from './types';
@@ -64,6 +64,8 @@ function applyCommand(state: MatchState, hash: SpatialHash, cmd: Command): strin
       ch.talentPending = -1;
       return null;
     }
+    case 'doctrine_pick':
+      return pickDoctrine(state, p, cmd.choice);
     case 'activate_keystone':
       if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return 'invalid position';
       return activateKeystone(state, p, cmd.x, cmd.y);
@@ -98,6 +100,7 @@ export function step(state: MatchState): void {
   // 2. Income, construction and tiers
   updateIncome(state);
   updateConstruction(state);
+  updateDoctrines(state);
 
   // 3. Reinforcement pulse
   if (isPulseTick(state.tick)) runPulse(state);

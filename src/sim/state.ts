@@ -265,6 +265,8 @@ export function createMatch(config: MatchConfig): MatchState {
       soulDeaths: 0,
       keystoneReadyAt: 0,
       armory: { weapons: 0, armor: 0 },
+      doctrines: [],
+      doctrinePending: -1,
       stats: {
         goldSpent: 0,
         goldEarned: 0,
@@ -306,5 +308,11 @@ export function popUsed(state: MatchState, player: number): number {
 
 export function incomePerSecond(p: Player): number {
   const n = p.buildings.filter((b) => b.completed && BUILDINGS[b.defId].kind === 'income').length;
-  return C.BASE_INCOME + C.INCOME_BUILDING_BONUS * n;
+  const per = C.INCOME_BUILDING_BONUS + (p.doctrines.includes('t_caravans') ? 0.75 : 0);
+  return C.BASE_INCOME + per * n;
+}
+
+/** Does the player who owns this entity have a doctrine? */
+export function hasDoctrine(state: MatchState, owner: number, id: string): boolean {
+  return owner >= 0 && state.players[owner].doctrines.includes(id);
 }

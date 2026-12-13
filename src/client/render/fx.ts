@@ -31,6 +31,9 @@ const IMPACT_COLORS: Record<string, string> = {
   tower_splash: '#ffb15a',
   nexus_splash: '#ff7b4a',
   worm: '#c99a5a',
+  stomp: '#d8b48a',
+  ballad: '#9cf08c',
+  refrain_echo: '#ffd86b',
 };
 
 export class FxView {
@@ -125,7 +128,7 @@ export class FxView {
         const p = toWorld(ev.x, ev.y);
         const color = IMPACT_COLORS[ev.kind] ?? '#ffffff';
         this.ring(p.x, p.z, Math.max(0.6, ev.radius), color, 0.45);
-        if (ev.kind === 'siege_shell' || ev.kind === 'griffon_dive' || ev.kind === 'overclock') this.disc(p.x, p.z, ev.radius, color, 0.35, 0.5, false);
+        if (ev.kind === 'siege_shell' || ev.kind === 'griffon_dive' || ev.kind === 'overclock' || ev.kind === 'stomp' || ev.kind === 'refrain_echo') this.disc(p.x, p.z, ev.radius, color, 0.35, 0.5, false);
         break;
       }
       case 'cone': {
@@ -236,6 +239,14 @@ export class FxView {
         this.pillar(p.x, p.z, 0.7, 20, '#fff2c8', 1.4, 0.45);
         this.ring(p.x, p.z, 8, c, 1.2);
         this.ring(p.x, p.z, 12, c, 2.0);
+        break;
+      }
+      case 'risen': {
+        const p = this.entities.positionOf(ev.id);
+        if (p) {
+          this.ring(p.x, p.z, 1.4, '#7dffb0', 0.7);
+          this.pillar(p.x, p.z, 0.4, 3, '#7dffb0', 0.8, 0.4);
+        }
         break;
       }
       case 'level_up': {
