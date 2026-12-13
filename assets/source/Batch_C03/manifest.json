@@ -1,0 +1,140 @@
+{
+  "siege_laboratory": {
+    "file": "siege_laboratory.glb",
+    "triangles": 6688,
+    "animations": [],
+    "materials": 1,
+    "bytes": 532060
+  },
+  "prototype_vault": {
+    "file": "prototype_vault.glb",
+    "triangles": 7260,
+    "animations": [],
+    "materials": 1,
+    "bytes": 583732
+  },
+  "ashen_refinery": {
+    "file": "ashen_refinery.glb",
+    "triangles": 5216,
+    "animations": [],
+    "materials": 1,
+    "bytes": 422860
+  },
+  "nexus_core": {
+    "file": "nexus_core.glb",
+    "triangles": 5132,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 624172
+  },
+  "thunder_roost": {
+    "file": "thunder_roost.glb",
+    "triangles": 3844,
+    "animations": [],
+    "materials": 1,
+    "bytes": 310292
+  },
+  "great_beast_reserve": {
+    "file": "great_beast_reserve.glb",
+    "triangles": 5702,
+    "animations": [],
+    "materials": 1,
+    "bytes": 437804
+  },
+  "trade_encampment": {
+    "file": "trade_encampment.glb",
+    "triangles": 5018,
+    "animations": [],
+    "materials": 1,
+    "bytes": 404536
+  },
+  "worm_shrine": {
+    "file": "worm_shrine.glb",
+    "triangles": 5040,
+    "animations": [],
+    "materials": 1,
+    "bytes": 408264
+  },
+  "nexus_karrnath": {
+    "file": "nexus_karrnath.glb",
+    "triangles": 10616,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 1275484
+  },
+  "nexus_talenta": {
+    "file": "nexus_talenta.glb",
+    "triangles": 6250,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 739584
+  },
+  "gate_karrnath": {
+    "file": "gate_karrnath.glb",
+    "triangles": 7768,
+    "animations": [],
+    "materials": 1,
+    "bytes": 625376
+  },
+  "gate_talenta": {
+    "file": "gate_talenta.glb",
+    "triangles": 4980,
+    "animations": [],
+    "materials": 1,
+    "bytes": 364052
+  },
+  "tower_karrnath": {
+    "file": "tower_karrnath.glb",
+    "triangles": 3392,
+    "animations": [
+      "idle",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 410952
+  },
+  "tower_talenta": {
+    "file": "tower_talenta.glb",
+    "triangles": 2036,
+    "animations": [],
+    "materials": 1,
+    "bytes": 164876
+  },
+  "manifest_anchor": {
+    "file": "manifest_anchor.glb",
+    "triangles": 2440,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 290432
+  },
+  "tribal_mender": {
+    "file": "tribal_mender.glb",
+    "triangles": 3052,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 379016
+  },
+  "obsidian_artillery": {
+    "file": "obsidian_artillery.glb",
+    "triangles": 3816,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 440332
+  }
+}

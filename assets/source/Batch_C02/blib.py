@@ -110,6 +110,7 @@ class Model:
                 prev = v
         bm.verts.index_update()
         order = list(by_pos.values())
+        cos = [Vector(v.co) for v in order]
         bm.to_mesh(me)
         bm.free()
         ob = bpy.data.objects.new('skin', me)
@@ -119,7 +120,7 @@ class Model:
         sv = me.skin_vertices[0].data
         for i, v in enumerate(order):
             sv[i].radius = radii[v]
-        root_i = 0 if root is None else min(range(len(order)), key=lambda i: (Vector(order[i].co) - Vector(root)).length)
+        root_i = 0 if root is None else min(range(len(order)), key=lambda i: (cos[i] - Vector(root)).length)
         for i in range(len(order)):
             sv[i].use_root = i == root_i
         if subdiv:
