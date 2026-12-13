@@ -9,8 +9,8 @@ export const PREP_TICKS = sec(12);
 export const PULSE_TICKS = sec(15); // 300 ticks
 export const MATCH_CAP_TICKS = sec(16 * 60);
 export const OVERTIME_START = sec(10 * 60); // sudden death: structure damage ramps up each minute
-export const OVERTIME_RAMP = 0.5; // +50% structure damage per overtime minute
-export const OVERTIME_MAX = 3;
+export const OVERTIME_RAMP = 0.25; // +25% structure damage per overtime minute
+export const OVERTIME_MAX = 1; // capped at ×2
 
 export const STARTING_GOLD = 600;
 export const BASE_INCOME = 6.5; // gold/sec
@@ -28,10 +28,18 @@ export const POP_CAP = 60;
 export const UPGRADE_COST_FRACTION = 0.6;
 export const UPGRADE_BONUS = 0.12;
 export const MAX_UPGRADE = 2;
+// Armory: army-wide research, the late-game gold sink. Level n needs Tier n.
+export const ARMORY_COST = [300, 550, 850];
+export const ARMORY_DAMAGE = 0.08; // per weapons level
+export const ARMORY_HP = 0.1; // per armor level
+export const ARMORY_MAX = 3;
 
 export const NEXUS_HP = 3500;
-export const OUTER_GATE_HP = 1900;
-export const INNER_GATE_HP = 2300;
+export const OUTER_GATE_HP = 2700;
+export const INNER_GATE_HP = 3000;
+/** Losing a gate or tower chips this fraction of the Nexus's max HP, so the Nexus bar tracks the whole match. */
+export const NEXUS_CHIP_GATE = 0.08;
+export const NEXUS_CHIP_TOWER = 0.05;
 export const TOWER_HP = 1500;
 export const TOWER_DAMAGE = 100;
 export const TOWER_RANGE = 8;
@@ -62,13 +70,14 @@ export const ANCHOR_FIRST = sec(100);
 export const ANCHOR_INTERVAL = sec(90);
 export const ANCHOR_CHANNEL = sec(4);
 export const ANCHOR_LIFETIME = sec(60);
-export const ANCHOR_GOLD = 60;
-export const ANCHOR_BUFF_TICKS = sec(20);
-export const ANCHOR_BUFF_VALUE = 0.1;
+export const ANCHOR_GOLD = 100;
+export const ANCHOR_BUFF_TICKS = sec(30);
+export const ANCHOR_BUFF_VALUE = 0.2; // Fury: +20% attack speed
 export const ANCHOR_CHOICE_TIMEOUT = sec(10);
 
 export const DAMAGE_MULT: Record<DamageType, Record<ArmorType, number>> = {
-  kinetic: { light: 1.15, heavy: 0.8, structure: 0.65, hero: 1.0 },
-  arcane: { light: 0.9, heavy: 1.15, structure: 0.75, hero: 1.0 },
-  siege: { light: 0.8, heavy: 1.0, structure: 1.45, hero: 0.75 },
+  // Wider spreads than the GDD draft so counter-building matters (playtest: 0.8–1.15 was too flat).
+  kinetic: { light: 1.25, heavy: 0.75, structure: 0.6, hero: 1.0 },
+  arcane: { light: 0.8, heavy: 1.25, structure: 0.7, hero: 1.0 },
+  siege: { light: 0.6, heavy: 0.9, structure: 1.5, hero: 0.6 },
 };

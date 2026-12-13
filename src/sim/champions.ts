@@ -331,7 +331,7 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
     case 0: {
       for (const o of state.entities) if (o.alive && o.defId === 'aaren_turret' && o.owner === e.owner) kill(state, o);
       const turret = spawnUnit(state, UNITS.aaren_turret, e.owner, x, y, laneNear(y), { summoned: true, lifetimeTicks: C.sec(12) });
-      turret.damage = (30 + (ch.talents[0] === 0 ? 8 : 0)) * ap;
+      turret.damage = (42 + (ch.talents[0] === 0 ? 10 : 0)) * ap;
       turret.faction = e.faction === 'neutral' ? 'karrnath' : e.faction;
       break;
     }
@@ -384,7 +384,7 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
         hash.query(e.x, e.y, range, (o) => {
           if (o.team !== e.team && o.kind !== 'structure' && canTarget(state, e, o) && inCone(e, o, dir, range, half)) victims.push(o);
         });
-        for (const o of victims) dealDamage(state, e, o, 120 * ap, 'kinetic', { ability: true, fromChampion: true });
+        for (const o of victims) dealDamage(state, e, o, 100 * ap, 'kinetic', { ability: true, fromChampion: true });
         state.events.push({ t: 'cone', x: e.x, y: e.y, dir, range, halfAngle: half, kind: 'spear_sweep', team: e.team });
       } else {
         const range = 6 + (ch.talents[0] === 0 ? 2 : 0);
@@ -397,7 +397,7 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
             if (o !== e) allies.push(o);
           } else if (canTarget(state, e, o)) victims.push(o);
         });
-        for (const o of victims) dealDamage(state, e, o, 100 * ap, 'arcane', { ability: true, fromChampion: true });
+        for (const o of victims) dealDamage(state, e, o, 80 * ap, 'arcane', { ability: true, fromChampion: true });
         for (const a of allies) addStatus(a, { key: 'lores_refrain', until: state.tick + C.sec(3), attackSpeed: 0.1 });
         state.events.push({ t: 'cone', x: e.x, y: e.y, dir, range, halfAngle: half, kind: 'lores_refrain', team: e.team });
       }

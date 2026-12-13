@@ -50,6 +50,18 @@ export function buildError(state: MatchState, p: Player, defId: string, cx: numb
   return null;
 }
 
+export function armoryCost(level: number): number {
+  return C.ARMORY_COST[Math.min(level, C.ARMORY_COST.length - 1)];
+}
+
+export function armoryError(p: Player, kind: 'weapons' | 'armor'): string | null {
+  const lvl = p.armory[kind];
+  if (lvl >= C.ARMORY_MAX) return 'fully researched';
+  if (lvl + 1 > p.tier) return `requires Tier ${lvl + 1}`;
+  if (p.gold < armoryCost(lvl)) return 'not enough gold';
+  return null;
+}
+
 export function upgradeError(p: Player, b: Building | undefined): string | null {
   if (!b) return 'no such building';
   const def = BUILDINGS[b.defId];
@@ -66,7 +78,7 @@ function spend(p: Player, amount: number): void {
   p.stats.goldSpent += amount;
 }
 
-export function processEconomyCommand(state: MatchState, cmd: Extract<import('./types').Command, { type: 'build' | 'sell' | 'upgrade' | 'set_lane' | 'pause_building' | 'tier_unlock' }>): string | null {
+export function processEconomyCommand(state: MatchState, cmd: Extract<import('./types').Command, { type: 'build' | 'sell' | 'upgrade' | 'set_lane' | 'pause_building' | 'tier_unlock' | 'armory' }>): string | null {
   const p = state.players[cmd.player];
   switch (cmd.type) {
     case 'build': {
@@ -122,6 +134,15 @@ export function processEconomyCommand(state: MatchState, cmd: Extract<import('./
       p.tier++;
       return null;
     }
+    case 'armory': {
+      if (cmd.kind !== 'weapons' && cmd.kind !== 'armor') return 'invalid research';
+      const err = armoryError(p, cmd.kind);
+      if (err) return err;
+      spend(p, armoryCost(p.armory[cmd.kind]));
+      p.armory[cmd.kind]++;
+      state.events.push({ t: 'armory', player: p.index, kind: cmd.kind, level: p.armory[cmd.kind] });
+      return null;
+    }
   }
 }
 
@@ -147,7 +168,9 @@ export function activateKeystone(state: MatchState, p: Player, x: number, y: num
       start: state.tick, until: state.tick + C.sec(8), amount: 0, touched: [], nextPulse: 0,
     });
     state.events.push({ t: 'impact', x, y, radius: ks.radius, kind: 'overclock', team: p.team });
+    state.events.push({ t: 'keystone', team: p.team, faction: p.faction, x, y });
   } else {
+    state.events.push({ t: 'keystone', team: p.team, faction: p.faction, x, y });
     // Sandworm Emergence: a line along the lane through the target point, after a 1s telegraph.
     state.events.push({ t: 'line', x1: x - WORM_LENGTH / 2, y1: y, x2: x + WORM_LENGTH / 2, y2: y, width: WORM_HALF_WIDTH * 2, kind: 'worm_warning', team: p.team });
     state.delayed.push({
@@ -212,6 +235,8 @@ export function isPulseTick(tick: number): boolean {
 
 export function runPulse(state: MatchState): void {
   state.events.push({ t: 'pulse', tick: state.tick });
+  const bonus = [state.teams[0].reinforceNext, state.teams[1].reinforceNext];
+  state.teams[0].reinforceNext = state.teams[1].reinforceNext = false;
   for (const p of state.players) {
     let pop = popUsed(state, p.index);
     for (const b of p.buildings) {
@@ -219,7 +244,8 @@ export function runPulse(state: MatchState): void {
       if (def.kind !== 'production' || !b.completed || b.paused) continue;
       const u = UNITS[def.unit!];
       const pos = cellCenter(p.team, b.cellX, b.cellY, def.size);
-      for (let i = 0; i < u.perPulse; i++) {
+      const count = u.perPulse + (bonus[p.team] ? 1 : 0);
+      for (let i = 0; i < count; i++) {
         if (pop + u.pop > C.POP_CAP) {
           p.stats.capSkipped++;
           continue; // skipped, not banked

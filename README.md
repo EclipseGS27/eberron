@@ -23,14 +23,16 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 | Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
 | Q W E R | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
 | S | Stop |
-| 1–8 | Building blueprint; click a grid cell to place, right-click to cancel |
+| 1–8 | Building blueprint; click a grid cell to place, right-click to cancel. Press the key twice to quick-build in the next free slot |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
 | T | Unlock the next tier |
+| A / D | Armory research: Weapons / Armor (army-wide, three levels each) |
+| 1 / 2 (popup open) | Pick a talent or Anchor blessing (auto-picks after a timeout) |
 | G | Faction keystone power (the keystone's command-card slot turns into it once built) |
 | Space / F1 / F2 | Centre on hero / base / last structure under attack |
 | Arrows, screen edge, mouse wheel, minimap | Camera (right-click the minimap to move the champion) |
-| P · F10 or Esc · F9 | Pause · game menu (Help, Options with volume sliders, Credits) · help |
+| P · F10 · F9 · Esc | Pause · game menu (Help, Options with volume sliders, Credits) · help · cancel / deselect |
 
 ## The battlefield
 
@@ -72,24 +74,26 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 
 ### What's in
 
-- **Economy:** gold income, a 6×6 build grid, tier unlocks (T2 at 3:00, T3 at 10:00), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 20-second reinforcement pulses.
-- **Map:** two lanes, two gates per lane per side (the inner gate is only exposed once the outer one falls), one defensive tower behind each gate, and the Nexus.
+- **Economy:** gold income, a 6×6 build grid (top rows feed the north lane, bottom rows the south, the middle row the weaker lane), tier unlocks (T2 at 1:30, T3 at 4:30), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
+- **Armory:** army-wide Weapons (+8% damage) and Armor (+10% HP) research, three levels each (300 / 550 / 850 gold, level n needs Tier n). This is the late-game gold sink.
+- **Map:** two lanes, two gates per lane per side (the inner gate is only exposed once the outer one falls), one defensive tower behind each gate, and the Nexus. Every gate that falls knocks 8% off its Nexus, every tower 5%, so the Nexus bar tracks the whole match.
 - **Combat:** damage types × armor, shields, slows, stuns, splash, chain lightning, delayed artillery shells with telegraphs, and flankers that dive the backline.
 - **Faction passives:** Karrnath's Soul Recycling (troop deaths charge a shield) and Harmony Lattice. Talenta's Pack Momentum.
 - **Keystones:** Karrnath's Overclock zone and Talenta's Sandworm Emergence.
-- **Champions:** four abilities each plus a passive, leveling to 10, the ultimate at 4:00, talent picks at 8 and 16 minutes, and a respawn timer.
-- **Manifest Anchors:** rotating capture points that pay gold and grant a buff.
-- **Match end:** the 35-minute cap with tiebreaks, and an end screen with stats.
+- **Champions:** four abilities each plus a passive, leveling to 10, the ultimate at 1:45, talent picks at 3:30 and 7:00, and a respawn timer.
+- **Manifest Anchors:** rotating capture points that pay 100 gold and a blessing: Fury (+20% attack speed for 30s) or War-horn (one extra troop per structure on the next wave).
+- **Match end:** sudden death from 10:00 (structures take +25% damage per minute, up to ×2), a 16-minute cap with tiebreaks, and an end screen with stats and tips.
+- **Readability:** lane-strength bars with the enemy's main troop types per lane, matchup percentages in every troop tooltip, a damage table on the Help page, placement reasons, build nudges, champion low-health and tower warnings.
 
 ## Deviations from the GDD
 
 The deviations were made during implementation and balancing. Each one is open for discussion.
 
 - **The HUD is plain DOM, not React.** It keeps the build simple. Moving to React later is easy.
-- **Base income is 5 gold/s** (the GDD says 8). At 8, players had more gold than buildings to spend it on before the 3:00 tier unlock.
-- **Towers:** I added one defensive tower behind each gate, and both towers and the Nexus deal splash damage. Without them, the first army advantage snowballed and matches ended in 5–8 minutes. Bot matches now average about 27 minutes.
+- **Pacing is 10–15 minutes** (the GDD aimed at 30–40): 600 starting gold, 6.5 gold/s, 15-second waves, faster tiers, and sudden death from 10:00. All values are in `src/sim/constants.ts`.
+- **Towers:** I added one defensive tower behind each gate, and both towers and the Nexus deal splash damage. Without them, the first army advantage snowballed.
 - **Harmony Lattice** is capped at a 10% bonus, and **Pack Momentum** is a 35% first-hit bonus.
-- **Unit stats:** several values were tuned (Clanspear HP, Storm Rider, Rhodar Colossus, Death Knight shield, artillery splash). Talenta units also got a bonus against structures. All values are in `src/content/units.ts`.
+- **Unit stats and the damage table** were tuned after two playtests (a Castle Fight veteran and a game designer): damage-type spreads widened to 0.6–1.5×, artillery splash cut, Colossus, Drone and Horncrest buffed, Aaren's turret buffed and Ruehnar's Refrain trimmed. All values are in `src/content/units.ts` and `src/sim/constants.ts`.
 - **Not implemented yet:** army policy (balanced/protect/frontline/aggressive), relics/ascension, 2v2 and networking.
 - **Model substitutions while assets are missing:**
   - Obsidian Foundry uses `bone_bastion`.

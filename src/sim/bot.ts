@@ -3,7 +3,7 @@
 import { BUILDINGS, CHAMPIONS, KEYSTONES, factionBuildings, type BuildingDef } from '../content';
 import * as C from './constants';
 import { canTarget } from './combat';
-import { buildError, canPlace, keystoneError, tierUnlockCost, tierUnlockTime, upgradeError } from './economy';
+import { armoryCost, armoryError, buildError, canPlace, keystoneError, tierUnlockCost, tierUnlockTime, upgradeError } from './economy';
 import { CHAMPION_SPAWN, GATE_X, GRID_CELLS, LANE_Y, inBase } from './map';
 import { Rng } from './rng';
 import type { BotDifficulty, Command, Entity, Lane, MatchState, Player, Team } from './types';
@@ -50,7 +50,7 @@ export class Bot {
     const me = this.player;
     const champ = state.entityById.get(p.championEntity)!;
     if (champ.champ!.talentPending >= 0) out.push({ type: 'talent_pick', player: me, choice: this.rng.next() < 0.5 ? 0 : 1 });
-    if (state.teams[p.team].pendingBuffChoice >= 0) out.push({ type: 'anchor_buff', player: me, choice: this.rng.next() < 0.7 ? 'attack' : 'move' });
+    if (state.teams[p.team].pendingBuffChoice >= 0) out.push({ type: 'anchor_buff', player: me, choice: this.rng.next() < 0.5 ? 'attack' : 'reinforce' });
 
     if (this.profile.keystone && !keystoneError(state, p)) {
       const spot = this.keystoneTarget(state, p);
@@ -88,6 +88,12 @@ export class Bot {
       return;
     }
     if (this.profile.upgrades) {
+      // Armory research once the grid is full: alternate weapons / armor, keep a little gold for upgrades.
+      const kind = p.armory.weapons <= p.armory.armor ? 'weapons' : 'armor';
+      if (!armoryError(p, kind) && p.gold >= armoryCost(p.armory[kind]) + (this.rng.next() < 0.5 ? 0 : 150)) {
+        out.push({ type: 'armory', player: me, kind });
+        return;
+      }
       const upgradable = p.buildings
         .filter((b) => !upgradeError(p, b))
         .sort((a, b) => BUILDINGS[b.defId].tier - BUILDINGS[a.defId].tier || a.level - b.level);

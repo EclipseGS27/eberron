@@ -32,23 +32,26 @@ const saved = (() => {
   }
 })();
 
-const sel: Selection = saved ?? { faction: 'karrnath', champion: 'aaren', enemyFaction: 'talenta', enemyChampion: 'ruehnar', difficulty: 'normal', seed: 0 };
+const sel: Selection = saved ?? { faction: 'karrnath', champion: 'aaren', enemyFaction: 'talenta', enemyChampion: 'ruehnar', difficulty: 'easy', seed: 0 }; // first match on Easy (playtest: Normal overwhelms new players)
 
 let world: World | null = null;
 let game: Game | null = null;
 
 const HELP = `
   <b>Goal</b>: destroy the enemy Nexus. Break an outer gate, then the inner gate, to expose it.<br>
-  <b>Build</b>: 1–8 or click a structure on the command card, then click your grid. Top half of the grid feeds the north lane, bottom half the south lane. Hold Shift to place several.<br>
+  <b>Build</b>: 1–8 or click a structure on the command card, then click your grid. The top two rows feed the north lane, the bottom two the south lane; the middle row joins whichever lane has fewer of your structures. Hold Shift to place several. Press the hotkey twice to quick-build in the next free slot without moving the camera.<br>
   <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
   <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, S stop. Abilities Q W E R; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
   <b>Tiers</b>: T unlocks the next tier (Tier II from ${fmtTime(C.TIER2_TIME)}, Tier III from ${fmtTime(C.TIER3_TIME)}). Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
-  <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for gold and a team blessing.<br>
+  <b>Armory</b>: A researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), D researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your grid is full.<br>
+  <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
+  <b>Gates &amp; Nexus</b>: each gate you break knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus, each tower ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%.<br>
   <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
   <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
+  <b>Counters</b> (damage dealt, %):<table class="dmgtab"><tr><th></th><th>Light</th><th>Heavy</th><th>Buildings</th><th>Champion</th></tr>${(['kinetic', 'arcane', 'siege'] as const).map((d) => `<tr><td>${{ kinetic: 'Normal', arcane: 'Magic', siege: 'Siege' }[d]}</td>${(['light', 'heavy', 'structure', 'hero'] as const).map((a) => `<td class="${C.DAMAGE_MULT[d][a] >= 1.1 ? 'hi' : C.DAMAGE_MULT[d][a] <= 0.85 ? 'lo' : ''}">${Math.round(C.DAMAGE_MULT[d][a] * 100)}</td>`).join('')}</tr>`).join('')}</table>Troop tooltips show each unit's matchups, including bonuses like the Clanspear's +30% against heavy armor.<br>
   <b>Camera</b>: arrows or screen edges to pan, wheel to zoom, Space centre on your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
-  <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left).`;
+  <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left). Talent and blessing choices: 1 / 2.`;
 
 const TIPS = [
   'Income structures pay for themselves in under two and a half minutes. Build one early.',
@@ -374,7 +377,8 @@ function endTips(s: MatchState, won: boolean): string {
   const income = me.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length;
   const deaths = s.entityById.get(me.championEntity)!.champ!.deaths;
   if (prod < 3) tips.push('Build more troop structures early: every one adds soldiers to <i>every</i> wave.');
-  if (unspent > 600) tips.push(`You finished with ${Math.round(unspent)} gold unspent. Gold in the bank does nothing: spend it as it arrives.`);
+  if (unspent > 600) tips.push(`You finished with ${Math.round(unspent)} gold unspent. Gold in the bank does nothing: spend it as it arrives (Armory research A / D once your grid is full).`);
+  if (s.tick > C.sec(420) && me.armory.weapons + me.armory.armor === 0) tips.push('Research Weapons (A) and Armor (D): every level makes your whole army stronger.');
   if (st.unitsSpawned < foe.stats.unitsSpawned * 0.75) tips.push(`The computer sent ${foe.stats.unitsSpawned} troops to your ${st.unitsSpawned}. Out-produce it with more buildings and upgrades.`);
   if (me.tier < 3 && s.tick > C.TIER3_TIME + C.sec(60)) tips.push('Unlock higher tiers (T) for stronger troops; Tier III also opens your Keystone.');
   if (income === 0 && s.tick > C.sec(180)) tips.push('An income structure pays for itself in a few minutes when built early.');

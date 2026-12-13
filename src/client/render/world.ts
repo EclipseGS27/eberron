@@ -5,6 +5,8 @@ import {
   Color3,
   Color4,
   DirectionalLight,
+  DynamicTexture,
+  StandardMaterial,
   Engine,
   HemisphericLight,
   Matrix,
@@ -32,6 +34,20 @@ export class World {
   readonly shadows: ShadowGenerator;
   target = new Vector3(20, 0, MAP_H - 32);
   zoom = 17; // half-height of the orthographic view in world units
+  private shakeAmt = 0;
+
+  /** Kick the camera (decays over ~0.5s). Bigger events add more. */
+  shake(amount: number): void {
+    this.shakeAmt = Math.min(1.2, this.shakeAmt + amount);
+  }
+
+  /** Per-frame camera shake decay. */
+  tickShake(dt: number): void {
+    if (this.shakeAmt <= 0.001) return;
+    this.shakeAmt *= Math.exp(-dt * 6);
+    if (this.shakeAmt < 0.01) this.shakeAmt = 0;
+    this.updateCamera();
+  }
   private groundPlane = Plane.FromPositionAndNormal(Vector3.Zero(), Vector3.Up());
   gridMeshes: Mesh[] = [];
   battlefield: Battlefield | null = null;
@@ -84,6 +100,36 @@ export class World {
       ls.color = team === 0 ? new Color3(0.55, 0.95, 1) : new Color3(1, 0.85, 0.55);
       ls.alpha = 0.3;
       ls.isPickable = false;
+      // Lane split: the top two rows feed the north lane, the bottom two the south lane, the middle row is flexible.
+      const y1 = o.y + 2 * CELL;
+      const y2 = o.y + 4 * CELL;
+      const split = MeshBuilder.CreateLineSystem('gridsplit', {
+        lines: [
+          [toWorld(o.x - 0.6, y1, 0.06), toWorld(o.x + GRID_CELLS * CELL + 0.6, y1, 0.06)],
+          [toWorld(o.x - 0.6, y2, 0.06), toWorld(o.x + GRID_CELLS * CELL + 0.6, y2, 0.06)],
+        ],
+      }, s);
+      split.color = new Color3(1, 0.9, 0.45);
+      split.alpha = 0.75;
+      split.isPickable = false;
+      split.parent = ls;
+      for (const [label, y] of [['N', o.y + CELL], ['S', o.y + 5 * CELL]] as const) {
+        const plane = MeshBuilder.CreatePlane('gridlabel', { size: 1.6 }, s);
+        const tex = new DynamicTexture('gridlabelTex', { width: 64, height: 64 }, s, false);
+        tex.hasAlpha = true;
+        tex.drawText(label, null, 50, 'bold 48px serif', '#ffe9a0', 'transparent', true);
+        const m = new StandardMaterial('gridlabelMat', s);
+        m.diffuseTexture = tex;
+        m.emissiveColor = new Color3(1, 1, 1);
+        m.disableLighting = true;
+        m.useAlphaFromDiffuseTexture = true;
+        plane.material = m;
+        const lx = team === 0 ? o.x - 1.1 : o.x + GRID_CELLS * CELL + 1.1;
+        plane.position.copyFrom(toWorld(lx, y, 0.08));
+        plane.rotation.x = Math.PI / 2;
+        plane.isPickable = false;
+        plane.parent = ls;
+      }
       this.gridMeshes.push(ls as unknown as Mesh);
     }
   }
@@ -111,8 +157,11 @@ export class World {
     cam.orthoLeft = -this.zoom * aspect;
     cam.orthoRight = this.zoom * aspect;
     const t = this.target;
-    cam.position.set(t.x, t.y + 60, t.z - 46);
-    cam.setTarget(t);
+    const s = this.shakeAmt;
+    const ox = s ? (Math.random() - 0.5) * s : 0;
+    const oz = s ? (Math.random() - 0.5) * s : 0;
+    cam.position.set(t.x + ox, t.y + 60, t.z - 46 + oz);
+    cam.setTarget(new Vector3(t.x + ox, t.y, t.z + oz));
   }
 
   /** Viewport pixel → point on the ground plane (y = 0), in world space. */

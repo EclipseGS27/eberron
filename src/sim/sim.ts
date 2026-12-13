@@ -35,6 +35,7 @@ function applyCommand(state: MatchState, hash: SpatialHash, cmd: Command): strin
     case 'set_lane':
     case 'pause_building':
     case 'tier_unlock':
+    case 'armory':
       return processEconomyCommand(state, cmd);
     case 'move':
       if (!champ.alive) return 'champion is dead';

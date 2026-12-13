@@ -85,7 +85,7 @@ add(unit({
 }));
 add(unit({
   id: 'arcbolt_drone', name: 'Arcbolt Drone', faction: 'karrnath', role: 'skirmisher',
-  damageType: 'arcane', construct: true, model: 'arcbolt_drone', projectile: 'arcbolt',
+  damageType: 'arcane', hp: 230, damage: 29, construct: true, model: 'arcbolt_drone', projectile: 'arcbolt',
   description: 'Skirmisher. Two per wave. Arcane bolts, strong against heavy armor.',
 }));
 add(unit({
@@ -103,14 +103,14 @@ add(unit({
 add(unit({
   id: 'obsidian_artillery', name: 'Obsidian Artillery', faction: 'karrnath', role: 'artillery',
   damageType: 'siege', hp: 300, construct: true, model: 'obsidian_artillery', projectile: 'shell',
-  ability: { kind: 'siege_shot', telegraph: 0.8, splash: 1.5 },
-  description: 'Artillery. Siege shells land after a 0.8s telegraph, splash 1.5. Prefers structures.',
+  ability: { kind: 'siege_shot', telegraph: 0.8, splash: 1.0 },
+  description: 'Artillery. Siege shells land after a 0.8s telegraph, splash 1.0. Crushes structures, weak against light troops.',
 }));
 add(unit({
   id: 'rhodar_colossus', name: 'Rhodar-pattern Colossus', faction: 'karrnath', role: 'monster',
-  damageType: 'kinetic', damage: 72, construct: true, model: 'rhodar_colossus', modelScale: 1.75,
-  ability: { kind: 'cleave_every', nth: 3, targets: 3, radius: 2.2 },
-  description: 'Monster (3 pop). Every third strike cleaves up to 3 targets.',
+  damageType: 'kinetic', damage: 88, hpMod: 0.15, bonusVsStructure: 0.6, construct: true, model: 'rhodar_colossus', modelScale: 1.75,
+  ability: { kind: 'cleave_every', nth: 2, targets: 4, radius: 2.4 },
+  description: 'Monster (3 pop). +15% HP. Every second strike cleaves up to 4 targets. +60% damage to structures.',
 }));
 
 // ── Talenta: Clans of Gatherhold ─────────────────────────────────────────────
@@ -126,7 +126,7 @@ add(unit({
 }));
 add(unit({
   id: 'horncrest_charger', name: 'Horncrest Charger', faction: 'talenta', role: 'vanguard',
-  damageType: 'kinetic', hp: 700, bonusVsHeavy: 0.3, bonusVsStructure: 1.0, construct: false, model: 'horncrest_charger',
+  damageType: 'kinetic', hp: 820, bonusVsHeavy: 0.3, bonusVsStructure: 1.0, construct: false, model: 'horncrest_charger',
   ability: { kind: 'charge_slow', slow: 0.3, duration: 2 },
   description: 'Vanguard. Charges each new target, slowing it by 30% for 2s. Horns deal +30% to heavy armor and +100% to structures.',
 }));
@@ -138,7 +138,7 @@ add(unit({
 }));
 add(unit({
   id: 'storm_rider', name: 'Storm Rider', faction: 'talenta', role: 'caster',
-  damageType: 'arcane', hp: 320, damage: 75, construct: false, model: 'griffon', modelScale: 0.9, projectile: 'lightning',
+  damageType: 'arcane', hp: 320, damage: 68, construct: false, model: 'griffon', modelScale: 0.9, projectile: 'lightning',
   ability: { kind: 'chain_lightning', targets: 3, factor: 0.7 },
   description: 'Caster. Lightning arcs to 2 more targets at 70% damage.',
 }));
@@ -150,18 +150,18 @@ add(unit({
 }));
 
 // Faction balance: in bot-vs-bot sims at the 10–15 minute pacing, Karrnath won 12 of 12. Talenta's wave units
-// get +10% HP and damage, which brings it to about even.
+// get +13% HP and damage (re-tuned after the wider damage table), which brings it to about even.
 for (const u of Object.values(UNITS)) {
   if (u.faction === 'talenta' && u.perPulse > 0) {
-    u.hp = Math.round(u.hp * 1.1);
-    u.damage = Math.round(u.damage * 1.1);
+    u.hp = Math.round(u.hp * 1.13);
+    u.damage = Math.round(u.damage * 1.13);
   }
 }
 
 // ── Champion summons ─────────────────────────────────────────────────────────
 add({
   id: 'aaren_turret', name: 'Arcbolt Turret', faction: 'karrnath', role: 'skirmisher', armor: 'heavy',
-  damageType: 'arcane', hp: 250, damage: 30, interval: 1.0, range: 6, speed: 0, radius: 0.6, pop: 0,
+  damageType: 'arcane', hp: 300, damage: 42, interval: 1.0, range: 6, speed: 0, radius: 0.6, pop: 0,
   perPulse: 0, construct: true, model: 'arcbolt_turret', projectile: 'arcbolt',
-  description: 'Aaren deployable. 250 HP, 30 DPS, 12s.',
+  description: 'Aaren deployable. 300 HP, 42 DPS, 12s.',
 });

@@ -69,7 +69,9 @@ export function spawnUnit(
   const player = state.players[owner];
   const lvl = opts.upgradeLevel ?? 0;
   const mult = 1 + C.UPGRADE_BONUS * lvl;
-  const hp = Math.round(def.hp * mult);
+  // Armory research applies to wave troops (not champion summons).
+  const arm = opts.summoned ? { weapons: 0, armor: 0 } : player.armory;
+  const hp = Math.round(def.hp * mult * (1 + C.ARMORY_HP * arm.armor));
   const e = baseEntity(state, {
     kind: 'unit',
     defId: def.id,
@@ -83,7 +85,7 @@ export function spawnUnit(
     maxHp: hp,
     armor: def.armor,
     role: def.role,
-    damage: def.damage * mult,
+    damage: def.damage * mult * (1 + C.ARMORY_DAMAGE * arm.weapons),
     damageType: def.damageType,
     attackInterval: C.sec(def.interval),
     attackCd: C.sec(0.3),
@@ -221,7 +223,7 @@ function spawnStructures(state: MatchState, team: Team): void {
 }
 
 function newTeam(): TeamState {
-  return { buffKind: null, buffUntil: 0, pendingBuffChoice: -1, anchorsCaptured: 0, gatesLost: 0 };
+  return { buffKind: null, reinforceNext: false, buffUntil: 0, pendingBuffChoice: -1, anchorsCaptured: 0, gatesLost: 0 };
 }
 
 export function createMatch(config: MatchConfig): MatchState {
@@ -262,6 +264,7 @@ export function createMatch(config: MatchConfig): MatchState {
       soulCharges: 0,
       soulDeaths: 0,
       keystoneReadyAt: 0,
+      armory: { weapons: 0, armor: 0 },
       stats: {
         goldSpent: 0,
         goldEarned: 0,

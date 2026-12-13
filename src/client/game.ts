@@ -3,12 +3,12 @@ import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
 import { BUILDINGS, CHAMPIONS, KEYSTONES, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
-import { buildError, buildingAt, tierUnlockCost, tierUnlockTime, upgradeError } from '../sim/economy';
+import { armoryCost, armoryError, buildError, buildingAt, tierUnlockCost, tierUnlockTime, upgradeError } from '../sim/economy';
 import { CELL, GRID_CELLS, MAP_H, MAP_W, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
 import { createMatch } from '../sim/state';
-import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '../sim/types';
+import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState, Player } from '../sim/types';
 import { audio } from './audio';
 import { Hud, fmtTime } from './hud';
 import { SoundDirector } from './sounds';
@@ -81,6 +81,7 @@ export class Game {
       selectBlueprint: (id) => this.toggleBlueprint(id),
       castSlot: (s) => this.beginCast(s),
       tierUnlock: () => this.tierUnlock(),
+      armory: (k) => this.research(k),
       upgrade: (id) => this.upgrade(id),
       sell: (id) => this.sell(id),
       toggleLane: (id) => this.toggleLane(id),
@@ -144,7 +145,8 @@ export class Game {
     if (t === C.KEYSTONE_TIME) this.hud.message('Keystones can now be built (Tier III).', 'good');
     if (t === C.OVERTIME_START - C.sec(30)) this.hud.message('Sudden death in 30 seconds: structures will take more damage every minute.', 'bad');
     if (t === C.OVERTIME_START) {
-      this.hud.message(`Sudden death! Structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute. The match ends at ${fmtTime(C.MATCH_CAP_TICKS)}.`, 'bad');
+      this.hud.message(`Sudden death! Structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute (up to ×${1 + C.OVERTIME_MAX}). The match ends at ${fmtTime(C.MATCH_CAP_TICKS)}.`, 'bad');
+      this.hud.announce('Sudden death', 'bad');
       audio.ui('horn');
     }
     if (t > C.OVERTIME_START && (t - C.OVERTIME_START) % C.sec(60) === 0) {
@@ -191,7 +193,9 @@ export class Game {
         this.hud.message(
           prodCount === 0
             ? 'Build a troop structure: press 1, then click inside your glowing grid.'
-            : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 1–8).`,
+            : me.buildings.length * 4 >= GRID_CELLS * GRID_CELLS
+              ? `${Math.floor(me.gold)} gold unspent: research Weapons (A) or Armor (D), or upgrade structures (U).`
+              : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 1–8).`,
           'gold',
         );
         audio.ui('ui_open', 0.5);
@@ -235,6 +239,7 @@ export class Game {
     }
     const alpha = this.paused ? 1 : Math.min(1, this.acc / C.DT);
     this.panCamera(dt);
+    this.world.tickShake(dt);
     this.updateHover();
     this.entities.selectedBuilding = this.hud.selectedBuilding;
     this.entities.selectedEntity = this.hud.selectedBuilding >= 0 ? -1 : this.hud.inspected >= 0 ? this.hud.inspected : this.state.players[this.me].championEntity;
@@ -261,7 +266,8 @@ export class Game {
         const g = this.state.entityById.get(ev.id);
         if (g && ev.team !== myTeam) this.floatText(g.x, g.y, `+${C.GATE_BOUNTY}`, 'gold');
         if (g && ev.team === myTeam) this.minimap.ping(g.x, g.y);
-        this.hud.message(ev.team === myTeam ? `Your ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate has fallen!` : `Enemy ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate destroyed! +${C.GATE_BOUNTY} gold`, ev.team === myTeam ? 'bad' : 'good');
+        this.hud.message(ev.team === myTeam ? `Your ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate has fallen! Your Nexus loses ${Math.round(C.NEXUS_CHIP_GATE * 100)}%.` : `Enemy ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate destroyed! +${C.GATE_BOUNTY} gold, their Nexus −${Math.round(C.NEXUS_CHIP_GATE * 100)}%`, ev.team === myTeam ? 'bad' : 'good');
+        this.hud.announce(ev.team === myTeam ? 'Gate lost' : 'Gate destroyed', ev.team === myTeam ? 'bad' : 'good');
         break;
       }
       case 'anchor_spawn':
@@ -269,7 +275,25 @@ export class Game {
         this.hud.message('A Manifest Anchor has appeared at the central crossing. Stand in it with your champion to capture.');
         break;
       case 'anchor_captured':
-        this.hud.message(ev.team === myTeam ? `Anchor captured! +${C.ANCHOR_GOLD} gold` : 'The enemy captured the Manifest Anchor.', ev.team === myTeam ? 'good' : 'bad');
+        this.hud.message(ev.team === myTeam ? `Anchor captured! +${C.ANCHOR_GOLD} gold: choose a blessing.` : 'The enemy captured the Manifest Anchor.', ev.team === myTeam ? 'good' : 'bad');
+        audio.ui(ev.team === myTeam ? 'jingle_good' : 'jingle_bad', 0.7);
+        break;
+      case 'structure_down': {
+        const nexus = this.state.entities.find((n) => n.structureType === 'nexus' && n.team === ev.team);
+        if (nexus && ev.chip > 0) this.floatText(nexus.x, nexus.y, `−${ev.chip}`, ev.team === myTeam ? 'bad' : 'gold');
+        this.world.shake(ev.kind === 'gate' ? 0.9 : 0.5);
+        if (ev.kind === 'tower') this.hud.message(ev.team === myTeam ? 'One of your towers fell: your Nexus is weakened.' : 'Enemy tower destroyed: their Nexus is weakened.', ev.team === myTeam ? 'bad' : 'good');
+        break;
+      }
+      case 'keystone':
+        this.world.shake(1.1);
+        this.hud.announce(KEYSTONES[ev.faction].name, ev.team === myTeam ? 'good' : 'bad');
+        audio.ui('horn', ev.team === myTeam ? 0.9 : 0.6);
+        this.minimap.ping(ev.x, ev.y, ev.team === myTeam ? '#ffe36b' : '#ff6a5a');
+        this.hud.message(ev.team === myTeam ? `${KEYSTONES[ev.faction].name}!` : `The enemy unleashes ${KEYSTONES[ev.faction].name}!`, ev.team === myTeam ? 'good' : 'bad');
+        break;
+      case 'armory':
+        if (ev.player === this.me) this.hud.message(`${ev.kind === 'weapons' ? 'Weapons' : 'Armor'} ${['', 'I', 'II', 'III'][ev.level]} researched: new troops get ${ev.kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 100 * ev.level)}% damage` : `+${Math.round(C.ARMORY_HP * 100 * ev.level)}% HP`}.`, 'good');
         break;
       case 'building_done':
         if (ev.player === this.me) {
@@ -432,6 +456,10 @@ export class Game {
         return this.issue({ type: 'stop', player: this.me });
       case 't':
         return this.tierUnlock();
+      case 'a':
+        return this.research('weapons');
+      case 'd':
+        return this.research('armor');
       case 'z':
         if (this.hud.selectedBuilding >= 0) {
           const b = me.buildings.find((x) => x.id === this.hud.selectedBuilding);
@@ -493,8 +521,12 @@ export class Game {
   }
 
   private toggleBlueprint(defId: string): void {
-    if (this.mode.type === 'build' && this.mode.defId === defId) return this.setMode({ type: 'none' });
     const me = this.state.players[this.me];
+    // Second press of the same hotkey: quick-build in the next free slot, so you never have to leave your champion.
+    if (this.mode.type === 'build' && this.mode.defId === defId) {
+      this.setMode({ type: 'none' });
+      return this.quickBuild(defId);
+    }
     const err = buildError(this.state, me, defId, -1, -1);
     if (err && err !== 'invalid placement') {
       this.error(`${BUILDINGS[defId].name}: ${err}`);
@@ -502,6 +534,25 @@ export class Game {
     }
     audio.ui('ui_select', 0.7);
     this.setMode({ type: 'build', defId });
+  }
+
+  /** Place a structure in the first free 2×2 slot (front column first; middle row joins the weaker lane). */
+  private quickBuild(defId: string): void {
+    const me = this.state.players[this.me];
+    const def = BUILDINGS[defId];
+    const cols = me.team === 0 ? [4, 2, 0] : [0, 2, 4];
+    for (const cx of cols) {
+      for (const cy of [0, 4, 2]) {
+        if (buildError(this.state, me, defId, cx, cy)) continue;
+        this.issue({ type: 'build', player: this.me, defId, cellX: cx, cellY: cy, lane: defaultLane(cy, def.size, me) });
+        audio.play('build_start', { vol: 0.9, bus: 'ui' });
+        const c = cellWorld(me.team, cx, cy, def.size);
+        this.floatText(c.x, MAP_H - c.z, def.name, 'good');
+        return;
+      }
+    }
+    const err = buildError(this.state, me, defId, -1, -1);
+    this.error(err && err !== 'invalid placement' ? this.placementReason(defId, -1, -1, err) : 'Your grid is full: sell a structure (X) to make room.');
   }
 
   private beginCast(slot: number): void {
@@ -552,7 +603,7 @@ export class Game {
           this.error(this.placementReason(def.id, cx, cy, err));
           return;
         }
-        this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(cy, def.size) });
+        this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(cy, def.size, me) });
         audio.play('build_start', { vol: 0.9, bus: 'ui' });
         if (!shift) this.setMode({ type: 'none' });
         return;
@@ -639,6 +690,16 @@ export class Game {
     this.issue({ type: 'tier_unlock', player: this.me });
     audio.play('jingle_good', { vol: 0.8, pitch: 0, bus: 'ui' });
     this.hud.message(`Tier ${['', 'I', 'II', 'III'][me.tier + 1]} unlocked!`, 'good');
+  }
+
+  private research(kind: 'weapons' | 'armor'): void {
+    const me = this.state.players[this.me];
+    const err = armoryError(me, kind);
+    const name = kind === 'weapons' ? 'Weapons' : 'Armor';
+    if (err === 'not enough gold') return this.error(`Not enough gold: ${name} ${['I', 'II', 'III'][me.armory[kind]]} costs ${armoryCost(me.armory[kind])}.`);
+    if (err) return this.error(`${name}: ${err}.`);
+    this.issue({ type: 'armory', player: this.me, kind });
+    audio.play('upgrade', { vol: 0.9, bus: 'ui' });
   }
 
   private upgrade(id: number): void {
@@ -801,6 +862,14 @@ export class Game {
 }
 
 /** Top half of the grid feeds the north lane, bottom half the south lane. */
-export function defaultLane(cy: number, size: number): Lane {
-  return cy + size / 2 <= GRID_CELLS / 2 ? 0 : 1;
+export function defaultLane(cy: number, size: number, p?: Player): Lane {
+  const mid = cy + size / 2;
+  // Top rows feed the north lane, bottom rows the south lane; the middle row goes to whichever lane has fewer
+  // of your troop structures (the 6×6 grid has three rows of 2×2 slots).
+  if (p && Math.abs(mid - GRID_CELLS / 2) < 0.5) {
+    const n = [0, 0];
+    for (const b of p.buildings) if (BUILDINGS[b.defId].kind === 'production') n[b.lane]++;
+    return n[1] < n[0] ? 1 : 0;
+  }
+  return mid <= GRID_CELLS / 2 ? 0 : 1;
 }

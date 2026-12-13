@@ -168,6 +168,8 @@ export interface Player {
   soulCharges: number;
   soulDeaths: number;
   keystoneReadyAt: number;
+  /** Armory research: army-wide weapon / armor levels (0..3). */
+  armory: { weapons: number; armor: number };
   stats: PlayerStats;
 }
 
@@ -246,7 +248,9 @@ export interface Anchor {
 }
 
 export interface TeamState {
-  buffKind: 'attack' | 'move' | null;
+  buffKind: 'attack' | null;
+  /** War-horn blessing: every production structure sends one extra troop on the next wave. */
+  reinforceNext: boolean;
   buffUntil: number;
   pendingBuffChoice: number; // tick deadline, -1 none
   anchorsCaptured: number;
@@ -268,6 +272,9 @@ export type GameEvent =
   | { t: 'chain'; from: number; to: number }
   | { t: 'griffon_strike'; champ: number; target: number }
   | { t: 'gate_down'; id: number; team: Team; lane: Lane; order: number }
+  | { t: 'structure_down'; id: number; team: Team; x: number; y: number; kind: 'gate' | 'tower'; chip: number }
+  | { t: 'keystone'; team: Team; faction: FactionId; x: number; y: number }
+  | { t: 'armory'; player: number; kind: 'weapons' | 'armor'; level: number }
   | { t: 'anchor_spawn'; x: number; y: number }
   | { t: 'anchor_captured'; team: Team }
   | { t: 'anchor_expired' }
@@ -284,13 +291,16 @@ export type Command =
   | { type: 'set_lane'; player: number; buildingId: number; lane: Lane }
   | { type: 'pause_building'; player: number; buildingId: number; paused: boolean }
   | { type: 'tier_unlock'; player: number }
+  | { type: 'armory'; player: number; kind: 'weapons' | 'armor' }
   | { type: 'move'; player: number; x: number; y: number; queue: boolean }
   | { type: 'attack'; player: number; targetId: number }
   | { type: 'stop'; player: number }
   | { type: 'cast'; player: number; slot: number; x: number; y: number; targetId: number }
   | { type: 'talent_pick'; player: number; choice: number }
   | { type: 'activate_keystone'; player: number; x: number; y: number }
-  | { type: 'anchor_buff'; player: number; choice: 'attack' | 'move' };
+  | { type: 'anchor_buff'; player: number; choice: AnchorChoice };
+
+export type AnchorChoice = 'attack' | 'reinforce';
 
 export interface MatchConfig {
   seed: number;

@@ -2,10 +2,10 @@
 // (minimap slot, portrait + info panel, 4×3 command card). Reads match state; sends intent back via callbacks.
 import { BUILDINGS, CHAMPIONS, FACTIONS, KEYSTONES, UNITS, factionBuildings, type BuildingDef } from '../content';
 import * as C from '../sim/constants';
-import { buildError, keystoneError, nextPulseTick, tierUnlockCost, tierUnlockTime, upgradeCost, upgradeError } from '../sim/economy';
+import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, tierUnlockTime, upgradeCost, upgradeError } from '../sim/economy';
 import { incomePerSecond, popUsed } from '../sim/state';
 import { totalShield } from '../sim/combat';
-import type { Building, Entity, MatchState, Player } from '../sim/types';
+import type { ArmorType, Building, Entity, MatchState, Player } from '../sim/types';
 import { audio } from './audio';
 import { icon } from './icons';
 
@@ -16,13 +16,14 @@ export interface HudCallbacks {
   selectBlueprint(defId: string): void;
   castSlot(slot: number): void;
   tierUnlock(): void;
+  armory(kind: 'weapons' | 'armor'): void;
   upgrade(buildingId: number): void;
   sell(buildingId: number): void;
   toggleLane(buildingId: number): void;
   togglePause(buildingId: number): void;
   keystone(): void;
   talent(choice: number): void;
-  anchorBuff(choice: 'attack' | 'move'): void;
+  anchorBuff(choice: 'attack' | 'reinforce'): void;
   setSpeed(speed: number): void;
   togglePauseGame(): void;
   showHelp(): void;
@@ -151,16 +152,18 @@ export class Hud {
         <div class="wing ally"><div class="wlabel">${icon('crown')} <span>Your Nexus</span> <b id="nexA"></b></div><div class="wbar"><div id="nexAbar"></div></div><div class="pips" id="gatesA"></div></div>
         <div class="dial" id="dial"><div class="dial-ring" id="dialRing"></div><div class="dial-face"><div id="clock">0:00</div><div id="clockSub">wave</div></div></div>
         <div class="wing enemy"><div class="wlabel"><b id="nexB"></b> <span>Enemy Nexus</span> ${icon('crown')}</div><div class="wbar"><div id="nexBbar"></div></div><div class="pips" id="gatesB"></div></div>
-        <div id="lanes" class="wc-frame"><div class="lane" id="laneN"><span class="ln">N</span><div class="lbar"><div class="la"></div><i class="lmid"></i></div><span class="lv"></span></div><div class="lane" id="laneS"><span class="ln">S</span><div class="lbar"><div class="la"></div><i class="lmid"></i></div><span class="lv"></span></div></div>
+        <div id="lanes" class="wc-frame"><div class="lane" id="laneN"><span class="ln">N</span><div class="lbar"><div class="la"></div><i class="lmid"></i></div><span class="lv"></span><span class="lc"></span></div><div class="lane" id="laneS"><span class="ln">S</span><div class="lbar"><div class="la"></div><i class="lmid"></i></div><span class="lv"></span><span class="lc"></span></div></div>
       </div>
       <div class="tb-right wc-strip">
         <div class="res" id="resGold">${icon('gold', 'gi gold')}<b id="gold">0</b></div>
         <div class="res" id="resIncome">${icon('income', 'gi inc')}<b id="income">+0</b><small>/s</small></div>
         <div class="res" id="resArmy">${icon('army', 'gi army')}<b id="pop">0/0</b></div>
         <button class="res tierbtn" id="tierBtn">${icon('tier', 'gi tier')}<b id="tierLabel">Tier I</b></button>
+        <button class="res armbtn" id="armW">${icon('damage', 'gi arm')}<b id="armWl">0</b><small>A</small></button>
+        <button class="res armbtn" id="armA">${icon('armor', 'gi arm')}<b id="armAl">0</b><small>D</small></button>
       </div>`;
     this.root.appendChild(top);
-    for (const id of ['clock', 'clockSub', 'dialRing', 'nexA', 'nexB', 'nexAbar', 'nexBbar', 'gatesA', 'gatesB', 'gold', 'income', 'pop', 'tierLabel', 'tierBtn', 'resGold', 'resIncome', 'resArmy', 'dial'])
+    for (const id of ['clock', 'clockSub', 'dialRing', 'nexA', 'nexB', 'nexAbar', 'nexBbar', 'gatesA', 'gatesB', 'gold', 'income', 'pop', 'tierLabel', 'tierBtn', 'resGold', 'resIncome', 'resArmy', 'dial', 'armW', 'armA', 'armWl', 'armAl'])
       this.els[id] = top.querySelector('#' + id)!;
     (top.querySelector('#tbMenu') as HTMLElement).onclick = () => this.cb.showMenu();
     (top.querySelector('#tbHelp') as HTMLElement).onclick = () => this.cb.showHelp();
@@ -168,8 +171,20 @@ export class Hud {
     (top.querySelector('#sp2') as HTMLElement).onclick = () => this.cb.setSpeed(2);
     (top.querySelector('#tbPause') as HTMLElement).onclick = () => this.cb.togglePauseGame();
     this.els.tierBtn.onclick = () => this.cb.tierUnlock();
+    this.els.armW.onclick = () => this.cb.armory('weapons');
+    this.els.armA.onclick = () => this.cb.armory('armor');
+    const armTip = (kind: 'weapons' | 'armor') => () => {
+      const lvl = this.player.armory[kind];
+      const name = kind === 'weapons' ? 'Weapons' : 'Armor';
+      const per = kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 100)}% damage` : `+${Math.round(C.ARMORY_HP * 100)}% HP`;
+      if (lvl >= C.ARMORY_MAX) return `<h4>${name} III</h4>Fully researched: all your new troops have ${kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 300)}% damage` : `+${Math.round(C.ARMORY_HP * 300)}% HP`}.`;
+      const err = armoryError(this.player, kind);
+      return `<h4>Research ${name} ${['I', 'II', 'III'][lvl]} <span class="hk">(${kind === 'weapons' ? 'A' : 'D'})</span></h4>${this.cost(armoryCost(lvl))}Army-wide: every troop you send from now on gets ${per} per level (now level ${lvl}).\n<span class="muted">Level ${lvl + 1} needs Tier ${['I', 'II', 'III'][lvl]}. The best use of spare gold once your grid is full.</span>${err && err !== 'not enough gold' ? `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>` : ''}`;
+    };
+    this.tip(this.els.armW, armTip('weapons'));
+    this.tip(this.els.armA, armTip('armor'));
     this.els.lanes = top.querySelector('#lanes')!;
-    this.tip(this.els.lanes, () => '<h4>Lane strength</h4>Your troops (blue) against the enemy\'s (red) in each lane, weighted by health and damage.\nA lane leaning red is losing: send troops there (select a structure, L) or help with your champion.');
+    this.tip(this.els.lanes, () => '<h4>Lane strength</h4>Your troops (blue) against the enemy\'s (red) in each lane, weighted by health and damage. The icons are the enemy\'s main troop types there: check a troop\'s tooltip to see what beats it.\nA lane leaning red is losing: send troops there (select a structure, L) or help with your champion.');
     const p = this.player;
     this.tip(this.els.resGold, () => `<h4>Gold</h4>Spent on structures, upgrades and tiers.\nEach enemy gate you break pays <b class="goldtxt">${C.GATE_BOUNTY}</b>.`);
     this.tip(this.els.resIncome, () => `<h4>Income</h4>Gold flows in automatically every second.\nIncome structures (hotkey 7) add more.`);
@@ -277,6 +292,13 @@ export class Hud {
     d.classList.add('fire');
   }
 
+  /** Big centred banner for match-defining moments (gate falls, keystones, sudden death). */
+  announce(text: string, kind: 'good' | 'bad' | '' = ''): void {
+    const el = h('div', { class: `announce ${kind}` }, text);
+    this.root.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
   get popupOpen(): string {
     return this.els.popup.dataset.key ?? '';
   }
@@ -362,6 +384,14 @@ export class Hud {
     this.els.hiLvl.textContent = String(ch.level);
     this.els.hiHp.style.width = `${champ.alive ? (100 * champ.hp) / champ.maxHp : 0}%`;
     this.els.hiDead.style.display = champ.alive ? 'none' : 'flex';
+    for (const [kind, btn, lbl] of [['weapons', 'armW', 'armWl'], ['armor', 'armA', 'armAl']] as const) {
+      const lvl = p.armory[kind];
+      const t = ['0', 'I', 'II', 'III'][lvl];
+      if (this.els[lbl].textContent !== t) this.els[lbl].textContent = t;
+      const err = armoryError(p, kind);
+      (this.els[btn] as HTMLButtonElement).classList.toggle('ready', !err);
+      (this.els[btn] as HTMLButtonElement).classList.toggle('maxed', lvl >= C.ARMORY_MAX);
+    }
     this.els.heroIcon.classList.toggle('low', champ.alive && champ.hp < champ.maxHp * 0.3);
     this.els.hiDead.textContent = champ.alive ? '' : `${Math.ceil((ch.respawnAt - state.tick) / 20)}`;
 
@@ -379,12 +409,14 @@ export class Hud {
       [0, 0],
       [0, 0],
     ];
+    const foes: Array<Map<string, number>> = [new Map(), new Map()];
     for (const e of state.entities) {
       if (!e.alive || e.kind !== 'unit') continue;
       const side = e.team === this.player.team ? 0 : 1;
       const dps = e.attackInterval > 0 ? (e.damage * C.TICK_RATE) / e.attackInterval : 0;
       pow[e.lane][side] += Math.sqrt(Math.max(1, e.hp) * Math.max(1, dps));
       cnt[e.lane][side]++;
+      if (side === 1 && !e.summoned) foes[e.lane].set(e.defId, (foes[e.lane].get(e.defId) ?? 0) + e.pop);
     }
     (['laneN', 'laneS'] as const).forEach((id, lane) => {
       const el = this.els.lanes.querySelector('#' + id) as HTMLElement;
@@ -394,6 +426,14 @@ export class Hud {
       const lv = el.querySelector('.lv') as HTMLElement;
       const txt = `${cnt[lane][0]} vs ${cnt[lane][1]}`;
       if (lv.textContent !== txt) lv.textContent = txt;
+      // The enemy's two biggest troop types in this lane (scouting at a glance).
+      const top = [...foes[lane].entries()].sort((x, y) => y[1] - x[1]).slice(0, 2);
+      const lc = el.querySelector('.lc') as HTMLElement;
+      const key = top.map(([id]) => id).join(',');
+      if (lc.dataset.k !== key) {
+        lc.dataset.k = key;
+        lc.innerHTML = top.map(([id]) => `<img src="${iconUrl(UNITS[id]?.model)}" title="${UNITS[id]?.name ?? id}" alt="">`).join('');
+      }
       el.classList.toggle('losing', a + b > 0 && frac < 0.35);
       el.classList.toggle('winning', a + b > 0 && frac > 0.65);
     });
@@ -543,7 +583,7 @@ export class Hud {
       btn.classList.toggle('poor', poor);
       btn.classList.toggle('dim', otherErr);
       btn.classList.toggle('active', this.activeBlueprint === def.id);
-      btn.classList.toggle('nudge', this.nudgeBuild && !err && def.kind === 'production' && this.activeBlueprint === null);
+      btn.classList.toggle('nudge', this.nudgeBuild && (!err || err === 'invalid placement') && def.kind === 'production' && this.activeBlueprint === null && p.buildings.length * 4 < 36);
     });
     const abilities = CHAMPIONS[p.champion].abilities;
     abilities.forEach((a, j) => {
@@ -649,12 +689,12 @@ export class Hud {
         row.appendChild(b);
       });
     } else {
-      popup.innerHTML = `<h3>${icon('anchor')} Manifest Anchor captured: choose a 20s blessing</h3><div class="choices"></div><div class="ptimer"></div>`;
+      popup.innerHTML = `<h3>${icon('anchor')} Manifest Anchor captured: choose a blessing</h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
-      const a = h('button', {}, '<b><span class="hk">1</span> Fury</b><span class="muted">+10% attack speed for your whole army</span>');
+      const a = h('button', {}, `<b><span class="hk">1</span> Fury</b><span class="muted">+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for your whole army for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s</span>`);
       a.onclick = () => this.cb.anchorBuff('attack');
-      const m = h('button', {}, '<b><span class="hk">2</span> Haste</b><span class="muted">+10% movement speed for your whole army</span>');
-      m.onclick = () => this.cb.anchorBuff('move');
+      const m = h('button', {}, '<b><span class="hk">2</span> War-horn</b><span class="muted">Every troop structure sends one extra troop on the next wave</span>');
+      m.onclick = () => this.cb.anchorBuff('reinforce');
       row.append(a, m);
     }
     this.popupTimer(key);
@@ -683,7 +723,7 @@ export class Hud {
     const key = this.els.popup.dataset.key ?? '';
     if (!key) return false;
     if (key.startsWith('talent')) this.cb.talent(i);
-    else this.cb.anchorBuff(i === 0 ? 'attack' : 'move');
+    else this.cb.anchorBuff(i === 0 ? 'attack' : 'reinforce');
     audio.ui('ui_confirm', 0.8);
     return true;
   }
@@ -708,12 +748,29 @@ function talentNote(champ: Player['champion'], slot: number, chosen: [number, nu
   return notes.length ? '\n' + notes.join('\n') : '';
 }
 
+const pctClass = (m: number) => (m >= 1.1 ? 'goodtxt' : m <= 0.85 ? 'bad' : 'muted');
+
+/** "Deals: Light 125% · Heavy 75% · Buildings 60%" and "Takes: Normal 75% · Magic 135% · Siege 90%". */
+export function matchupLine(u: { damageType: keyof typeof C.DAMAGE_MULT; armor: ArmorType; bonusVsHeavy?: number; bonusVsStructure?: number }): string {
+  const out = (['light', 'heavy', 'structure'] as const).map((a) => {
+    let m = C.DAMAGE_MULT[u.damageType][a];
+    if (a === 'heavy' && u.bonusVsHeavy) m *= 1 + u.bonusVsHeavy;
+    if (a === 'structure' && u.bonusVsStructure) m *= 1 + u.bonusVsStructure;
+    return `<span class="${pctClass(m)}">${a === 'structure' ? 'Buildings' : ARMOR_NAME[a]} ${Math.round(m * 100)}%</span>`;
+  });
+  const inc = (['kinetic', 'arcane', 'siege'] as const).map((d) => {
+    const m = C.DAMAGE_MULT[d][u.armor];
+    return `<span class="${m >= 1.1 ? 'bad' : m <= 0.85 ? 'goodtxt' : 'muted'}">${DMG_NAME[d]} ${Math.round(m * 100)}%</span>`;
+  });
+  return `<span class="muted">Deals:</span> ${out.join(' · ')}\n<span class="muted">Takes:</span> ${inc.join(' · ')}`;
+}
+
 function buildingTooltip(def: BuildingDef, p: Player, state: MatchState): string {
   const short = p.gold < def.cost;
   let s = `<h4>Build ${def.name} <span class="hk">(${def.hotkey})</span></h4><div class="tcost ${short ? 'short' : ''}">${icon('gold', 'gi gold')} ${def.cost}<span class="muted"> · ${def.kind === 'keystone' ? `Keystone · ${fmtTime(C.KEYSTONE_TIME)}, Tier III` : 'Tier ' + def.tier}</span></div>${def.description}`;
   if (def.unit) {
     const u = UNITS[def.unit];
-    s += `\n\n<b>${u.name}</b> <span class="muted">(${u.role})</span>\n${icon('damage')} ${u.damage} ${DMG_NAME[u.damageType]} every ${u.interval}s · range ${u.range}\n${icon('armor')} ${u.hp} HP · ${ARMOR_NAME[u.armor]} armor · speed ${u.speed}\n<span class="muted">${u.description}</span>`;
+    s += `\n\n<b>${u.name}</b> <span class="muted">(${u.role})</span>\n${icon('damage')} ${u.damage} ${DMG_NAME[u.damageType]} every ${u.interval}s · range ${u.range}\n${icon('armor')} ${u.hp} HP · ${ARMOR_NAME[u.armor]} armor · speed ${u.speed}\n${matchupLine(u)}\n<span class="muted">${u.description}</span>`;
   }
   if (def.kind === 'keystone') {
     const ks = Object.values(KEYSTONES).find((k) => k.building === def.id)!;
@@ -721,5 +778,6 @@ function buildingTooltip(def: BuildingDef, p: Player, state: MatchState): string
   }
   const err = buildError(state, p, def.id, -1, -1);
   if (err && err !== 'invalid placement') s += `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>`;
+  else s += `\n<span class="muted">Press ${def.hotkey} twice to quick-build in the next free slot.</span>`;
   return s;
 }

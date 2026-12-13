@@ -79,6 +79,41 @@ describe('simulation', () => {
     expect(before - heavy.hp).toBe(Math.round(100 * C.DAMAGE_MULT.kinetic.heavy));
   });
 
+  it('armory research costs gold, needs the tier and buffs new troops', () => {
+    const s = newMatch();
+    const p = s.players[0];
+    p.gold = 5000;
+    queueCommand(s, { type: 'armory', player: 0, kind: 'weapons' });
+    step(s);
+    expect(p.armory.weapons).toBe(1);
+    expect(p.gold).toBe(5000 - C.ARMORY_COST[0]);
+    queueCommand(s, { type: 'armory', player: 0, kind: 'weapons' }); // level 2 needs Tier II
+    step(s);
+    expect(p.armory.weapons).toBe(1);
+    const u = spawnUnit(s, UNITS.undying_legionary, 0, 10, 14, 0);
+    expect(u.damage).toBeCloseTo(UNITS.undying_legionary.damage * (1 + C.ARMORY_DAMAGE));
+  });
+
+  it('a fallen gate chips the Nexus', () => {
+    const s = newMatch();
+    const gate = s.entities.find((e) => e.structureType === 'gate' && e.team === 1 && e.gateOrder === 0)!;
+    const nexus = s.entities.find((e) => e.structureType === 'nexus' && e.team === 1)!;
+    dealDamage(s, null, gate, 1e6, 'siege');
+    expect(gate.alive).toBe(false);
+    expect(nexus.hp).toBe(nexus.maxHp - Math.round(nexus.maxHp * C.NEXUS_CHIP_GATE));
+  });
+
+  it('War-horn sends one extra troop per structure on the next wave', () => {
+    const count = (reinforce: boolean) => {
+      const s = newMatch(5);
+      s.players[0].buildings.push({ id: 999, defId: 'ossuary_forge', cellX: 0, cellY: 0, lane: 0, level: 0, startTick: 0, doneTick: 0, completed: true, paused: false, invested: 150, lastSpawnTick: 0 });
+      s.teams[0].reinforceNext = reinforce;
+      while (s.players[0].stats.unitsSpawned === 0 && s.tick < C.PREP_TICKS + 5) step(s);
+      return s.players[0].stats.unitsSpawned;
+    };
+    expect(count(true)).toBe(count(false) + 1);
+  });
+
   it('plays a full bot match to a result', () => {
     const s = runBotMatch(3, ['talenta', 'karrnath'], ['ruehnar', 'aaren'], 'normal');
     expect(s.result).not.toBeNull();

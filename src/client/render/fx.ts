@@ -92,6 +92,21 @@ export class FxView {
     });
   }
 
+  /** A rising, fading column of light: keystones and fallen structures. */
+  private pillar(x: number, z: number, radius: number, height: number, color: string, dur: number, alpha = 0.6): void {
+    const m = MeshBuilder.CreateCylinder('fxp', { diameterTop: radius * 1.4, diameterBottom: radius * 2, height: 1, tessellation: 24, cap: Mesh.NO_CAP }, this.scene);
+    m.position.set(x, 0, z);
+    const mat = this.fadeMat(color, alpha);
+    mat.backFaceCulling = false;
+    m.material = mat;
+    this.add(m, dur, (k) => {
+      const h = height * Math.min(1, k * 4);
+      m.scaling.set(1 + k * 0.4, Math.max(0.01, h), 1 + k * 0.4);
+      m.position.y = h / 2;
+      mat.alpha = alpha * (k < 0.25 ? 1 : 1 - (k - 0.25) / 0.75);
+    });
+  }
+
   handle(ev: GameEvent, state: MatchState): void {
     switch (ev.t) {
       case 'telegraph': {
@@ -205,6 +220,22 @@ export class FxView {
       case 'death': {
         const p = toWorld(ev.x, ev.y);
         this.ring(p.x, p.z, ev.kind === 'structure' ? 6 : 1.2, ev.kind === 'structure' ? '#ffb15a' : '#c8c0b0', ev.kind === 'structure' ? 1.2 : 0.5);
+        break;
+      }
+      case 'structure_down': {
+        const p = toWorld(ev.x, ev.y);
+        this.pillar(p.x, p.z, ev.kind === 'gate' ? 2.4 : 1.6, 18, '#ffb15a', 1.8, 0.55);
+        this.ring(p.x, p.z, 7, '#ffd27a', 1.4);
+        this.disc(p.x, p.z, 4, '#ff7b4a', 1.0, 0.4, false);
+        break;
+      }
+      case 'keystone': {
+        const p = toWorld(ev.x, ev.y);
+        const c = ev.faction === 'karrnath' ? '#ff5a3a' : '#e8c070';
+        this.pillar(p.x, p.z, 3.2, 30, c, 2.4, 0.5);
+        this.pillar(p.x, p.z, 1.4, 40, '#fff2c8', 1.6, 0.6);
+        this.ring(p.x, p.z, 8, c, 1.2);
+        this.ring(p.x, p.z, 12, c, 2.0);
         break;
       }
       case 'level_up': {

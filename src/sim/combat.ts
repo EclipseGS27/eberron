@@ -25,7 +25,7 @@ function sum(e: Entity, field: 'attackSpeed' | 'moveSpeed' | 'damageOut' | 'miti
   return t;
 }
 
-export function teamBuff(state: MatchState, team: Team, kind: 'attack' | 'move'): number {
+export function teamBuff(state: MatchState, team: Team, kind: 'attack'): number {
   const t = state.teams[team];
   return t.buffKind === kind && state.tick < t.buffUntil ? C.ANCHOR_BUFF_VALUE : 0;
 }
@@ -34,10 +34,10 @@ export function attackSpeedMult(state: MatchState, e: Entity): number {
   return Math.max(0.4, 1 + sum(e, 'attackSpeed') + teamBuff(state, e.team, 'attack'));
 }
 
-export function moveSpeedMult(state: MatchState, e: Entity): number {
+export function moveSpeedMult(_state: MatchState, e: Entity): number {
   let slow = 0;
   for (const s of e.statuses) if (s.slow && s.slow > slow) slow = s.slow;
-  return Math.max(0, (1 + sum(e, 'moveSpeed') + teamBuff(state, e.team, 'move')) * (1 - slow));
+  return Math.max(0, (1 + sum(e, 'moveSpeed')) * (1 - slow));
 }
 
 export function outgoingMult(e: Entity): number {
@@ -155,8 +155,7 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
   if (opts.ability && target.kind === 'champion') mult *= C.ABILITY_VS_CHAMPION;
   if (opts.fromChampion && !opts.ability && target.structureType === 'gate') mult *= C.CHAMPION_BASIC_VS_GATE;
   if (target.kind === 'structure' && state.tick >= C.OVERTIME_START) {
-    const minutes = Math.floor((state.tick - C.OVERTIME_START) / C.sec(60)) + 1;
-    mult *= 1 + Math.min(C.OVERTIME_MAX, C.OVERTIME_RAMP * minutes);
+    mult *= overtimeMult(state.tick);
   }
   let mitigation = 0;
   for (const s of target.statuses) mitigation += s.mitigation ?? 0;
@@ -183,6 +182,26 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
   state.events.push({ t: 'hit', id: target.id, amount: dealt, x: target.x, y: target.y, ability: !!opts.ability });
   if (target.hp <= 0) kill(state, target);
   return dealt;
+}
+
+/** Sudden-death structure damage multiplier (1 before overtime). */
+export function overtimeMult(tick: number): number {
+  if (tick < C.OVERTIME_START) return 1;
+  const minutes = Math.floor((tick - C.OVERTIME_START) / C.sec(60)) + 1;
+  return 1 + Math.min(C.OVERTIME_MAX, C.OVERTIME_RAMP * minutes);
+}
+
+/** A fallen gate or tower chips the owner's Nexus (never below 1 HP: the last blow must be dealt in person). */
+function chipNexus(state: MatchState, s: Entity): void {
+  const nexus = state.entities.find((n) => n.alive && n.structureType === 'nexus' && n.team === s.team);
+  if (!nexus) return;
+  const frac = s.structureType === 'gate' ? C.NEXUS_CHIP_GATE : C.NEXUS_CHIP_TOWER;
+  const chip = Math.min(nexus.hp - 1, Math.round(nexus.maxHp * frac));
+  if (chip > 0) {
+    nexus.hp -= chip;
+    state.events.push({ t: 'hit', id: nexus.id, amount: chip, x: nexus.x, y: nexus.y, ability: false });
+  }
+  state.events.push({ t: 'structure_down', id: s.id, team: s.team, x: s.x, y: s.y, kind: s.structureType as 'gate' | 'tower', chip: Math.max(0, chip) });
 }
 
 export function kill(state: MatchState, e: Entity): void {
@@ -215,6 +234,7 @@ export function kill(state: MatchState, e: Entity): void {
     e.statuses = [];
     e.shields = [];
   } else if (e.kind === 'structure') {
+    if (e.structureType === 'gate' || e.structureType === 'tower') chipNexus(state, e);
     if (e.structureType === 'gate') {
       state.teams[e.team].gatesLost++;
       for (const p of state.players) {

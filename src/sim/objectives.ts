@@ -1,7 +1,7 @@
 // Manifest Anchors and the time-cap tiebreak.
 import * as C from './constants';
 import { ANCHOR_POS } from './map';
-import type { Entity, MatchState, Team } from './types';
+import type { AnchorChoice, Entity, MatchState, Team } from './types';
 
 export function updateAnchors(state: MatchState): void {
   if (state.tick >= state.nextAnchorTick) {
@@ -63,12 +63,16 @@ export function updateAnchors(state: MatchState): void {
   }
 }
 
-export function chooseAnchorBuff(state: MatchState, team: Team, choice: 'attack' | 'move'): string | null {
+export function chooseAnchorBuff(state: MatchState, team: Team, choice: AnchorChoice): string | null {
   const ts = state.teams[team];
   if (ts.pendingBuffChoice < 0) return 'no anchor reward pending';
   ts.pendingBuffChoice = -1;
-  ts.buffKind = choice;
-  ts.buffUntil = state.tick + C.ANCHOR_BUFF_TICKS;
+  if (choice === 'reinforce') {
+    ts.reinforceNext = true;
+  } else {
+    ts.buffKind = 'attack';
+    ts.buffUntil = state.tick + C.ANCHOR_BUFF_TICKS;
+  }
   return null;
 }
 

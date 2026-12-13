@@ -137,7 +137,9 @@ export class EntityView {
       const unitDef = e.kind === 'unit' ? UNITS[e.defId] : null;
       const modelName = e.kind === 'champion' ? CHAMPIONS[e.champ!.defId].model : unitDef?.model;
       height = (e.kind === 'champion' ? ROLE_HEIGHT.champion : ROLE_HEIGHT[e.role] ?? 1.5) * (unitDef?.modelScale ?? 1);
-      if (e.defId === 'aaren_turret') height = 1.4;
+      // Troops read small next to the structures at the default zoom: draw them 1.3× (champions 1.15×).
+      height *= e.kind === 'champion' ? 1.15 : 1.3;
+      if (e.defId === 'aaren_turret') height = 1.7;
       model = modelName ? this.assets.instantiate(modelName, height) : null;
       if (model) {
         root = model.root;
