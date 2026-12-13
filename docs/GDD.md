@@ -531,7 +531,6 @@ Player can start local match, build legal structures, recruit automatic waves, c
 - **Networking:** not a minor add-on; design authoritative state early, implement after offline loop.
 - **Art:** recognizable silhouettes matter more than oversized 3D models; test animation before scaling production.
 - **Building vulnerability (open):** in Castle Fight, enemy units attack your buildings, so where you place them is also a defensive choice. Here structures stay invulnerable, and placement only affects routing and tempo. Recommendation: playtest free placement first, then try a variant where army units (never champion abilities) can damage structures once that lane's inner gate has fallen.
-- **Talent complexity:** 96 bespoke talents is a large scope. The vertical slice implements only Vala's and Aaren's 16 talents; other champions get theirs as their kits enter production.
 - **Unresolved:** final title, exact character roster, online service, budget, and commercial intent. Defaults here are recommendations, not user-approved commitments.
 
 ## 17. Definition of success
