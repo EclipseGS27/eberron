@@ -108,9 +108,9 @@ add(unit({
 }));
 add(unit({
   id: 'rhodar_colossus', name: 'Rhodar-pattern Colossus', faction: 'karrnath', role: 'monster',
-  damageType: 'kinetic', damage: 88, hpMod: 0.15, bonusVsStructure: 0.6, construct: true, model: 'rhodar_colossus', modelScale: 1.75,
+  damageType: 'kinetic', damage: 84, hpMod: 0.05, bonusVsStructure: 0.35, construct: true, model: 'rhodar_colossus', modelScale: 1.75,
   ability: { kind: 'cleave_every', nth: 2, targets: 4, radius: 2.4 },
-  description: 'Monster (3 pop). +15% HP. Every second strike cleaves up to 4 targets. +60% damage to structures.',
+  description: 'Monster (3 pop). Every second strike cleaves up to 4 targets. +35% damage to structures.',
 }));
 
 // ── Talenta: Clans of Gatherhold ─────────────────────────────────────────────

@@ -114,7 +114,7 @@ export class World {
       split.isPickable = false;
       split.parent = ls;
       for (const [label, y] of [['N', o.y + CELL], ['S', o.y + 5 * CELL]] as const) {
-        const plane = MeshBuilder.CreatePlane('gridlabel', { size: 1.6 }, s);
+        const plane = MeshBuilder.CreatePlane('gridlabel', { size: 2 }, s);
         const tex = new DynamicTexture('gridlabelTex', { width: 64, height: 64 }, s, false);
         tex.hasAlpha = true;
         tex.drawText(label, null, 50, 'bold 48px serif', '#ffe9a0', 'transparent', true);
@@ -124,7 +124,8 @@ export class World {
         m.disableLighting = true;
         m.useAlphaFromDiffuseTexture = true;
         plane.material = m;
-        const lx = team === 0 ? o.x - 1.1 : o.x + GRID_CELLS * CELL + 1.1;
+        // On the lane-facing edge of the grid (the Nexus model hides the other side).
+        const lx = team === 0 ? o.x + GRID_CELLS * CELL + 1.1 : o.x - 1.1;
         plane.position.copyFrom(toWorld(lx, y, 0.08));
         plane.rotation.x = Math.PI / 2;
         plane.isPickable = false;

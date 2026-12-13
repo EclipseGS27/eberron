@@ -4,7 +4,7 @@ import { BUILDINGS, CHAMPIONS, FACTIONS, KEYSTONES, UNITS, factionBuildings, typ
 import * as C from '../sim/constants';
 import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, tierUnlockTime, upgradeCost, upgradeError } from '../sim/economy';
 import { incomePerSecond, popUsed } from '../sim/state';
-import { totalShield } from '../sim/combat';
+import { overtimeMult, totalShield } from '../sim/combat';
 import type { ArmorType, Building, Entity, MatchState, Player } from '../sim/types';
 import { audio } from './audio';
 import { icon } from './icons';
@@ -339,8 +339,7 @@ export class Hud {
     const sd = state.tick >= C.OVERTIME_START;
     this.els.dial.classList.toggle('sudden', sd);
     if (sd) {
-      const mult = 1 + Math.min(C.OVERTIME_MAX, C.OVERTIME_RAMP * ((state.tick - C.OVERTIME_START) / C.sec(60)));
-      this.els.clockSub.dataset.sd = `Sudden death ×${mult.toFixed(1)}`;
+      this.els.clockSub.dataset.sd = `×${+overtimeMult(state.tick).toFixed(2)} dmg`;
     }
     this.els.mbTime.textContent = fmtTime(state.tick);
     this.els.clockSub.textContent = now < this.waveFlashUntil ? this.waveFlashText : sd ? this.els.clockSub.dataset.sd! : state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;

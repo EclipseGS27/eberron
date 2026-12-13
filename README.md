@@ -103,7 +103,12 @@ The deviations were made during implementation and balancing. Each one is open f
 
 ## Balance status
 
-In 32 bot-vs-bot matches (normal difficulty), Karrnath wins about 62%. That figure is still being tuned.
+After the second playtest round (headless sims, `tools/simulate.ts` plus scripted strategy duels):
+
+- **Faction balance:** 48 bot-vs-bot matches on Normal: Karrnath 25, Talenta 23. On Hard 5–7, on Easy 8–4.
+- **Length:** bot matches average 12.3–13.3 minutes; about 6% reach the 16:00 limit.
+- **Counters:** no single build wins everything any more. Artillery beats Storm Riders and mixed Talenta, but Tyrant Beasts beat artillery. Colossus armies hold well but mostly win at the time limit.
+- **Champions:** Aaren and Ruehnar win about evenly (Aaren 14 of 24).
 
 ## Assets
 

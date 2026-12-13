@@ -224,16 +224,16 @@ export class FxView {
       }
       case 'structure_down': {
         const p = toWorld(ev.x, ev.y);
-        this.pillar(p.x, p.z, ev.kind === 'gate' ? 2.4 : 1.6, 18, '#ffb15a', 1.8, 0.55);
-        this.ring(p.x, p.z, 7, '#ffd27a', 1.4);
-        this.disc(p.x, p.z, 4, '#ff7b4a', 1.0, 0.4, false);
+        this.pillar(p.x, p.z, ev.kind === 'gate' ? 1.3 : 0.9, 9, '#ffb15a', 1.4, 0.32);
+        this.ring(p.x, p.z, 6, '#ffd27a', 1.2);
+        this.disc(p.x, p.z, 3, '#ff7b4a', 0.8, 0.3, false);
         break;
       }
       case 'keystone': {
         const p = toWorld(ev.x, ev.y);
         const c = ev.faction === 'karrnath' ? '#ff5a3a' : '#e8c070';
-        this.pillar(p.x, p.z, 3.2, 30, c, 2.4, 0.5);
-        this.pillar(p.x, p.z, 1.4, 40, '#fff2c8', 1.6, 0.6);
+        this.pillar(p.x, p.z, 1.8, 14, c, 2.0, 0.3);
+        this.pillar(p.x, p.z, 0.7, 20, '#fff2c8', 1.4, 0.45);
         this.ring(p.x, p.z, 8, c, 1.2);
         this.ring(p.x, p.z, 12, c, 2.0);
         break;

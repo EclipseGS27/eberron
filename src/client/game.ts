@@ -131,7 +131,7 @@ export class Game {
     this.centerOn(spawn.x + 8, spawn.y + 6);
     this.renderObserver = () => this.frame();
     world.scene.onBeforeRenderObservable.add(this.renderObserver);
-    this.hud.message(`Build production in your grid (top half → north lane, bottom half → south lane). Waves march every ${C.PULSE_TICKS / C.TICK_RATE}s.`);
+    this.hud.message(`Build troop structures in your grid: N rows feed the north lane, S rows the south (press a key twice to quick-build). Waves march every ${C.PULSE_TICKS / C.TICK_RATE}s.`);
   }
 
   // ── Loop ──────────────────────────────────────────────────────────────────
