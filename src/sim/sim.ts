@@ -2,7 +2,7 @@
 // Tick order: commands → income/construction → pulse spawns → statuses/zones → movement, targeting
 // and attacks → collision → projectiles/delayed effects → cleanup → objectives → win state.
 import { updateManifest } from './manifest';
-import { castAbility, orderAttack, orderMove, orderStop, pickTalent, skillUp, updateChampion, updateZones } from './champions';
+import { castAbility, orderAttack, orderMove, orderStop, orderRecall, pickTalent, skillUp, summonCommander, updateChampion, updateZones } from './champions';
 import { canTarget, tickStatuses } from './combat';
 import { activateKeystone, buyDoctrine, isPulseTick, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateIncome } from './economy';
 import { checkTimeCap, chooseAnchorBuff, updateAnchors } from './objectives';
@@ -69,6 +69,10 @@ function applyCommand(state: MatchState, hash: SpatialHash, cmd: Command): strin
       return activateKeystone(state, p, cmd.x, cmd.y);
     case 'anchor_buff':
       return chooseAnchorBuff(state, p.team, cmd.choice);
+    case 'recall':
+      return orderRecall(state, champ);
+    case 'summon_commander':
+      return summonCommander(state, p, champ);
     default:
       return 'unknown command';
   }
@@ -130,9 +134,10 @@ export function step(state: MatchState): void {
   updateDelayed(state, hash);
 
   // 7. Cleanup (champions persist while dead)
-  if (state.entities.some((e) => !e.alive && e.kind === 'unit')) {
+  // Dead troops and destroyed or sold player structures leave; champions, gates, towers and the Nexus stay.
+  if (state.entities.some((e) => !e.alive && (e.kind === 'unit' || e.structureType === 'building'))) {
     state.entities = state.entities.filter((e) => {
-      if (e.alive || e.kind === 'champion' || e.kind === 'structure') return true;
+      if (e.alive || e.kind === 'champion' || (e.kind === 'structure' && e.structureType !== 'building')) return true;
       state.entityById.delete(e.id);
       return false;
     });

@@ -11,13 +11,15 @@ import {
   runBotMatch,
   stateHash,
   step,
+  type MatchConfig,
   type MatchState,
 } from '../src/sim';
+import { CHAMPIONS } from '../src/content';
 import * as C from '../src/sim/constants';
 import { dealDamage, kill } from '../src/sim/combat';
 import { canPlace, defaultLane, isPulseTick } from '../src/sim/economy';
 import { BUILD_COLS, LANE_PATHS, LANE_Y, MAP_W, entryWaypoint, isBuildable } from '../src/sim/map';
-import { spawnUnit } from '../src/sim/state';
+import { popCap, spawnUnit } from '../src/sim/state';
 
 function newMatch(seed = 1): MatchState {
   return createMatch({
@@ -75,8 +77,9 @@ describe('simulation', () => {
         seen.add(e.id);
         if (e.kind === 'unit' && !e.summoned && e.escort === undefined) expect(isPulseTick(tick), `spawn of ${e.defId} at ${tick}`).toBe(true);
       }
-      expect(popUsed(s, 0)).toBeLessThanOrEqual(C.POP_CAP);
-      expect(popUsed(s, 1)).toBeLessThanOrEqual(C.POP_CAP);
+      // Housing raises the cap up to POP_MAX (a destroyed house can leave an army briefly over its new cap).
+      expect(popUsed(s, 0)).toBeLessThanOrEqual(C.POP_MAX);
+      expect(popUsed(s, 1)).toBeLessThanOrEqual(C.POP_MAX);
     }
   });
 
@@ -139,7 +142,7 @@ describe('simulation', () => {
   it('War-horn sends one extra troop per structure on the next wave', () => {
     const count = (reinforce: boolean) => {
       const s = newMatch(5);
-      s.players[0].buildings.push({ id: 999, defId: 'ossuary_forge', cellX: 0, cellY: 0, lane: 0, level: 0, startTick: 0, doneTick: 0, completed: true, paused: false, invested: 150, lastSpawnTick: 0 });
+      s.players[0].buildings.push({ id: 999, defId: 'ossuary_forge', cellX: 0, cellY: 0, lane: 0, level: 0, startTick: 0, doneTick: 0, completed: true, paused: false, invested: 150, lastSpawnTick: 0, queued: false, entityId: -1 });
       s.teams[0].reinforceNext = reinforce;
       while (s.players[0].stats.unitsSpawned === 0 && s.tick < C.PREP_TICKS + 5) step(s);
       return s.players[0].stats.unitsSpawned;
@@ -341,25 +344,28 @@ describe('troop spawn path', () => {
 });
 
 describe('champion progression', () => {
-  it('shares experience with nearby champions and pays gold for last hits only', () => {
+  it('shares experience and part of the bounty with nearby champions; a last hit pays in full', () => {
     const s = newMatch(3);
     const aaren = s.entityById.get(s.players[0].championEntity)!;
     aaren.x = 60;
     aaren.y = LANE_Y[0];
     const foe = spawnUnit(s, UNITS.clanspear, 1, 63, LANE_Y[0], 0);
     const gold = s.players[0].gold;
-    kill(s, foe); // killed by something else: experience but no gold
+    kill(s, foe); // killed by something else: experience and a share of the bounty
     expect(aaren.champ!.xp).toBeGreaterThan(0);
-    expect(s.players[0].gold).toBe(gold);
+    const share = s.players[0].gold - gold;
+    expect(share).toBeGreaterThan(0);
     const xp = aaren.champ!.xp;
     const far = spawnUnit(s, UNITS.clanspear, 1, 60 + C.XP_RADIUS + 5, LANE_Y[0], 0);
+    const before = s.players[0].gold;
     kill(s, far);
     expect(aaren.champ!.xp).toBe(xp);
+    expect(s.players[0].gold).toBe(before);
     const lastHit = spawnUnit(s, UNITS.clanspear, 1, 62, LANE_Y[0], 0);
     lastHit.hp = 1;
     dealDamage(s, aaren, lastHit, 50, 'arcane', { fromChampion: true });
     expect(lastHit.alive).toBe(false);
-    expect(s.players[0].gold).toBeGreaterThan(gold);
+    expect(s.players[0].gold - before).toBeGreaterThan(share);
     expect(s.players[0].stats.lastHits).toBe(1);
   });
 
@@ -388,5 +394,113 @@ describe('champion progression', () => {
     expect(champ.champ!.ranks).toEqual([3, 1, 1, 1]);
     expect(champ.champ!.skillPoints).toBe(0);
     expect(champ.champ!.talents[0]).toBe(1);
+  });
+});
+
+describe('playtest round 2', () => {
+  const match = (players: MatchConfig['players'], mode?: MatchConfig['mode']) => createMatch({ seed: 9, players, mode });
+  const kt = (bot = false): MatchConfig['players'] => [
+    { faction: 'karrnath', champion: 'aaren', isBot: bot },
+    { faction: 'talenta', champion: 'ruehnar', isBot: bot },
+  ];
+
+  it('puts each faction on its own home ground whatever the player order', () => {
+    const s = match([kt()[1], kt()[0]]);
+    expect(s.players[0].faction).toBe('talenta');
+    expect(s.players[0].team).toBe(1); // the eastern camp
+    expect(s.players[1].team).toBe(0); // the western flagstones
+    const nexus = s.entities.find((e) => e.structureType === 'nexus' && e.team === 1)!;
+    expect(nexus.faction).toBe('talenta');
+    const champ = s.entityById.get(s.players[0].championEntity)!;
+    expect(champ.x).toBeGreaterThan(MAP_W / 2);
+  });
+
+  it('queues a structure placed without the gold, and starts it once paid for', () => {
+    const s = match(kt());
+    const p = s.players[0];
+    p.gold = 50;
+    queueCommand(s, { type: 'build', player: 0, defId: 'ossuary_forge', cellX: 10, cellY: 2, lane: 0 });
+    step(s);
+    expect(p.buildings).toHaveLength(1);
+    expect(p.buildings[0].queued).toBe(true);
+    expect(p.gold).toBe(50);
+    p.gold = 400;
+    step(s);
+    expect(p.buildings[0].queued).toBe(false);
+    expect(p.gold).toBe(250);
+    expect(s.entityById.get(p.buildings[0].entityId)?.structureType).toBe('building');
+  });
+
+  it('raises the army cap with housing', () => {
+    const s = match(kt());
+    const p = s.players[0];
+    expect(popCap(p)).toBe(C.POP_CAP);
+    queueCommand(s, { type: 'build', player: 0, defId: 'legion_barracks', cellX: 10, cellY: 2, lane: 0 });
+    for (let i = 0; i < C.sec(5); i++) step(s);
+    expect(popCap(p)).toBe(C.POP_CAP + C.POP_PER_HOUSE);
+  });
+
+  it('lets enemies destroy a player structure once an inner gate is down, paying a bounty', () => {
+    const s = match(kt());
+    const p = s.players[0];
+    queueCommand(s, { type: 'build', player: 0, defId: 'ossuary_forge', cellX: 10, cellY: 2, lane: 0 });
+    step(s);
+    const body = s.entityById.get(p.buildings[0].entityId)!;
+    dealDamage(s, null, body, 1e6, 'siege');
+    expect(body.alive).toBe(true); // walls up: out of reach
+    const inner = s.entities.find((e) => e.structureType === 'gate' && e.team === p.team && e.gateOrder === 1 && e.gateLane === 0)!;
+    const outer = s.entities.find((e) => e.structureType === 'gate' && e.team === p.team && e.gateOrder === 0 && e.gateLane === 0)!;
+    kill(s, outer);
+    kill(s, inner);
+    const foeGold = s.players[1].gold;
+    dealDamage(s, null, body, 1e6, 'siege');
+    expect(body.alive).toBe(false);
+    expect(p.buildings).toHaveLength(0);
+    expect(s.players[1].gold).toBeGreaterThan(foeGold);
+  });
+
+  it('recalls the champion to the shrine, and damage interrupts it', () => {
+    const s = match(kt());
+    const champ = s.entityById.get(s.players[0].championEntity)!;
+    champ.x = 70;
+    champ.y = 30;
+    champ.champ!.invulnerableUntil = 0;
+    queueCommand(s, { type: 'recall', player: 0 });
+    step(s);
+    step(s);
+    dealDamage(s, null, champ, 10, 'kinetic');
+    for (let i = 0; i < C.RECALL_TICKS + 2; i++) step(s);
+    expect(champ.x).toBeCloseTo(70, 0);
+    queueCommand(s, { type: 'recall', player: 0 });
+    for (let i = 0; i < C.RECALL_TICKS + 3; i++) step(s);
+    expect(champ.x).toBeLessThan(20);
+  });
+
+  it('Commander mode: the champion is bought, stronger, and stays down until bought again', () => {
+    const s = match(kt(), 'commander');
+    const p = s.players[0];
+    const champ = s.entityById.get(p.championEntity)!;
+    expect(champ.alive).toBe(false);
+    for (let i = 0; i < 40; i++) step(s);
+    expect(champ.alive).toBe(false);
+    p.gold = 1000;
+    queueCommand(s, { type: 'summon_commander', player: 0 });
+    step(s);
+    expect(champ.alive).toBe(true);
+    expect(p.gold).toBeLessThan(1000);
+    expect(champ.maxHp).toBeGreaterThan(CHAMPIONS.aaren.hp * 1.5);
+    kill(s, champ);
+    for (let i = 0; i < C.sec(40); i++) step(s);
+    expect(champ.alive).toBe(false);
+  });
+
+  it('marching troops never walk back to a waypoint they already passed', () => {
+    const s = match(kt());
+    const path = LANE_PATHS[0][0];
+    const u = spawnUnit(s, UNITS.undying_legionary, 0, path[4].x + 6, path[4].y, 0);
+    u.wp = 4;
+    const x0 = u.x;
+    for (let i = 0; i < 20; i++) step(s);
+    expect(u.x).toBeGreaterThan(x0);
   });
 });

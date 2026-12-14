@@ -1,5 +1,6 @@
 // Damage, healing, shields, statuses, targeting rules and deaths.
 import { PLANES } from '../content/planes';
+import { BUILDINGS } from '../content/buildings';
 import * as C from './constants';
 import { planeMod } from './manifest';
 import { LANE_HALF_WIDTH } from './map';
@@ -125,6 +126,8 @@ export function structureExposed(state: MatchState, s: Entity): boolean {
     case 'tower':
       return !isGateUp(state, s.team, s.gateLane!, s.gateOrder!);
     case 'nexus':
+    case 'building':
+      // A player's structures stand behind the walls: open to attack once enemies can get into the base.
       return anyInnerGateDown(state, s.team);
     default:
       return false;
@@ -187,6 +190,7 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
     amount -= absorbed;
   }
   target.hp -= amount;
+  if (target.champ && amount > 0) target.champ.recallStart = -1; // damage interrupts a recall
   target.lastHitTick = state.tick;
   target.lastCombatTick = state.tick;
   const owner = opts.owner ?? (source ? source.owner : -1);
@@ -257,20 +261,49 @@ function rewardDeath(state: MatchState, e: Entity, lastHit: number): void {
   } else if (e.structureType === 'gate' || e.structureType === 'tower') {
     for (const c of state.entities) if (c.kind === 'champion' && c.team !== e.team) grantXp(state, c, C.XP_STRUCTURE);
     return;
+  } else if (e.structureType === 'building') {
+    xp = C.XP_STRUCTURE / 2;
   }
-  if (xp > 0) {
-    for (const c of state.entities) {
-      if (c.kind !== 'champion' || !c.alive || c.team === e.team) continue;
-      if (D.hypot(c.x - e.x, c.y - e.y) <= C.XP_RADIUS) grantXp(state, c, xp);
-    }
-  }
+  // Experience for every enemy champion close by; gold for the last hit, and a share for simply being close
+  // (farming should reward fighting beside your waves, not frame-perfect timing).
+  const paid = new Set<number>();
   if (gold > 0 && lastHit >= 0 && state.players[lastHit].team !== e.team) {
     const p = state.players[lastHit];
     p.gold += gold;
     p.stats.goldEarned += gold;
     p.stats.lastHits++;
+    paid.add(lastHit);
     state.events.push({ t: 'bounty', player: lastHit, gold, x: e.x, y: e.y });
   }
+  for (const c of state.entities) {
+    if (c.kind !== 'champion' || !c.alive || c.team === e.team) continue;
+    if (D.hypot(c.x - e.x, c.y - e.y) > C.XP_RADIUS) continue;
+    if (xp > 0) grantXp(state, c, xp);
+    const share = Math.round(gold * C.NEARBY_KILL_GOLD);
+    if (share > 0 && !paid.has(c.owner)) {
+      paid.add(c.owner);
+      const p = state.players[c.owner];
+      p.gold += share;
+      p.stats.goldEarned += share;
+      state.events.push({ t: 'bounty', player: c.owner, gold: share, x: e.x, y: e.y });
+    }
+  }
+}
+
+/** A player structure was destroyed: it comes off the owner's base and pays a bounty to the side that broke it. */
+function loseBuilding(state: MatchState, e: Entity): void {
+  const owner = state.players[e.owner];
+  const b = owner?.buildings.find((x) => x.id === e.buildingId);
+  if (!owner || !b) return;
+  owner.buildings.splice(owner.buildings.indexOf(b), 1);
+  b.entityId = -1;
+  const bounty = Math.round(BUILDINGS[b.defId].cost * C.BUILDING_BOUNTY);
+  for (const p of state.players) {
+    if (p.team === e.team) continue;
+    p.gold += bounty;
+    p.stats.goldEarned += bounty;
+  }
+  state.events.push({ t: 'building_lost', player: owner.index, defId: b.defId, x: e.x, y: e.y, bounty });
 }
 
 export function kill(state: MatchState, e: Entity, lastHit = -1): void {
@@ -313,10 +346,18 @@ export function kill(state: MatchState, e: Entity, lastHit = -1): void {
     ch.order = { type: 'idle' };
     ch.queue = [];
     ch.anchorChannelStart = -1;
+    ch.recallStart = -1;
     ch.spearUntil = 0;
+    // Commander mode: a fallen commander stays down until it is summoned again.
+    const owner = state.players[e.owner];
+    if (owner?.commander) {
+      owner.commanderReadyAt = ch.respawnAt;
+      ch.respawnAt = Infinity;
+    }
     e.statuses = [];
     e.shields = [];
   } else if (e.kind === 'structure') {
+    if (e.structureType === 'building') loseBuilding(state, e);
     if (e.structureType === 'gate' || e.structureType === 'tower') chipNexus(state, e);
     if (e.structureType === 'gate') {
       state.teams[e.team].gatesLost++;

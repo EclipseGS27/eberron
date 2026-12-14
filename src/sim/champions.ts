@@ -5,21 +5,22 @@ import * as C from './constants';
 import { addShield, addStatus, attackSpeedMult, canTarget, dealDamage, edgeDistance, heal, isStunned, kill, moveSpeedMult } from './combat';
 import { BASE_LINE, CHAMPION_SPAWN, LANE_Y, clampToMap, inBase } from './map';
 import type { SpatialHash } from './spatial';
-import { spawnUnit } from './state';
-import type { Entity, Lane, MatchState, Team, Vec2 } from './types';
+import { championDamagePower, spawnUnit } from './state';
+import type { Entity, Lane, MatchState, Player, Team, Vec2 } from './types';
 import * as D from './dmath';
 
 export function abilityPower(e: Entity): number {
-  return 1 + 0.03 * (e.champ!.level - 1);
+  return (1 + 0.03 * (e.champ!.level - 1)) * championDamagePower(e.champ!.power ?? 1);
 }
 
 function applyLevelStats(e: Entity): void {
   const def = CHAMPIONS[e.champ!.defId];
   const lv = e.champ!.level - 1;
+  const power = e.champ!.power ?? 1;
   const ratio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
-  e.maxHp = Math.round(def.hp * (1 + C.HP_PER_LEVEL * lv));
+  e.maxHp = Math.round(def.hp * (1 + C.HP_PER_LEVEL * lv) * power);
   e.hp = e.alive ? Math.max(1, e.maxHp * ratio) : 0;
-  e.damage = def.damagePerHit * (1 + C.DAMAGE_PER_LEVEL * lv);
+  e.damage = def.damagePerHit * (1 + C.DAMAGE_PER_LEVEL * lv) * championDamagePower(power);
 }
 
 // ── Experience, ranks and talents ───────────────────────────────────────────
@@ -179,7 +180,24 @@ export function updateChampion(state: MatchState, hash: SpatialHash, e: Entity):
   if (e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + regen * C.DT);
 
   updateGriffon(state, e);
-  if (isStunned(e)) return;
+  if (isStunned(e)) {
+    ch.recallStart = -1;
+    return;
+  }
+  if (ch.recallStart >= 0) {
+    // Recalling: stand still until the channel completes, then return to the shrine.
+    if (state.tick - ch.recallStart >= C.RECALL_TICKS) {
+      const home = CHAMPION_SPAWN[e.team];
+      ch.recallStart = -1;
+      e.x = e.px = home.x;
+      e.y = e.py = home.y;
+      ch.griffon.x = home.x - 1;
+      ch.griffon.y = home.y - 1;
+      setIdle(e);
+      state.events.push({ t: 'impact', x: home.x, y: home.y, radius: 1.6, kind: 'recall', team: e.team });
+    }
+    return;
+  }
 
   const spear = spearActive(state, e);
   const def = CHAMPIONS[ch.defId];
@@ -307,6 +325,7 @@ function updateGriffon(state: MatchState, e: Entity): void {
 
 export function orderMove(state: MatchState, e: Entity, x: number, y: number, queue: boolean): void {
   const ch = e.champ!;
+  ch.recallStart = -1;
   const p = { x, y };
   clampToMap(p, 1);
   if (queue && ch.order.type === 'move') {
@@ -319,6 +338,7 @@ export function orderMove(state: MatchState, e: Entity, x: number, y: number, qu
 }
 
 export function orderAttack(e: Entity, targetId: number): void {
+  e.champ!.recallStart = -1;
   e.champ!.order = { type: 'attack', targetId };
   e.champ!.queue = [];
   e.targetId = targetId;
@@ -326,7 +346,46 @@ export function orderAttack(e: Entity, targetId: number): void {
 
 export function orderStop(e: Entity): void {
   e.champ!.queue = [];
+  e.champ!.recallStart = -1;
   setIdle(e);
+}
+
+/** Recall: channel for a few seconds (damage, stuns and new orders cancel it), then return to the shrine. */
+export function orderRecall(state: MatchState, e: Entity): string | null {
+  const ch = e.champ!;
+  if (!e.alive) return 'champion is dead';
+  if (ch.recallStart >= 0) return 'already recalling';
+  if (isStunned(e)) return 'stunned';
+  ch.queue = [];
+  setIdle(e);
+  ch.recallStart = state.tick;
+  state.events.push({ t: 'telegraph', x: e.x, y: e.y, radius: 1.2, ticks: C.RECALL_TICKS, team: e.team, kind: 'recall' });
+  return null;
+}
+
+/** Gold to summon (or re-summon) a Commander-mode champion. */
+export function commanderCost(e: Entity): number {
+  return C.COMMANDER_COST + C.COMMANDER_COST_PER_LEVEL * (e.champ!.level - 1);
+}
+
+export function summonError(state: MatchState, p: Player, e: Entity): string | null {
+  if (!p.commander) return 'not a commander match';
+  if (e.alive) return 'already in the field';
+  if (state.tick < p.commanderReadyAt) return 'regrouping';
+  if (p.gold < commanderCost(e)) return 'not enough gold';
+  return null;
+}
+
+/** Commander mode: pay to bring the champion onto the field at the shrine. */
+export function summonCommander(state: MatchState, p: Player, e: Entity): string | null {
+  const err = summonError(state, p, e);
+  if (err) return err;
+  const cost = commanderCost(e);
+  p.gold -= cost;
+  p.stats.goldSpent += cost;
+  respawn(state, e);
+  state.events.push({ t: 'commander', player: p.index, x: e.x, y: e.y });
+  return null;
 }
 
 // ── Abilities ───────────────────────────────────────────────────────────────
@@ -337,6 +396,7 @@ export function castAbility(state: MatchState, hash: SpatialHash, e: Entity, slo
   if (!e.alive) return 'champion is dead';
   if (slot < 0 || slot > 3) return 'invalid slot';
   if (ch.cooldowns[slot] > 0) return 'on cooldown';
+  ch.recallStart = -1;
   if (ch.ranks[slot] <= 0) return slot === 3 ? `ultimate is learned at level ${C.ULT_RANK_LEVELS[0]}` : 'not learned';
   if (isStunned(e)) return 'stunned';
   const def = CHAMPIONS[ch.defId];
@@ -608,7 +668,13 @@ export function updateZones(state: MatchState, hash: SpatialHash): void {
           if (pulse) addShield(state, o, 'tapestry_array', z.amount, C.sec(3), z.owner);
           break;
         case 'overclock':
-          if (o.kind === 'unit' && o.faction === 'karrnath') addStatus(o, { key: 'overclock', until: z.until, attackSpeed: 0.25, moveSpeed: z.amount > 0 ? 0.15 : 0 });
+          if (o.kind === 'unit') {
+            addStatus(o, { key: 'overclock', until: z.until, attackSpeed: 0.45, damageOut: 0.25, moveSpeed: 0.2 });
+            if (!z.touched.includes(o.id)) {
+              z.touched.push(o.id);
+              addShield(state, o, 'overclock', 120, z.until - state.tick, z.owner);
+            }
+          }
           break;
       }
     });

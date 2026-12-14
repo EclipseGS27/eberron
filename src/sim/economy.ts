@@ -1,11 +1,11 @@
 // Construction, upgrades, tiers, income and reinforcement pulses.
 import { BUILDINGS, DOCTRINES, KEYSTONES, UNITS } from '../content';
 import * as C from './constants';
-import { addShield, dealDamage } from './combat';
+import { addShield, addStatus, dealDamage } from './combat';
 import { CELL, GRID_ORIGIN, LANE_SPLIT_Y, LANE_Y, cellCenter, isBuildable } from './map';
 import { nextRandom } from './rng';
 import type { SpatialHash } from './spatial';
-import { incomePerSecond, popUsed, spawnUnit } from './state';
+import { incomePerSecond, popCap, popUsed, spawnBuildingEntity, spawnUnit } from './state';
 import type { Building, Entity, Lane, MatchState, Player } from './types';
 
 export function buildingAt(p: Player, cx: number, cy: number): Building | undefined {
@@ -52,9 +52,30 @@ export function buildError(state: MatchState, p: Player, defId: string, cx: numb
     if (state.tick < C.KEYSTONE_TIME) return `keystone available at ${Math.floor(C.KEYSTONE_TIME / C.sec(60))}:${String(Math.floor((C.KEYSTONE_TIME % C.sec(60)) / C.TICK_RATE)).padStart(2, '0')}`;
     if (p.buildings.some((b) => BUILDINGS[b.defId].kind === 'keystone')) return 'keystone already built';
   }
+  if (def.kind === 'keystone' && p.buildings.some((b) => b.queued && BUILDINGS[b.defId].kind === 'keystone')) return 'keystone already queued';
   if (p.gold < def.cost) return 'not enough gold';
   if (!canPlace(p, defId, cx, cy)) return 'invalid placement';
   return null;
+}
+
+/** Why a structure can't be queued here (placed now, built once the gold is there), or null. */
+export function queueError(state: MatchState, p: Player, defId: string, cx: number, cy: number): string | null {
+  const err = buildError(state, p, defId, cx, cy);
+  if (err !== 'not enough gold') return err;
+  if (!canPlace(p, defId, cx, cy)) return 'invalid placement';
+  if (p.buildings.filter((b) => b.queued).length >= C.BUILD_QUEUE_MAX) return 'build queue full';
+  return null;
+}
+
+/** Start construction: spend the gold and raise the structure entity enemies can attack. */
+function startBuilding(state: MatchState, p: Player, b: Building): void {
+  const def = BUILDINGS[b.defId];
+  spend(p, def.cost);
+  b.queued = false;
+  b.invested = def.cost;
+  b.startTick = state.tick;
+  b.doneTick = state.tick + C.BUILD_TIME[def.tier];
+  b.entityId = spawnBuildingEntity(state, p, b).id;
 }
 
 export function armoryCost(level: number): number {
@@ -89,15 +110,18 @@ export function processEconomyCommand(state: MatchState, cmd: Extract<import('./
   const p = state.players[cmd.player];
   switch (cmd.type) {
     case 'build': {
-      const err = buildError(state, p, cmd.defId, cmd.cellX, cmd.cellY);
+      // Short of gold: the structure is queued on the spot and starts once it can be paid for.
+      const err = queueError(state, p, cmd.defId, cmd.cellX, cmd.cellY);
       if (err) return err;
       const def = BUILDINGS[cmd.defId];
-      spend(p, def.cost);
-      p.buildings.push({
+      const b: Building = {
         id: state.nextId++, defId: def.id, cellX: cmd.cellX, cellY: cmd.cellY, lane: cmd.lane === 1 ? 1 : 0, level: 0,
-        startTick: state.tick, doneTick: state.tick + C.BUILD_TIME[def.tier], completed: false, paused: false,
-        invested: def.cost, lastSpawnTick: -1,
-      });
+        startTick: state.tick, doneTick: state.tick, completed: false, paused: false,
+        invested: 0, lastSpawnTick: -1, queued: true, entityId: -1,
+      };
+      p.buildings.push(b);
+      // Only start now if nothing queued earlier is still waiting (the queue keeps its order).
+      if (p.gold >= def.cost && !p.buildings.some((x) => x.queued && x !== b)) startBuilding(state, p, b);
       return null;
     }
     case 'sell': {
@@ -107,7 +131,7 @@ export function processEconomyCommand(state: MatchState, cmd: Extract<import('./
       const refund = b.completed ? Math.floor(b.invested * C.SELL_REFUND) : b.invested; // cancel = full refund
       p.gold += refund;
       p.stats.goldSpent -= refund;
-      p.buildings.splice(i, 1);
+      removeBuilding(state, p, b);
       return null;
     }
     case 'upgrade': {
@@ -185,20 +209,20 @@ export function keystoneError(state: MatchState, p: Player): string | null {
   return null;
 }
 
-const WORM_LENGTH = 12;
-const WORM_HALF_WIDTH = 1.4;
+const WORM_LENGTH = 16;
+const WORM_HALF_WIDTH = 2;
 
 export function activateKeystone(state: MatchState, p: Player, x: number, y: number): string | null {
   const err = keystoneError(state, p);
   if (err) return err;
   const ks = KEYSTONES[p.faction];
   const fast = p.doctrines.includes('k_overclock') || p.doctrines.includes('t_worm');
-  p.keystoneReadyAt = state.tick + C.sec(ks.cooldown - (p.doctrines.includes('t_worm') ? 45 : fast ? 30 : 0));
+  p.keystoneReadyAt = state.tick + C.sec(ks.cooldown - (fast ? 20 : 0));
   if (p.faction === 'karrnath') {
     const proto = p.doctrines.includes('k_overclock');
     state.zones.push({
       id: state.nextId++, kind: 'overclock', team: p.team, owner: p.index, sourceId: -1, x, y, radius: ks.radius,
-      start: state.tick, until: state.tick + C.sec(proto ? 12 : 8), amount: proto ? 1 : 0, touched: [], nextPulse: 0,
+      start: state.tick, until: state.tick + C.sec(proto ? 14 : 10), amount: 1, touched: [], nextPulse: 0,
     });
     state.events.push({ t: 'impact', x, y, radius: ks.radius, kind: 'overclock', team: p.team });
     state.events.push({ t: 'keystone', team: p.team, faction: p.faction, x, y });
@@ -208,7 +232,7 @@ export function activateKeystone(state: MatchState, p: Player, x: number, y: num
     state.events.push({ t: 'line', x1: x - WORM_LENGTH / 2, y1: y, x2: x + WORM_LENGTH / 2, y2: y, width: WORM_HALF_WIDTH * 2, kind: 'worm_warning', team: p.team });
     state.delayed.push({
       id: state.nextId++, at: state.tick + C.sec(1), team: p.team, sourceId: -1, owner: p.index, x, y, radius: 0,
-      damage: p.doctrines.includes('t_worm') ? 450 : 260, damageType: 'kinetic', kind: 'worm', fromChampion: false, isAbility: false, hitsStructures: false,
+      damage: p.doctrines.includes('t_worm') ? 650 : 420, damageType: 'kinetic', kind: 'worm', fromChampion: false, isAbility: false, hitsStructures: false,
     });
   }
   return null;
@@ -232,6 +256,7 @@ export function resolveWorms(state: MatchState, hash: SpatialHash): void {
       dealDamage(state, null, o, d.damage, d.damageType, { owner: d.owner, ability: o.kind === 'champion' });
       const elite = o.kind === 'champion' || o.role === 'vanguard' || o.role === 'monster';
       if (o.alive && !elite) o.x += push * 3;
+      if (o.alive) addStatus(o, { key: 'worm_stun', until: state.tick + C.sec(1.5), stun: true });
     }
     state.events.push({ t: 'line', x1: d.x - len / 2, y1: d.y, x2: d.x + len / 2, y2: d.y, width: half * 2, kind: 'worm', team: d.team });
   }
@@ -246,9 +271,28 @@ export function updateIncome(state: MatchState): void {
   }
 }
 
+/** Take a structure off the map (sold, cancelled or destroyed). */
+export function removeBuilding(state: MatchState, p: Player, b: Building): void {
+  const i = p.buildings.indexOf(b);
+  if (i >= 0) p.buildings.splice(i, 1);
+  const e = b.entityId >= 0 ? state.entityById.get(b.entityId) : undefined;
+  if (e && e.alive) {
+    e.alive = false;
+    e.hp = 0;
+  }
+  b.entityId = -1;
+}
+
 export function updateConstruction(state: MatchState): void {
   for (const p of state.players) {
+    // The build queue, in order: start the next structure as soon as there is gold for it.
     for (const b of p.buildings) {
+      if (!b.queued) continue;
+      if (p.gold < BUILDINGS[b.defId].cost) break;
+      startBuilding(state, p, b);
+    }
+    for (const b of p.buildings) {
+      if (b.queued) continue;
       if (!b.completed && state.tick >= b.doneTick) {
         b.completed = true;
         state.events.push({ t: 'building_done', player: p.index, buildingId: b.id });
@@ -272,6 +316,7 @@ export function runPulse(state: MatchState): void {
   state.teams[0].reinforceNext = state.teams[1].reinforceNext = false;
   for (const p of state.players) {
     let pop = popUsed(state, p.index);
+    const cap = popCap(p);
     for (const b of p.buildings) {
       const def = BUILDINGS[b.defId];
       if (def.kind !== 'production' || !b.completed || b.paused) continue;
@@ -279,7 +324,7 @@ export function runPulse(state: MatchState): void {
       const pos = cellCenter(p.team, b.cellX, b.cellY, def.size);
       const count = u.perPulse + (bonus[p.team] ? 1 : 0);
       for (let i = 0; i < count; i++) {
-        if (pop + u.pop > C.POP_CAP) {
+        if (pop + u.pop > cap) {
           p.stats.capSkipped++;
           continue; // skipped, not banked
         }

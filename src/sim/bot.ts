@@ -1,10 +1,11 @@
 // Skirmish bot. Reads match state and emits ordinary commands; it never mutates state directly,
 // so the same validation applies to bots and humans.
-import { skillUpError } from './champions';
+import { skillUpError, summonError } from './champions';
 import { BUILDINGS, CHAMPIONS, KEYSTONES, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from './constants';
 import { canTarget } from './combat';
 import { armoryCost, armoryError, buildError, canPlace, keystoneError, tierUnlockCost, upgradeError } from './economy';
+import { popCap, popUsed } from './state';
 import { BUILD_COLS, BUILD_ROWS, CELL, CHAMPION_SPAWN, GATE_X, GRID_ORIGIN, LANE_Y, MAP_W, MID_X, inBase } from './map';
 
 const BOT_MAX_BUILDINGS = 10;
@@ -31,13 +32,26 @@ const PROFILES: Record<BotDifficulty, DifficultyProfile> = {
   hard: { econEvery: C.sec(0.5), champEvery: C.sec(0.2), castChance: 1, incomeTarget: 3, upgrades: true, keystone: true, tier1Cap: 3, t2After: 2, t3After: 2 },
 };
 
+/** Which parts of a side the bot plays. A full bot plays all of them; in Duo it partners a person (builder or
+ * champion), and in Commander mode a champion-only bot steers the person's own commander. */
+export interface BotRoles {
+  economy: boolean;
+  champion: boolean;
+  /** Pick talents (off when a person picks them). */
+  talents: boolean;
+}
+
+export const FULL_BOT: BotRoles = { economy: true, champion: true, talents: true };
+
 export class Bot {
   private rng: Rng;
   private profile: DifficultyProfile;
   private retreating = false;
   private lastMove = { x: -999, y: -999 };
+  /** Lane the champion should favour (a person's call in Commander and Duo modes), or null to choose. */
+  laneHint: Lane | null = null;
 
-  constructor(public readonly player: number, seed: number, private readonly difficulty: BotDifficulty) {
+  constructor(public readonly player: number, seed: number, private readonly difficulty: BotDifficulty, readonly roles: BotRoles = FULL_BOT) {
     this.rng = new Rng((seed ^ ((player + 1) * 7919)) | 0);
     this.profile = PROFILES[difficulty];
   }
@@ -46,9 +60,25 @@ export class Bot {
     const out: Command[] = [];
     const p = state.players[this.player];
     const offset = this.player * 7;
-    if ((state.tick + offset) % this.profile.econEvery === 0) this.economy(state, p, out);
-    if ((state.tick + offset) % this.profile.champEvery === 0) this.champion(state, p, out);
+    if ((state.tick + offset) % this.profile.econEvery === 0) {
+      if (this.roles.economy) this.economy(state, p, out);
+      else if (this.roles.champion) this.progression(state, p, out);
+    }
+    if (this.roles.champion && (state.tick + offset) % this.profile.champEvery === 0) this.champion(state, p, out);
     return out;
+  }
+
+  /** Talents (when the bot picks them) and skill points. */
+  private progression(state: MatchState, p: Player, out: Command[]): void {
+    const champ = state.entityById.get(p.championEntity)!;
+    const ch = champ.champ!;
+    if (this.roles.talents && ch.talentPending >= 0) out.push({ type: 'talent_pick', player: this.player, choice: this.rng.next() < 0.5 ? 0 : 1 });
+    // Skill points: the ultimate whenever it can rank, otherwise the lowest-ranked basic ability.
+    if (ch.skillPoints > 0) {
+      const order = [3, ...[0, 1, 2].sort((a, b) => ch.ranks[a] - ch.ranks[b] || a - b)];
+      const slot = order.find((sl) => !skillUpError(champ, sl));
+      if (slot !== undefined) out.push({ type: 'skill_up', player: this.player, slot });
+    }
   }
 
   // ── Economy ──────────────────────────────────────────────────────────────
@@ -56,13 +86,12 @@ export class Bot {
   private economy(state: MatchState, p: Player, out: Command[]): void {
     const me = this.player;
     const champ = state.entityById.get(p.championEntity)!;
-    const ch = champ.champ!;
-    if (ch.talentPending >= 0) out.push({ type: 'talent_pick', player: me, choice: this.rng.next() < 0.5 ? 0 : 1 });
-    // Skill points: the ultimate whenever it can rank, otherwise the lowest-ranked basic ability.
-    if (ch.skillPoints > 0) {
-      const order = [3, ...[0, 1, 2].sort((a, b) => ch.ranks[a] - ch.ranks[b] || a - b)];
-      const slot = order.find((s) => !skillUpError(champ, s));
-      if (slot !== undefined) out.push({ type: 'skill_up', player: me, slot });
+    if (this.roles.champion) this.progression(state, p, out);
+    // Commander mode: (re)summon the commander once a small army stands.
+    const prodCount = p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'production' && !b.queued).length;
+    if (p.commander && !champ.alive && prodCount >= 2 && !summonError(state, p, champ)) {
+      out.push({ type: 'summon_commander', player: me });
+      return;
     }
     const doctrine = this.pickDoctrine(p);
     if (doctrine) out.push({ type: 'doctrine_buy', player: me, id: doctrine });
@@ -82,10 +111,17 @@ export class Bot {
     const defs = factionBuildings(p.faction);
     const lane = this.pickLane(state, p);
     // The base has room for far more, but the bot settles at a compact army base and then spends on upgrades.
-    const slot = p.buildings.length < BOT_MAX_BUILDINGS ? this.freeSlot(p, lane) : null;
+    const slot = p.buildings.filter((b) => BUILDINGS[b.defId].kind !== 'housing').length < BOT_MAX_BUILDINGS || popUsed(state, me) >= popCap(p) - 8 ? this.freeSlot(p, lane) : null;
     const keystone = defs.find((d) => d.kind === 'keystone')!;
     if (this.profile.keystone && slot && !buildError(state, p, keystone.id, slot.x, slot.y)) {
       out.push({ type: 'build', player: me, defId: keystone.id, cellX: slot.x, cellY: slot.y, lane });
+      return;
+    }
+    // Near the army cap: raise it with housing before adding more production.
+    const houses = p.buildings.filter((b) => BUILDINGS[b.defId].kind === 'housing').length;
+    if (slot && popUsed(state, me) >= popCap(p) - 8 && popCap(p) < C.POP_MAX && houses < 5) {
+      const house = defs.find((d) => d.kind === 'housing')!;
+      if (p.gold >= house.cost && !buildError(state, p, house.id, slot.x, slot.y)) out.push({ type: 'build', player: me, defId: house.id, cellX: slot.x, cellY: slot.y, lane });
       return;
     }
     if (slot) {
@@ -302,6 +338,7 @@ export class Bot {
   }
 
   private championLane(state: MatchState, e: Entity): Lane {
+    if (this.laneHint !== null) return this.laneHint;
     const threat = [this.laneThreat(state, e.team, 0), this.laneThreat(state, e.team, 1)];
     if (Math.max(...threat) >= 6) return threat[0] >= threat[1] ? 0 : 1;
     const own = [0, 0];

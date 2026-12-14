@@ -39,7 +39,17 @@ export const KEYSTONE_TIME = sec(7 * 60);
 export const BUILD_TIME = [0, sec(4), sec(6), sec(9)];
 export const SELL_REFUND = 0.6;
 export const GATE_BOUNTY = 90;
-export const POP_CAP = 60;
+/** Army population: the base cap, raised by housing structures (Legion Barracks / Clan Longhouse) up to POP_MAX. */
+export const POP_CAP = 50;
+export const POP_PER_HOUSE = 10;
+export const POP_MAX = 100;
+/** Queued structures waiting for gold, per player. */
+export const BUILD_QUEUE_MAX = 6;
+/** Player structures can be attacked once enemies are inside the base. HP = base + per gold of cost. */
+export const BUILDING_HP_BASE = 450;
+export const BUILDING_HP_PER_GOLD = 2.2;
+/** A destroyed enemy structure pays this share of its cost to the side that broke it. */
+export const BUILDING_BOUNTY = 0.3;
 export const UPGRADE_COST_FRACTION = 0.6;
 export const UPGRADE_BONUS = 0.12;
 export const MAX_UPGRADE = 2;
@@ -79,6 +89,9 @@ export const XP_CHAMPION_KILL = 120; // + 30 per victim level
 export const XP_STRUCTURE = 160; // a gate or tower: every enemy champion on the map
 export const LAST_HIT_GOLD_BASE = 4;
 export const LAST_HIT_GOLD_PER_HP = 1 / 60; // a 300 HP infantryman pays 9
+/** Simpler farming: an enemy troop dying near your champion pays this share of its bounty even without the last hit.
+ * The champion's own last hit (or its summons') pays the full bounty. */
+export const NEARBY_KILL_GOLD = 0.5;
 export const CHAMPION_BOUNTY = 60; // + 10 per victim level
 export const HP_PER_LEVEL = 0.07;
 export const DAMAGE_PER_LEVEL = 0.06;
@@ -98,6 +111,14 @@ export const RESPAWN_CAP = 20;
 export const SPAWN_INVULN = sec(3);
 export const ABILITY_VS_CHAMPION = 0.7;
 export const CHAMPION_BASIC_VS_GATE = 0.5;
+/** Recall: channel this long (any damage cancels it), then return to the shrine. */
+export const RECALL_TICKS = sec(3);
+/** Commander mode: the champion is summoned with gold and fights on its own; it is much stronger to make up for it. */
+export const COMMANDER_COST = 300;
+export const COMMANDER_COST_PER_LEVEL = 25; // re-summoning a higher-level commander costs more
+export const COMMANDER_POWER = 1.7;
+/** Duo mode: one player steers the champion, the other builds, so champions carry far more weight. */
+export const DUO_POWER = 1.8;
 export const FOUNTAIN_REGEN = 0.06; // fraction of max HP per second inside own base
 export const CHAMPION_REGEN = 2; // HP per second anywhere
 
