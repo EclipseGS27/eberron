@@ -2,7 +2,7 @@
 
 Holdfast is a second game mode for Eberron: The Fractured Age, in the lane-defense genre that Legion TD made popular. You place fighters on a grid in your lane. Scripted creature waves attack it, and you send raiders into your opponent's lane to grow your income. The research behind this design is in `reports/Legion TD 2 game design.md`. This document uses the genre's structure, not Legion TD 2's content: names, factions, units, waves, numbers and art are our own.
 
-Status: M0 (simulation core) is built, in `src/sim/holdfast/` and `src/content/holdfast/`. Numbers marked *(tune)* are starting points to be set by self-play simulation.
+Status: M0 (simulation core) and M1 (playable against the computer in the browser) are built. The simulation is in `src/sim/holdfast/` and `src/content/holdfast/`; the browser side (lane board, placement, HUD, end screen) is in `src/client/holdfast/`, reached from the main menu's "Holdfast vs Bot". Numbers marked *(tune)* are starting points to be set by self-play simulation.
 
 **Balance status (M0).** Over 40 normal-bot matches the factions split 20–20. Games end between waves 12 and 21 and average about 15 minutes. Simulation changed several numbers from the first draft:
 - Clanspears carry shields (heavy armor).
