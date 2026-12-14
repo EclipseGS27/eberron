@@ -270,14 +270,14 @@ export class Battlefield {
         (m as Mesh & { _glowColor?: Color3 })._glowColor = gc;
       } else {
         mat.diffuseColor = /^(tree|pine|bush|tuft)/.test(name) ? new Color3(.76,.70,.83) : Color3.White();
-        if (/^(tree_|bush_)/.test(name)) {
+        if (/^(tree_|bush_|pine_|cliff_)/.test(name)) {
           propUV(m, true);
           mat.diffuseTexture = this.leaves ??= new Texture(canopyUrl, s);
-          mat.diffuseColor = new Color3(1.65, 1.48, 1.8);
+          mat.diffuseColor = name.startsWith('cliff_') ? new Color3(1.28, 1.24, 1.56) : new Color3(1.65, 1.48, 1.8);
         } else if (/^(tpalisade|ttower)$/.test(name)) {
           propUV(m, false);
           mat.diffuseTexture = this.timber ??= new Texture(timberUrl, s);
-          mat.diffuseColor = new Color3(1.42, 1.43, 1.52);
+          mat.diffuseColor = new Color3(1.86, 1.76, 1.64);
         } else if (/^(kwall|ktower|ruin_)/.test(name)) {
           propUV(m, false);
           mat.diffuseTexture = this.masonry ??= new Texture(masonryUrl, s);

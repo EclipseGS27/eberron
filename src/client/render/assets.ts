@@ -79,11 +79,11 @@ export class AssetLibrary {
       const mat = this.vertexColorMat.clone(id);
       mat.diffuseTexture = new Texture(url, this.scene);
       mat.diffuseColor = new Color3(gain, gain, gain);
-      mat.emissiveColor = new Color3(.08, .08, .09);
+      mat.emissiveColor = id === 'fortressTimber' ? new Color3(.21, .16, .12) : new Color3(.08, .08, .09);
       return mat;
     };
     const stone = surface('fortressStone', masonryUrl, 1.64);
-    const wood = surface('fortressTimber', timberUrl, 1.46);
+    const wood = surface('fortressTimber', timberUrl, 1.85);
     const names = Object.keys(MODEL_URLS);
     let done = 0;
     await Promise.all(
