@@ -49,9 +49,10 @@ The HUD follows Warcraft III: a bottom console with the minimap, a portrait and 
 (buildings 1–8 on the top two rows, Q W E R on the bottom row, with hotkey letters, costs, and clock-wipe cooldowns);
 tooltips in a fixed box above the command card; a top bar with gold, income, army and tier; a wave dial with both
 Nexus bars and gate pips; a Castle Fight-style multiboard; a hero icon; and WC3-style text messages. The console is
-themed per faction (iron and rivets for Karrnath, wood for Talenta). Buildings, troops, abilities, talents, doctrines,
-blessings and portraits use the painted icons in `assets/icons/painted/` (`iconUrl()` in `src/client/hud.ts` falls back to
-the model renders in `assets/icons/` and then to game-icons.net glyphs). The painted UI pack in `assets/ui/` dresses the
+themed per faction (iron and rivets for Karrnath, wood for Talenta). Troops, abilities, talents, doctrines, blessings and
+the champion portraits (`assets/source/portraits/`) use the painted icons in `assets/icons/painted/` (`iconUrl()` in `src/client/hud.ts` falls back to
+the model renders in `assets/icons/` and then to game-icons.net glyphs). Buildings, gates, towers and the Nexus keep the
+3D-model renders (`renderUrl()`). The painted UI pack in `assets/ui/` dresses the
 panels, command-card slots, tooltips, popups, buttons, tabs, sliders, the portrait rings and the minimap frame (9-slice
 `border-image` rules at the end of `src/client/style.css`), and supplies the cursors, minimap markers, faction crests, the
 menu, loading and result backgrounds, the victory/defeat banners, and the range, target and selection decals on the ground.

@@ -22,6 +22,8 @@ export const iconUrl = (...keys: Array<string | undefined>): string => {
   for (const k of keys) if (k && ICON_URLS[`../../assets/icons/${k}.png`]) return ICON_URLS[`../../assets/icons/${k}.png`];
   return '';
 };
+/** The rendered 3D-model icon (assets/icons/<model>.png). Buildings and map structures use these, not paintings. */
+export const renderUrl = (model: string | undefined): string => (model && ICON_URLS[`../../assets/icons/${model}.png`]) || '';
 /** A painted icon as an <img>, or the silhouette glyph when there is no painting. */
 export const art = (id: string, glyph = id, cls = 'gi big'): string => {
   const url = paintedUrl(id);
@@ -626,8 +628,8 @@ export class Hud {
     this.infoEntity(state, e);
   }
 
-  private setPortrait(model: string | undefined, hp: number, maxHp: number, sub: string, alive = true, fallback?: string): void {
-    const url = iconUrl(model, fallback);
+  private setPortrait(model: string | undefined, hp: number, maxHp: number, sub: string, alive = true, fallback?: string, painted = true): void {
+    const url = painted ? iconUrl(model, fallback) : renderUrl(model ?? fallback);
     const img = this.els.pImg as HTMLImageElement;
     if (img.dataset.m !== (model ?? '')) {
       img.dataset.m = model ?? '';
@@ -643,7 +645,7 @@ export class Hud {
   private infoEntity(state: MatchState, e: Entity): void {
     const mineTeam = e.team === this.player.team;
     const shield = totalShield(e);
-    this.setPortrait(entityModel(e), e.hp, e.maxHp, shield > 0 ? `<span style="color:#bfe3ff">+${Math.round(shield)} shield</span>` : '', e.alive, entityFallback(e));
+    this.setPortrait(entityModel(e), e.hp, e.maxHp, shield > 0 ? `<span style="color:#bfe3ff">+${Math.round(shield)} shield</span>` : '', e.alive, entityFallback(e), e.kind !== 'structure');
     const statuses = [...new Set(e.statuses.filter((s) => s.until > state.tick).map((s) => s.key.replace(/_/g, ' ')))];
     const dps = e.attackInterval > 0 ? (e.damage * C.TICK_RATE) / e.attackInterval : 0;
     const key = [e.id, e.damage, e.speed, statuses.join(), e.champ?.level, e.champ?.talents.join(), e.alive, e.alive ? 0 : Math.floor(state.tick / 20)].join('|');
@@ -679,7 +681,7 @@ export class Hud {
     const def = BUILDINGS[b.defId];
     const unit = def.unit ? UNITS[def.unit] : null;
     const build = b.completed ? 1 : Math.max(0, Math.min(1, (state.tick - b.startTick) / Math.max(1, b.doneTick - b.startTick)));
-    this.setPortrait(def.id, 1, 1, '', true, def.model);
+    this.setPortrait(def.model, 1, 1, '', true, undefined, false);
     this.els.pHp.textContent = b.completed ? (b.paused ? 'Holding' : 'Active') : `${Math.round(build * 100)}%`;
     this.els.pHp.style.color = b.paused ? '#ffe23a' : '#3cff4f';
     const pulseIn = nextPulseTick(state.tick) - state.tick;
@@ -737,7 +739,7 @@ export class Hud {
       this.setSlot(
         i,
         k,
-        `<img src="${iconUrl(def.id, def.model)}" alt=""><span class="hk">${def.hotkey}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? fmtTime(C.KEYSTONE_TIME) : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
+        `<img src="${renderUrl(def.model)}" alt=""><span class="hk">${def.hotkey}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? fmtTime(C.KEYSTONE_TIME) : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
         () => this.cb.selectBlueprint(def.id),
         () => buildingTooltip(def, this.player, state),
       );
