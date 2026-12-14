@@ -10,8 +10,7 @@ import { fmtTime, iconUrl } from './hud';
 import { AssetLibrary } from './render/assets';
 import { World } from './render/world';
 
-const FACTION_ART = import.meta.glob('../../assets/ui/faction/*/*_crest_large_normal.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const crestUrl = (f: string): string => FACTION_ART[`../../assets/ui/faction/${f}/ui_faction_${f}_crest_large_normal.webp`] ?? '';
+const crestUrl = (f: string): string => iconUrl('crest_' + f);
 
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
