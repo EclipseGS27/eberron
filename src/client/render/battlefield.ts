@@ -1,3 +1,4 @@
+import { Wind, windSurface } from './wind';
 import { withLandmarks } from './landmarks';
 import { propUV } from './propUV';
 import timberUrl from '../../../assets/env/timber.webp?url';
@@ -155,6 +156,7 @@ export class Battlefield {
     };
     await Promise.all([this.loadTerrain().then(tick), ...names.map((n) => this.loadProp(n).then(tick))]);
     this.mist();
+    this.firePlumes();
     this.scene.onBeforeRenderObservable.add(() => this.animate(this.scene.getEngine().getDeltaTime() / 1000));
   }
 
@@ -290,6 +292,11 @@ export class Battlefield {
         mat.specularColor = new Color3(0.04, 0.04, 0.04);
         mat.emissiveColor = new Color3(.055,.065,.105);
       }
+      const surface = windSurface(name, glowing);
+      if (surface) {
+        const top = name === 'kbanner' ? 3.67 : name === 'tbanner' ? 3.36 : name === 'kbrazier' ? 1.25 : .24;
+        new Wind(mat, surface, () => this.t, top);
+      }
       m.material = mat;
       m.isPickable = false;
       m.refreshBoundingInfo();
@@ -312,6 +319,7 @@ export class Battlefield {
           hi.maximizeInPlace(p);
         }
         const pad = ext.scale(1.6);
+        if (surface) pad.addInPlaceFromFloats(.65, .25, .55);
         target.setBoundingInfo(new BoundingInfo(lo.subtract(pad), hi.add(pad)));
         target.doNotSyncBoundingInfo = true;
         target.freezeWorldMatrix();
@@ -319,6 +327,48 @@ export class Battlefield {
       }
     }
     c.rootNodes.filter((n) => n.name === '__root__').forEach((n) => n.dispose(true));
+  }
+
+  // Two shared systems for all fires. Emit in rotation so each source gets an equal share.
+  private firePlumes(): void {
+    const sources = ['kbrazier', 'tfire'].flatMap(name =>
+      layout.props[name].map(([x, y, z, , , , height]) =>
+        new Vector3(x, z + height * (name === 'kbrazier' ? 1.65 : .58), MAP_H - y)));
+    if (!sources.length) return;
+    const sprite = dotTexture(this.scene);
+    for (const smoke of [true, false]) {
+      const ps = new ParticleSystem(smoke ? 'woodsmoke' : 'embers', sources.length * 24, this.scene);
+      ps.particleTexture = sprite;
+      ps.emitter = Vector3.Zero();
+      let next = 0;
+      ps.startPositionFunction = (_, out) => {
+        const source = sources[next++ % sources.length];
+        out.set(source.x + (Math.random() - .5) * .26, source.y, source.z + (Math.random() - .5) * .24);
+      };
+      ps.startDirectionFunction = (_, out) => {
+        const drift = .5 + .20 * Math.sin(this.t * 2.1) + Math.random() * .4;
+        out.set(drift, (smoke ? .95 : 1.6) + Math.random() * .75, drift * .42 + Math.random() * .24);
+      };
+      ps.updateSpeed = 1 / 60;
+      ps.emitRate = sources.length * (smoke ? 6 : 9);
+      ps.minLifeTime = smoke ? 1.9 : .55;
+      ps.maxLifeTime = smoke ? 3.2 : 1.55;
+      if (smoke) {
+        ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+        ps.addSizeGradient(0, .36).addSizeGradient(1, 1.85);
+        ps.addColorGradient(0, new Color4(.28, .22, .20, 0))
+          .addColorGradient(.22, new Color4(.39, .36, .34, .26))
+          .addColorGradient(1, new Color4(.68, .65, .61, 0));
+      } else {
+        ps.blendMode = ParticleSystem.BLENDMODE_ADD;
+        ps.gravity.set(0, -.95, 0);
+        ps.addSizeGradient(0, .14, .22).addSizeGradient(1, .04);
+        ps.addColorGradient(0, new Color4(1, .86, .32, 1))
+          .addColorGradient(.55, new Color4(1, .38, .07, .92))
+          .addColorGradient(1, new Color4(.8, .16, .01, 0));
+      }
+      ps.start();
+    }
   }
 
   /** Spray at the foot of the waterfall. */
