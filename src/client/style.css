@@ -560,3 +560,41 @@ img.arts { width: 20px; height: 20px; vertical-align: middle; }
 .iline { line-height: 1.15; }
 .icol2 .iline b { color: #f5ce89; }
 .aname { font-size: 14px; font-weight: 700; color: #ffe3af; line-height: 1.08; }
+
+/* The player's champion and four commands share one continuous tray. */
+.hero-summary { grid-column: 1 / -1; min-width: 0; overflow-y: auto; scrollbar-width: thin; }
+.hero-heading { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; }
+.hero-heading .isub { margin: 0; }
+.hero-summary .iline b { color: #f5ce89; }
+.hero-selected .c-mid { gap: 0; padding-right: 14px; }
+.hero-selected .portrait { margin-right: 14px; }
+.hero-selected .info, .hero-selected .abar {
+  background: #110e0c99; border: 1px solid #735634; border-radius: 0; box-shadow: none;
+}
+.hero-selected .info { border-right: 0; padding: 10px 6px 8px 16px; font-size: 16px; }
+.hero-selected .abar { border-left: 0; padding: 0 12px; gap: 10px; }
+.hero-selected .abar::before { content: none; }
+.hero-selected .aslot { width: 94px; margin-top: 14px; gap: 8px; }
+.hero-selected .aslot .cmd { width: 86px; height: 86px; }
+.hero-selected .aname { font-size: 15px; }
+
+/* Brass-edged command tabs and a matching playback strip. */
+.tb-left { gap: 6px; height: 46px; padding: 0 9px; }
+.tb-btn, .speed button {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; height: 32px; padding: 0 7px; letter-spacing: .04em;
+  background: var(--grain), linear-gradient(#483725, #292019 52%, #201a16);
+  border-color: #c49a61 #75502d #694525 #a07946;
+  box-shadow: 0 0 0 1px #090604, inset 0 0 0 2px #18110aa6;
+  color: #ffe5b5; font-size: 12px; text-shadow: 0 1px 2px #000;
+}
+.tb-btn .gi { width: 17px; height: 17px; fill: #edc17d; filter: drop-shadow(0 1px 1px #090602); }
+.tb-btn .hk { font: 700 12px 'Alegreya Sans', var(--sans); text-transform: none; color: #ddc8aa; }
+.speed { margin-left: 1px; gap: 3px; }
+.speed button { width: 34px; padding: 0; font-size: 13px; }
+.tb-left button:hover, .tb-left button[aria-pressed=true] {
+  background: var(--grain), linear-gradient(#77532b, #372312);
+  color: #fff5ce; border-color: #ffdc90;
+}
+.tb-left button:active { transform: translateY(1px); }
+#elapsed { margin-left: 2px; min-width: 42px; }

@@ -176,9 +176,9 @@ export class Hud {
     const top = h('div', { id: 'topbar' });
     top.innerHTML = `
       <div class="tb-left wc-strip">
-        <button class="tb-btn" id="tbMenu">Menu <span class="hk">F10</span></button>
-        <button class="tb-btn" id="tbHelp">Help <span class="hk">F9</span></button>
-        <button id="scores" class="tb-btn">Score <span class="hk">Tab</span></button><div class="speed"><button id="sp1">1×</button><button id="sp2">2×</button><button id="tbPause" title="Pause / resume (P)">❚❚</button></div><time id="elapsed">0:00</time>
+        <button class="tb-btn" id="tbMenu">${icon('crown')}Menu <span class="hk">F10</span></button>
+        <button class="tb-btn" id="tbHelp"><svg aria-hidden="true" class="gi" viewBox="0 0 24 24"><path d="M1 4Q6 2 11 6V21Q6 17 1 19ZM23 4Q18 2 13 6V21Q18 17 23 19Z"/></svg>Help <span class="hk">F9</span></button>
+        <button id="scores" class="tb-btn">${icon('trophy')}Score <span class="hk">Tab</span></button><div class="speed" role="group" aria-label="Game speed and pause"><button id="sp1">1×</button><button id="sp2">2×</button><button id="tbPause" title="Pause / resume (P)">❚❚</button></div><time id="elapsed">0:00</time>
       </div>
       <div class="tb-center">
         <div class="wing ally"><div class="wlabel">${icon('crown')} <span>Your Nexus</span> <b id="nexA"></b></div><div class="wbar"><div id="nexAbar"></div></div><div class="pips" id="gatesA"></div></div>
@@ -687,12 +687,16 @@ export class Hud {
   private updateInfo(state: MatchState): void {
     const p = this.player;
     const b = p.buildings.find((x) => x.id === this.selectedBuilding);
-    if (b) return this.infoBuilding(state, b);
+    if (b) {
+      this.root.classList.remove('hero-selected');
+      return this.infoBuilding(state, b);
+    }
     let e = this.inspected >= 0 ? state.entityById.get(this.inspected) : undefined;
     if (!e || !e.alive) {
       this.inspected = -1;
       e = state.entityById.get(p.championEntity)!;
     }
+    this.root.classList.toggle('hero-selected', e.id === p.championEntity);
     this.infoEntity(state, e);
   }
 
@@ -737,13 +741,21 @@ export class Hud {
     } else {
       line2 = e.structureType === 'nexus' ? 'Destroy it to win.' : e.structureType === 'gate' ? 'Blocks the lane until broken.' : 'Defends the base.';
     }
+    const effects = statuses.length ? `<div class="iline buffs">${statuses.map(s => `<span class="buff">${s}</span>`).join('')}</div>` : '';
+    if (e.kind === 'champion') {
+      this.els.info.innerHTML = `<div class="hero-summary">
+        <div class="hero-heading"><span class="iname ${mineTeam ? '' : 'enemy'}">${entityName(e)}</span>
+          <span class="isub">${line2}</span></div>
+        ${extra}${effects}</div>`;
+      return;
+    }
     this.els.info.innerHTML = `<div class="icol">
       <div class="iname ${mineTeam ? '' : 'enemy'}">${entityName(e)}</div><div class="isub">${line2}</div>
       <div class="stats">
         ${e.damage > 0 ? `<div class="stat">${icon('damage')}<span><b>${Math.round(e.damage)}</b> ${DMG_NAME[e.damageType]}<small>${dps.toFixed(0)} DPS<br>Range&nbsp;${e.range.toFixed(1)}</small></span></div>` : ''}
         <div class="stat">${icon('armor')}<span><b>${ARMOR_NAME[e.armor] ?? e.armor}</b> armor${e.kind !== 'structure' ? `<small>Speed&nbsp;${e.speed.toFixed(1)}</small>` : ''}</span></div>
       </div>
-      ${statuses.length ? `<div class="iline buffs">${statuses.map((s) => `<span class="buff">${s}</span>`).join('')}</div>` : ''}</div>
+      ${effects}</div>
       <div class="icol2">${extra}</div>`;
   }
 
