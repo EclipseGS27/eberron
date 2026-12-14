@@ -166,6 +166,7 @@ The 21 waves are the same every game, and each tests one thing. Every creature i
 | 20 | **The Elder Chimera** ×1 | Heavy / siege, cleave, **boss** | Endgame DPS |
 | 21 | **The Daughter of Sora Kell**: Sora Katra ×1 + Ogre Executioners ×4 | Warded / true, ranged, roar, **final boss** | Everything |
 
+- **Scenery:** the lanes sit in a Droaam borderland at dusk (`src/client/holdfast/scenery.ts`, drawn by `board.ts`). It has a painted ground, a glowing Khyber fissure between the lanes, ruins and shard crystals, forests on the flanks, standing stones and bones in the marches the waves come from, and each faction's camp behind its own Bastion. Mist and motes drift over all of it. The props reuse the Castle Fight environment models through the shared `Battlefield` loader.
 - **Targeting:** a creature can't attack the Bastion until it has crossed the leak line. Without this rule, the Colosseum Engines (range 6) shelled the Bastion from the grid and won games without ever leaking.
 - **Bounty per wave:** 72 + 9 × (n − 1) gold total *(tune)*.
 - **Creature stats:** each wave's HP and damage budget is `waveValue(n)` (150 + 85(n−1) + 5(n−1)², so 150 at wave 1, 1,320 at wave 10 and 3,570 at wave 20) times a per-wave tuning factor. `npm run holdfast-wavecheck` measures the smallest army that holds each wave, and the factors keep that within about 10% of `waveValue(n)`. Bosses carry their budget as more HP (×1.2) and less damage (×0.3).

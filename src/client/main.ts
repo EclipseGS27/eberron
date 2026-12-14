@@ -12,6 +12,8 @@ import { fmtTime, iconUrl } from './hud';
 
 import { AssetLibrary } from './render/assets';
 import { HoldfastGame, type HoldfastSummary } from './holdfast/game';
+import { holdfastScenery } from './holdfast/scenery';
+import type { Scenery } from './render/battlefield';
 import { HF_FIGHTERS, HF_ROSTER } from '../content/holdfast/fighters';
 import { HF_WAVES } from '../content/holdfast/waves';
 import { BOON_WAVE, DEFAULT_COMMANDER, HF_BOON_BY_ID, HF_COMMANDERS, type HfCommanderId } from '../content/holdfast/commanders';
@@ -279,8 +281,11 @@ async function loadMatch(config: MatchConfig, me: number, vsLabel?: string) {
   return loadWorld(config.players[me].faction, 'The Fractured Crossing', `${FACTIONS[config.players[me].faction].name} · ${CHAMPIONS[config.players[me].champion].name} &nbsp;vs&nbsp; ${vsLabel ? escapeHtml(vsLabel) + ' · ' : ''}${FACTIONS[config.players[1 - me].faction].name} · ${CHAMPIONS[config.players[1 - me].champion].name}`, TIPS, true);
 }
 
-/** Loading screen, then a fresh World with models and sounds loaded (and the Castle Fight battlefield if asked). */
-async function loadWorld(faction: FactionId, title: string, subtitle: string, tips: string[], battlefield: boolean) {
+/**
+ * Loading screen, then a fresh World with models and sounds loaded. `battlefield`: true loads the Castle Fight
+ * battlefield; a Scenery loads only its props (Holdfast).
+ */
+async function loadWorld(faction: FactionId, title: string, subtitle: string, tips: string[], battlefield: boolean | Scenery) {
   ui.innerHTML = '';
   const loading = document.createElement('div');
   loading.className = `overlay bg-loading-${faction}`;
@@ -301,7 +306,7 @@ async function loadWorld(faction: FactionId, title: string, subtitle: string, ti
       (loading.querySelector('#ltext') as HTMLElement).textContent = `Loading ${name} (${done}/${total})`;
     }),
     audio.load(),
-    battlefield ? w.loadBattlefield() : Promise.resolve(),
+    battlefield ? w.loadBattlefield(undefined, battlefield === true ? undefined : battlefield) : Promise.resolve(),
   ]);
   return { world: w, assets, loading };
 }
@@ -972,7 +977,7 @@ async function startHoldfast(): Promise<void> {
     ],
   };
   const sub = `${FACTIONS[hfSel.faction].name} &nbsp;vs&nbsp; Computer (${hfSel.difficulty}) · ${FACTIONS[hfSel.enemyFaction].name}`;
-  const loaded = await loadWorld(hfSel.faction, 'Holdfast', sub, HF_TIPS, false);
+  const loaded = await loadWorld(hfSel.faction, 'Holdfast', sub, HF_TIPS, holdfastScenery([config.players[0].faction, config.players[1].faction]));
   loaded.loading.remove();
   const w = loaded.world;
   hfGame = new HoldfastGame(w, loaded.assets, ui, config, showHoldfastEnd, () => {
