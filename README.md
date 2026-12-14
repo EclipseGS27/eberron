@@ -71,7 +71,7 @@ panels, command-card slots, tooltips, popups, buttons, tabs, sliders, the portra
 `border-image` rules at the end of `src/client/style.css`), and supplies the cursors, minimap markers, faction crests, the
 menu, loading and result backgrounds, the victory/defeat banners, and the range, target and selection decals on the ground.
 
-Sound is recorded effects and orchestral music from free packs (CC0, plus one CC-BY track), credited in
+Sound is recorded effects from free packs (CC0) and music (a CC0 menu theme, one Suno track and the *Frozen Throne* soundtrack, the last for private use only), credited in
 `assets/audio/CREDITS.md` and rebuilt by `assets/source/audio/build_audio.py`. `src/client/audio.ts` mixes them on
 master/music/effects/interface buses with saved volumes, random variations and pitch, per-sound voice limits, and
 camera-based falloff and panning; `src/client/sounds.ts` maps game events to sounds (weapon swings and impacts per

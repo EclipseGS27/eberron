@@ -32,10 +32,8 @@ feeds each sound key (`assets/audio/sfx/<key>_<n>.mp3`).
 | Track | Author | Licence | Where |
 |---|---|---|---|
 | [Medieval: Exploration](https://opengameart.org/content/medieval-exploration) | RandomMind | CC0 | main menu |
-| [Battle Theme A](https://opengameart.org/content/battle-theme-a) | cynicmusic | CC0 | in game |
-| [Fantasy Armies](https://opengameart.org/content/fantasy-armies) | Alexandr Zhelanov | **CC-BY 3.0**: credit required | in game |
-| [Call to War](https://opengameart.org/content/call-to-war) | Umplix | CC0 | in game |
-| [GrassLands Theme](https://opengameart.org/content/grasslands-theme) | DST | CC0 | in game |
+| The Last Noble Theme | eclipsegs (made with Suno) | the project's own | in game |
+| *Warcraft III: The Frozen Throne* soundtrack (13 tracks, `tft_*.mp3`) | Tracy W. Bush, Derek Duke, Jason Hayes, Glenn Stafford | © Blizzard Entertainment, not licensed: private personal use only | in game |
 
 ## Icons and font
 

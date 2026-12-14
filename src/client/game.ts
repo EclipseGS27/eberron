@@ -14,6 +14,7 @@ import { NetSession, restore } from './net/session';
 import { createMatch, popUsed } from '../sim/state';
 import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '../sim/types';
 import { audio } from './audio';
+import { BATTLE_TRACKS, battlePlaylist } from './music';
 import { Hud, fmtTime } from './hud';
 import { SoundDirector } from './sounds';
 import { cameraSettings } from './settings';
@@ -139,7 +140,8 @@ export class Game {
       this.minimap.ping(x, y);
       this.hud.message('Your base is under attack!', 'bad');
     });
-    audio.setPlaylist(me.faction === 'karrnath' ? ['battle_b', 'battle_a', 'battle_c', 'battle_d'] : ['battle_d', 'battle_a', 'battle_c', 'battle_b']);
+    // Same order for both players (from the shared seed); online, the match clock also picks the track and second.
+    audio.setPlaylist(battlePlaylist(config.seed), online ? BATTLE_TRACKS : null);
     this.minimap = new Minimap(this.hud.minimapSlot, me.team, (x, y, button) => {
       if (button === 2) this.issue({ type: 'move', player: this.me, x, y, queue: false });
       else this.centerOn(x, y);
@@ -258,7 +260,10 @@ export class Game {
 
   private frame(): void {
     const dt = Math.min(0.1, this.world.engine.getDeltaTime() / 1000);
-    if (this.net && !this.ended) this.netFrame(dt);
+    if (this.net && !this.ended) {
+      this.netFrame(dt);
+      if (this.net && !this.state.result) audio.syncMusic(this.state.tick * C.DT);
+    }
     else if (!this.awaitingOrder && !this.paused && !this.ended) {
       this.acc += dt * this.speed;
       let steps = 0;
@@ -431,6 +436,7 @@ export class Game {
         if (this.ended || this.state.result) return;
         // Keep the match going: the computer takes over the other side from here.
         this.net = null;
+        audio.unsyncMusic(); // solo from here: the clock can pause, so let the playlist run on its own
         this.hud.waiting(null);
         this.bots.push(new Bot(1 - this.me, this.config.seed + 7, 'normal'));
         this.hud.message(`${escapeHtml(other)} ${reason}. The computer has taken over their side.`, 'bad', 10000);

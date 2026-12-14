@@ -69,6 +69,8 @@ class AudioManager {
   private music: { el: HTMLAudioElement; gain: GainNode; key: string } | null = null;
   private playlist: string[] = [];
   private playlistPos = 0;
+  /** Track lengths when the playlist follows a shared clock (online), else null. */
+  private syncLengths: Record<string, number> | null = null;
   listener: Listener | null = null;
 
   constructor() {
@@ -109,7 +111,7 @@ class AudioManager {
     this.gains = { master, sfx: bus(), ui: bus(), music: bus() };
     this.applyVolumes();
     void this.load();
-    if (this.playlist.length && !this.music) this.startTrack(this.playlist[this.playlistPos]);
+    if (this.playlist.length && !this.music && !this.syncLengths) this.startTrack(this.playlist[this.playlistPos]);
   }
 
   /** Decode every effect once. Safe to call repeatedly. */
@@ -209,14 +211,47 @@ class AudioManager {
 
   // ── Music ────────────────────────────────────────────────────────────────
 
-  /** Loop through these tracks (keys of assets/audio/music), crossfading between them. */
-  setPlaylist(keys: string[]): void {
-    const same = keys.join() === this.playlist.join();
+  /**
+   * Loop through these tracks (keys of assets/audio/music), crossfading between them. With `lengths`, the playlist
+   * follows a shared clock instead: call syncMusic every frame and every client plays the same track at the same second.
+   */
+  setPlaylist(keys: string[], lengths: Record<string, number> | null = null): void {
+    const same = keys.join() === this.playlist.join() && !!lengths === !!this.syncLengths;
     this.playlist = keys.filter((k) => MUSIC_URLS[`../../assets/audio/music/${k}.mp3`]);
+    this.syncLengths = lengths;
     if (same && this.music) return;
     this.playlistPos = 0;
+    if (lengths) return; // syncMusic picks the track and the second
     if (this.ctx && this.playlist.length) this.startTrack(this.playlist[0]);
     else if (!this.playlist.length) this.stopMusic();
+  }
+
+  /** Stop following the shared clock: the current track plays on and the playlist continues from it. */
+  unsyncMusic(): void {
+    this.syncLengths = null;
+    if (this.music?.el.ended && this.playlist.length) {
+      this.music = null;
+      this.playlistPos = (this.playlistPos + 1) % this.playlist.length;
+      this.startTrack(this.playlist[this.playlistPos]);
+    }
+  }
+
+  /** Synced playlist: play whatever the shared clock (seconds since the match began) says, seeking if we drift. */
+  syncMusic(seconds: number): void {
+    const lengths = this.syncLengths;
+    if (!lengths || !this.ctx || !this.playlist.length) return;
+    const total = this.playlist.reduce((a, k) => a + (lengths[k] ?? 0), 0);
+    if (total <= 0) return;
+    let t = seconds % total;
+    let i = 0;
+    while (i < this.playlist.length - 1 && t >= (lengths[this.playlist[i]] ?? 0)) t -= lengths[this.playlist[i++]] ?? 0;
+    const key = this.playlist[i];
+    if (this.music?.key !== key) {
+      this.playlistPos = i;
+      this.startTrack(key, t);
+    } else if (!this.music.el.seeking && this.music.el.readyState >= 1 && Math.abs(this.music.el.currentTime - t) > 1.5) {
+      this.music.el.currentTime = t;
+    }
   }
 
   stopMusic(fade = 1.5): void {
@@ -227,7 +262,7 @@ class AudioManager {
     setTimeout(() => m.el.pause(), fade * 1000 + 200);
   }
 
-  private startTrack(key: string): void {
+  private startTrack(key: string, at = 0): void {
     if (!this.ctx || !this.gains) return;
     if (this.music?.key === key) return;
     this.stopMusic(2.5);
@@ -239,13 +274,14 @@ class AudioManager {
     gain.gain.value = 0;
     src.connect(gain).connect(this.gains.music);
     gain.gain.setTargetAtTime(1, this.ctx.currentTime, 0.8);
+    if (at > 0) el.currentTime = at;
     el.onended = () => {
-      if (this.music?.el !== el) return;
+      if (this.music?.el !== el || this.syncLengths) return; // synced: syncMusic moves to the next track
       this.music = null;
       this.playlistPos = (this.playlistPos + 1) % this.playlist.length;
       this.startTrack(this.playlist[this.playlistPos]);
     };
-    if (this.playlist.length === 1) el.loop = true;
+    if (this.playlist.length === 1 && !this.syncLengths) el.loop = true;
     this.music = { el, gain, key };
     void el.play().catch(() => undefined);
   }
