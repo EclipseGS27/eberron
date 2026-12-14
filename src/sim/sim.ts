@@ -4,7 +4,7 @@
 import { updateManifest } from './manifest';
 import { castAbility, orderAttack, orderMove, orderStop, pickTalent, skillUp, updateChampion, updateZones } from './champions';
 import { canTarget, tickStatuses } from './combat';
-import { activateKeystone, isPulseTick, pickDoctrine, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateDoctrines, updateIncome } from './economy';
+import { activateKeystone, buyDoctrine, isPulseTick, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateIncome } from './economy';
 import { checkTimeCap, chooseAnchorBuff, updateAnchors } from './objectives';
 import { updateRetinue } from './retinue';
 import { SpatialHash } from './spatial';
@@ -62,8 +62,8 @@ function applyCommand(state: MatchState, hash: SpatialHash, cmd: Command): strin
       return pickTalent(champ, cmd.choice);
     case 'skill_up':
       return skillUp(champ, cmd.slot);
-    case 'doctrine_pick':
-      return pickDoctrine(state, p, cmd.choice);
+    case 'doctrine_buy':
+      return buyDoctrine(state, p, cmd.id);
     case 'activate_keystone':
       if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return 'invalid position';
       return activateKeystone(state, p, cmd.x, cmd.y);
@@ -98,7 +98,6 @@ export function step(state: MatchState): void {
   // 2. Income, construction and tiers
   updateIncome(state);
   updateConstruction(state);
-  updateDoctrines(state);
   updateRetinue(state);
 
   // 3. Reinforcement pulse

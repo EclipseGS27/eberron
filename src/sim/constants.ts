@@ -101,9 +101,8 @@ export const CHAMPION_BASIC_VS_GATE = 0.5;
 export const FOUNTAIN_REGEN = 0.06; // fraction of max HP per second inside own base
 export const CHAMPION_REGEN = 2; // HP per second anywhere
 
-// Doctrines: army-wide unit progression, picked three times a match (staggered from talents at 3:30 / 7:00).
-export const DOCTRINE_TIMES = [sec(150), sec(330), sec(510)];
-export const DOCTRINE_TIMEOUT = sec(25); // unpicked doctrines default to the first option
+// Doctrines: army-wide unit progression, bought at the Nexus. A doctrine of tier n needs army Tier n.
+export const DOCTRINE_COST = [200, 350, 550];
 
 export const ANCHOR_FIRST = sec(100);
 export const ANCHOR_INTERVAL = sec(90);

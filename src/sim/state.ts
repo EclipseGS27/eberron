@@ -275,7 +275,6 @@ export function createMatch(config: MatchConfig): MatchState {
       armory: { weapons: 0, armor: 0 },
       retinue: [],
       doctrines: [],
-      doctrinePending: -1,
       stats: {
         goldSpent: 0,
         goldEarned: 0,

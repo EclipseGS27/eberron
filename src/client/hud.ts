@@ -4,7 +4,7 @@ import { rankCooldown, rankPower, skillUpError } from '../sim/champions';
 import { escapeHtml } from './net/protocol';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from '../sim/constants';
-import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, upgradeCost, upgradeError } from '../sim/economy';
+import { armoryCost, armoryError, buildError, doctrineError, keystoneError, nextPulseTick, tierUnlockCost, upgradeCost, upgradeError } from '../sim/economy';
 import { incomePerSecond, popUsed } from '../sim/state';
 import { MANIFEST_SITES } from '../sim/map';
 import { overtimeMult, totalShield } from '../sim/combat';
@@ -14,6 +14,9 @@ import { icon } from './icons';
 
 const ICON_URLS = import.meta.glob('../../assets/icons/portrait/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const PAINTED_URLS = import.meta.glob('../../assets/icons/painted/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const EMBLEM_URLS = import.meta.glob('../../assets/icons/emblem/*.svg', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+/** Glyph emblem for an id (assets/icons/emblem/<id>.svg: doctrines, talents, blessings), or ''. */
+export const emblemUrl = (id: string): string => EMBLEM_URLS[`../../assets/icons/emblem/${id}.svg`] ?? '';
 /** Content ids whose painted icon has a different name. */
 const PAINTED_ALIAS: Record<string, string> = { aaren_turret: 'arcbolt_turret_unit' };
 /** Painted icon for an id, if one exists (assets/icons/painted/<id>.webp). */
@@ -53,7 +56,7 @@ export interface HudCallbacks {
   togglePause(buildingId: number): void;
   keystone(): void;
   talent(choice: number): void;
-  doctrine(choice: number): void;
+  doctrine(id: string): void;
   anchorBuff(choice: 'attack' | 'reinforce'): void;
   setSpeed(speed: number): void;
   togglePauseGame(): void;
@@ -146,6 +149,7 @@ export class Hud {
     this.minimapSlot = con.querySelector('.c-map') as HTMLElement;
     this.root.appendChild((this.els.messages = h('div', { id: 'messages' })));
     this.root.appendChild((this.els.popup = h('div', { class: 'popup wc-frame', style: 'display:none' })));
+    this.root.appendChild((this.els.doctrines = h('div', { id: 'doctrines', class: 'wc-frame', style: 'display:none' })));
     this.tooltip = h('div', { id: 'tooltip', class: 'wc-frame' });
     this.root.appendChild(this.tooltip);
     // Click sounds on every HUD button.
@@ -200,9 +204,10 @@ export class Hud {
         <button class="res tierbtn" id="tierBtn">${icon('tier', 'gi tier')}<b id="tierLabel">Tier I</b></button>
         <button class="res armbtn" id="armW">${artSmall('armory_weapons', 'damage')}<b id="armWl">0</b><small>F</small></button>
         <button class="res armbtn" id="armA">${artSmall('armory_armor', 'armor')}<b id="armAl">0</b><small>V</small></button>
+        <button class="res docbtn" id="docBtn"><img class="arts" src="${emblemUrl('crest_' + this.player.faction)}" alt=""><b id="docN">0</b><small>N</small></button>
       </div>`;
     this.root.appendChild(top);
-    for (const id of ['elapsed', 'tbPause', 'clock', 'clockSub', 'dialRing', 'nexA', 'nexB', 'nexAbar', 'nexBbar', 'gatesA', 'gatesB', 'gold', 'income', 'pop', 'tierLabel', 'tierBtn', 'resGold', 'resIncome', 'resArmy', 'dial', 'armW', 'armA', 'armWl', 'armAl'])
+    for (const id of ['elapsed', 'tbPause', 'clock', 'clockSub', 'dialRing', 'nexA', 'nexB', 'nexAbar', 'nexBbar', 'gatesA', 'gatesB', 'gold', 'income', 'pop', 'tierLabel', 'tierBtn', 'resGold', 'resIncome', 'resArmy', 'dial', 'armW', 'armA', 'armWl', 'armAl', 'docBtn', 'docN'])
       this.els[id] = top.querySelector('#' + id)!;
     (top.querySelector('#tbMenu') as HTMLElement).onclick = () => this.cb.showMenu();
     (top.querySelector('#tbHelp') as HTMLElement).onclick = () => this.cb.showHelp();
@@ -220,6 +225,8 @@ export class Hud {
     this.els.tierBtn.onclick = () => this.cb.tierUnlock();
     this.els.armW.onclick = () => this.cb.armory('weapons');
     this.els.armA.onclick = () => this.cb.armory('armor');
+    this.els.docBtn.onclick = () => this.toggleDoctrines();
+    this.tip(this.els.docBtn, () => `<h4>Doctrines <span class="hk">(N)</span></h4>Army-wide upgrades bought at your Nexus: click your Nexus, this button or press N.\nEach doctrine gives one troop type a new ability, or opens an economy or keystone plan. Tier I doctrines cost ${C.DOCTRINE_COST[0]}, Tier II ${C.DOCTRINE_COST[1]}, Tier III ${C.DOCTRINE_COST[2]}, and each needs that army tier.\n<span class="muted">Known: ${this.player.doctrines.length ? this.player.doctrines.map((id) => DOCTRINES[id].name).join(', ') : 'none yet'}</span>`);
     const armTip = (kind: 'weapons' | 'armor') => () => {
       const lvl = this.player.armory[kind];
       const name = kind === 'weapons' ? 'Weapons' : 'Armor';
@@ -295,10 +302,8 @@ export class Hud {
   }
 
   private milestones(tick: number): { at: number; name: string; what: string; done: boolean }[] {
-    const roman = ['I', 'II', 'III'];
     const list = [
       { at: C.ANCHOR_FIRST, name: 'First Manifest Anchor', what: 'capture it with your champion' },
-      ...C.DOCTRINE_TIMES.map((at, i) => ({ at, name: `Doctrine ${roman[i]}`, what: 'pick one of three army-wide upgrades' })),
       { at: C.KEYSTONE_TIME, name: 'Keystone', what: 'build your faction\'s keystone (needs Tier III), then G to use it' },
       { at: C.OVERTIME_START, name: 'Sudden death', what: `structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute` },
       { at: C.MATCH_CAP_TICKS, name: 'Time limit', what: 'highest Nexus HP wins, then gates, then anchors' },
@@ -646,6 +651,11 @@ export class Hud {
     this.els.heroIcon.classList.toggle('low', champ.alive && champ.hp < champ.maxHp * 0.3);
     this.els.hiDead.textContent = champ.alive ? '' : `${Math.ceil((ch.respawnAt - state.tick) / 20)}`;
 
+    const known = String(p.doctrines.length);
+    if (this.els.docN.textContent !== known) this.els.docN.textContent = known;
+    this.els.docBtn.classList.toggle('ready', doctrineChoicesAll(p).some((d) => !doctrineError(p, d.id)));
+    this.els.docBtn.classList.toggle('on', this.doctrinesOpen);
+    if (this.doctrinesOpen) this.renderDoctrines(p);
     this.updateMultiboard(state, nexus);
     this.updateInfo(state);
     this.updatePopup(state);
@@ -959,7 +969,6 @@ export class Hud {
     const popup = this.els.popup;
     let key = '';
     if (ch.talentPending >= 0) key = `talent${ch.talentPending}`;
-    else if (p.doctrinePending >= 0) key = `doctrine${p.doctrinePending}`;
     else if (state.teams[p.team].pendingBuffChoice >= 0) key = 'anchor';
     if (popup.dataset.key === key) {
       if (key) this.popupTimer(key);
@@ -986,18 +995,6 @@ export class Hud {
         b.onclick = () => this.cb.talent(i);
         row.appendChild(b);
       });
-    } else if (key.startsWith('doctrine')) {
-      const tier = p.doctrinePending;
-      const opts = doctrineChoices(p.faction, tier);
-      popup.innerHTML = `<h3>Choose a doctrine <span class="muted">(${['I', 'II', 'III'][tier]} of III · permanent, whole army)</span></h3><div class="choices doctrines"></div><div class="ptimer"></div>`;
-      const row = popup.querySelector('.choices')!;
-      opts.forEach((d, i) => {
-        const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : -1;
-        const fit = d.building ? (own > 0 ? `<span class="goodtxt">You have ${own} ${BUILDINGS[d.building].name}${own > 1 ? 's' : ''}</span>` : `<span class="muted">For ${BUILDINGS[d.building].name} (Tier ${['', 'I', 'II', 'III'][BUILDINGS[d.building].tier]})</span>`) : '<span class="muted">Army-wide</span>';
-        const b = h('button', {}, `<div class="dhead"><b><span class="hk">⇧${i + 1}</span> ${d.name}</b></div><span>${d.description}</span>${fit}`);
-        b.onclick = () => this.cb.doctrine(i);
-        row.appendChild(b);
-      });
     } else {
       popup.innerHTML = `<h3>${artSmall('manifest_anchor', 'anchor')} Manifest Anchor captured: choose a blessing</h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
@@ -1015,11 +1012,11 @@ export class Hud {
     const now = performance.now();
     if (this.paused) this.popupAt += now - this.popupTick;
     this.popupTick = now;
-    const limit = key === 'anchor' ? 10 : 20; // doctrines: the sim also defaults after 25s
+    const limit = key === 'anchor' ? 10 : 20;
     const left = limit - (performance.now() - this.popupAt) / 1000;
     const el = this.els.popup.querySelector('.ptimer') as HTMLElement | null;
     if (el) {
-      const t = `Click or Shift+${key.startsWith('doctrine') ? '1/2/3' : '1/2'} · picks <b>${key === 'anchor' ? 'Fury' : 'the first'}</b> in ${Math.max(0, Math.ceil(left))}s`;
+      const t = `Click or Shift+1/2 · picks <b>${key === 'anchor' ? 'Fury' : 'the first'}</b> in ${Math.max(0, Math.ceil(left))}s`;
       if (el.innerHTML !== t) el.innerHTML = t;
     }
     if (left <= 0) {
@@ -1035,11 +1032,46 @@ export class Hud {
     if (key.startsWith('talent')) {
       if (i > 1) return false;
       this.cb.talent(i);
-    } else if (key.startsWith('doctrine')) this.cb.doctrine(i);
-    else if (i > 1) return false;
+    } else if (i > 1) return false;
     else this.cb.anchorBuff(i === 0 ? 'attack' : 'reinforce');
     audio.ui('ui_confirm', 0.8);
     return true;
+  }
+
+  // ── Nexus: doctrines ──────────────────────────────────────────────────────
+
+  doctrinesOpen = false;
+  private doctrineKey = '';
+
+  toggleDoctrines(open = !this.doctrinesOpen): void {
+    if (open === this.doctrinesOpen) return;
+    this.doctrinesOpen = open;
+    this.doctrineKey = '';
+    this.els.doctrines.style.display = open ? 'block' : 'none';
+    audio.ui(open ? 'ui_open' : 'ui_close', 0.6);
+    if (open) this.renderDoctrines(this.player);
+  }
+
+  private renderDoctrines(p: Player): void {
+    const all = doctrineChoicesAll(p);
+    const key = all.map((d) => `${d.id}:${doctrineError(p, d.id)}`).join('|') + p.buildings.length;
+    if (key === this.doctrineKey) return;
+    this.doctrineKey = key;
+    const roman = ['I', 'II', 'III'];
+    const el = this.els.doctrines;
+    el.innerHTML = `<header><img src="${emblemUrl('crest_' + p.faction)}" alt=""><div><h3>Nexus · Doctrines</h3><span class="muted">Army-wide upgrades for ${FACTIONS[p.faction].name}. Buy as many as you can afford; each needs its army tier.</span></div><button class="dclose" aria-label="Close">✕ <span class="hk">N</span></button></header>
+      <div class="dcols">${[0, 1, 2].map((tier) => `<section><h4>Tier ${roman[tier]} <span class="dcost">${icon('gold', 'gi gold')} ${C.DOCTRINE_COST[tier]}</span></h4>${doctrineChoices(p.faction, tier).map((d) => {
+        const err = doctrineError(p, d.id);
+        const owned = err === 'already known';
+        const locked = !!err && err.startsWith('requires');
+        const poor = err === 'not enough gold';
+        const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : -1;
+        const fit = d.building ? (own > 0 ? `<span class="goodtxt">You have ${own} ${BUILDINGS[d.building].name}${own > 1 ? 's' : ''}</span>` : `<span class="muted">For ${BUILDINGS[d.building].name}</span>`) : '<span class="muted">Army-wide</span>';
+        const state = owned ? '<span class="dstate own">Known</span>' : locked ? `<span class="dstate lock">Needs Tier ${roman[tier]}</span>` : `<span class="dstate ${poor ? 'poor' : 'buy'}">Buy · ${C.DOCTRINE_COST[tier]}</span>`;
+        return `<button class="dcard ${owned ? 'owned' : ''} ${locked ? 'locked' : ''} ${poor ? 'poor' : ''}" data-id="${d.id}"><img src="${emblemUrl(d.id)}" alt=""><div><b>${d.name}</b><p>${d.description}</p>${fit}</div>${state}</button>`;
+      }).join('')}</section>`).join('')}</div>`;
+    el.querySelector<HTMLButtonElement>('.dclose')!.onclick = () => this.toggleDoctrines(false);
+    el.querySelectorAll<HTMLButtonElement>('.dcard').forEach((b) => (b.onclick = () => this.cb.doctrine(b.dataset.id!)));
   }
 
   /** Online match: no game speed or pause buttons (both players share one clock). */
@@ -1093,6 +1125,10 @@ export class Hud {
     window.removeEventListener('resize', this.fitScale);
     this.root.remove();
   }
+}
+
+function doctrineChoicesAll(p: Player) {
+  return [0, 1, 2].flatMap((t) => doctrineChoices(p.faction, t));
 }
 
 function talentNote(champ: Player['champion'], slot: number, chosen: number[]): string {

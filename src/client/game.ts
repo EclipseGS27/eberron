@@ -4,7 +4,7 @@ import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
-import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, tierUnlockCost, upgradeError } from '../sim/economy';
+import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, doctrineCost, doctrineError, tierUnlockCost, upgradeError } from '../sim/economy';
 import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MANIFEST_SITES, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
@@ -117,7 +117,7 @@ export class Game {
       },
       keystone: () => this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' }),
       talent: (c) => this.issue({ type: 'talent_pick', player: this.me, choice: c }),
-      doctrine: (c) => this.issue({ type: 'doctrine_pick', player: this.me, choice: c }),
+      doctrine: (id) => this.buyDoctrine(id),
       anchorBuff: (c) => this.issue({ type: 'anchor_buff', player: this.me, choice: c }),
       setSpeed: (s) => {
         if (!this.net) this.speed = s;
@@ -343,9 +343,6 @@ export class Game {
         audio.ui('horn', ev.team === myTeam ? 0.9 : 0.6);
         this.minimap.ping(ev.x, ev.y, ev.team === myTeam ? '#ffe36b' : '#ff6a5a');
         this.hud.message(ev.team === myTeam ? `${KEYSTONES[ev.faction].name}!` : `The enemy unleashes ${KEYSTONES[ev.faction].name}!`, ev.team === myTeam ? 'good' : 'bad');
-        break;
-      case 'doctrine_ready':
-        if (ev.player === this.me) this.hud.message(`Doctrine ${['I', 'II', 'III'][ev.tier]} ready: choose how your army fights.`, 'good');
         break;
       case 'doctrine': {
         const d = DOCTRINES[ev.id];
@@ -719,6 +716,8 @@ export class Game {
       }
       case 'o':
         return this.hud.toggleObjectives();
+      case 'n':
+        return this.hud.toggleDoctrines();
       case 'y':
         this.camLocked = !this.camLocked;
         return this.hud.message(this.camLocked ? 'Camera locked to your champion (Y to unlock).' : 'Camera unlocked.');
@@ -758,6 +757,7 @@ export class Game {
         return this.onPauseMenu('help');
       case 'Escape':
         if (this.mode.type !== 'none') return this.setMode({ type: 'none' });
+        if (this.hud.doctrinesOpen) return this.hud.toggleDoctrines(false);
         if (this.hud.selectedBuilding >= 0) return this.selectBuilding(-1);
         if (this.hud.inspected >= 0) return this.inspect(-1);
         return; // Esc only cancels / deselects; the menu is F10 (a stray Esc after selling used to eat clicks)
@@ -822,6 +822,16 @@ export class Game {
     }
     const err = buildError(this.state, me, defId, -1, -1);
     this.error(err && err !== 'invalid placement' ? this.placementReason(defId, -1, -1, err) : 'Your grid is full: sell a structure (X) to make room.');
+  }
+
+  private buyDoctrine(id: string): void {
+    const me = this.state.players[this.me];
+    const err = doctrineError(me, id);
+    if (err === 'already known') return;
+    if (err === 'not enough gold') return this.error(`Not enough gold: ${DOCTRINES[id].name} costs ${doctrineCost(id)} (you have ${Math.floor(me.gold)}).`);
+    if (err) return this.error(`${DOCTRINES[id].name}: ${err.replace('requires', 'needs army')}. Press T to buy the next tier.`);
+    audio.ui('ui_confirm', 0.8);
+    this.issue({ type: 'doctrine_buy', player: this.me, id });
   }
 
   skillUp(slot: number): void {
@@ -917,6 +927,8 @@ export class Game {
         this.selectBuilding(-1);
         const e = this.nearestEntity(p.x, p.y, 0.9, () => true);
         this.inspect(e ? e.id : -1);
+        // Your Nexus is the doctrine shop.
+        if (e && e.structureType === 'nexus' && e.team === me.team) this.hud.toggleDoctrines(true);
         if (e) audio.ui('ui_select', 0.5);
       }
     }

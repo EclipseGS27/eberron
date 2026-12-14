@@ -1,5 +1,5 @@
 // Construction, upgrades, tiers, income and reinforcement pulses.
-import { BUILDINGS, KEYSTONES, UNITS, doctrineChoices } from '../content';
+import { BUILDINGS, DOCTRINES, KEYSTONES, UNITS } from '../content';
 import * as C from './constants';
 import { addShield, dealDamage } from './combat';
 import { CELL, GRID_ORIGIN, LANE_SPLIT_Y, LANE_Y, cellCenter, isBuildable } from './map';
@@ -154,25 +154,26 @@ export function processEconomyCommand(state: MatchState, cmd: Extract<import('./
 
 // ── Doctrines ───────────────────────────────────────────────────────────────
 
-export function updateDoctrines(state: MatchState): void {
-  for (const p of state.players) {
-    const next = p.doctrines.length;
-    if (p.doctrinePending < 0 && next < C.DOCTRINE_TIMES.length && state.tick >= C.DOCTRINE_TIMES[next]) {
-      p.doctrinePending = next;
-      state.events.push({ t: 'doctrine_ready', player: p.index, tier: next });
-    }
-    if (p.doctrinePending >= 0 && state.tick >= C.DOCTRINE_TIMES[p.doctrinePending] + C.DOCTRINE_TIMEOUT) pickDoctrine(state, p, 0);
-  }
+export function doctrineCost(id: string): number {
+  return C.DOCTRINE_COST[DOCTRINES[id]?.tier ?? 0];
 }
 
-export function pickDoctrine(state: MatchState, p: Player, choice: number): string | null {
-  if (p.doctrinePending < 0) return 'no doctrine pending';
-  const opts = doctrineChoices(p.faction, p.doctrinePending);
-  const d = opts[choice];
-  if (!d) return 'invalid choice';
-  p.doctrines.push(d.id);
-  p.doctrinePending = -1;
-  state.events.push({ t: 'doctrine', player: p.index, id: d.id });
+/** Why a doctrine can't be bought now, or null. */
+export function doctrineError(p: Player, id: string): string | null {
+  const d = DOCTRINES[id];
+  if (!d || d.faction !== p.faction) return 'unknown doctrine';
+  if (p.doctrines.includes(id)) return 'already known';
+  if (d.tier + 1 > p.tier) return `requires Tier ${d.tier + 1}`;
+  if (p.gold < doctrineCost(id)) return 'not enough gold';
+  return null;
+}
+
+export function buyDoctrine(state: MatchState, p: Player, id: string): string | null {
+  const err = doctrineError(p, id);
+  if (err) return err;
+  spend(p, doctrineCost(id));
+  p.doctrines.push(id);
+  state.events.push({ t: 'doctrine', player: p.index, id });
   return null;
 }
 

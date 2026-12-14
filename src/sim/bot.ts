@@ -37,7 +37,7 @@ export class Bot {
   private retreating = false;
   private lastMove = { x: -999, y: -999 };
 
-  constructor(public readonly player: number, seed: number, difficulty: BotDifficulty) {
+  constructor(public readonly player: number, seed: number, private readonly difficulty: BotDifficulty) {
     this.rng = new Rng((seed ^ ((player + 1) * 7919)) | 0);
     this.profile = PROFILES[difficulty];
   }
@@ -64,7 +64,8 @@ export class Bot {
       const slot = order.find((s) => !skillUpError(champ, s));
       if (slot !== undefined) out.push({ type: 'skill_up', player: me, slot });
     }
-    if (p.doctrinePending >= 0) out.push({ type: 'doctrine_pick', player: me, choice: this.pickDoctrine(p) });
+    const doctrine = this.pickDoctrine(p);
+    if (doctrine) out.push({ type: 'doctrine_buy', player: me, id: doctrine });
     if (state.teams[p.team].pendingBuffChoice >= 0) out.push({ type: 'anchor_buff', player: me, choice: this.rng.next() < 0.5 ? 'attack' : 'reinforce' });
 
     if (this.profile.keystone && !keystoneError(state, p)) {
@@ -118,15 +119,23 @@ export class Bot {
     }
   }
 
-  /** Favour doctrines for troops it already fields; otherwise pick at random. */
-  private pickDoctrine(p: Player): number {
-    const opts = doctrineChoices(p.faction, p.doctrinePending);
-    const scores = opts.map((d) => {
-      const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : 0;
-      const generic = d.building ? 0 : 0.8; // economy / army-wide picks are always fine
-      return own + generic + this.rng.next() * 1.2;
-    });
-    return scores.indexOf(Math.max(...scores));
+  /** Buy doctrines at the Nexus with spare gold: one per unlocked tier (two on Hard), favouring troops it fields. */
+  private pickDoctrine(p: Player): string | null {
+    const perTier = this.difficulty === 'hard' ? 2 : 1;
+    for (let tier = 0; tier < p.tier; tier++) {
+      const opts = doctrineChoices(p.faction, tier);
+      if (opts.filter((d) => p.doctrines.includes(d.id)).length >= perTier) continue;
+      const cost = C.DOCTRINE_COST[tier];
+      if (p.gold < cost + 120) return null; // keep building troops first
+      const fresh = opts.filter((d) => !p.doctrines.includes(d.id));
+      const scores = fresh.map((d) => {
+        const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : 0;
+        const generic = d.building ? 0 : 0.8; // economy / army-wide picks are always fine
+        return own + generic + this.rng.next() * 1.2;
+      });
+      return fresh[scores.indexOf(Math.max(...scores))]?.id ?? null;
+    }
+    return null;
   }
 
   /** A free 2×2 spot in the lane's half of the base, packed outward from a point near the front of the plaza. */

@@ -180,10 +180,8 @@ export interface Player {
   soulCharges: number;
   soulDeaths: number;
   keystoneReadyAt: number;
-  /** Doctrine ids picked so far (one per doctrine tier). */
+  /** Doctrine ids bought so far, at the Nexus. */
   doctrines: string[];
-  /** Doctrine tier awaiting a choice, -1 none. */
-  doctrinePending: number;
   /** Armory research: army-wide weapon / armor levels (0..3). */
   armory: { weapons: number; armor: number };
   /** Champion retinue slots: which troop, its entity (-1 none) and when a fallen one returns. */
@@ -297,7 +295,6 @@ export type GameEvent =
   | { t: 'keystone'; team: Team; faction: FactionId; x: number; y: number }
   | { t: 'armory'; player: number; kind: 'weapons' | 'armor'; level: number }
   | { t: 'doctrine'; player: number; id: string }
-  | { t: 'doctrine_ready'; player: number; tier: number }
   | { t: 'risen'; id: number }
   | { t: 'anchor_spawn'; x: number; y: number }
   | { t: 'anchor_captured'; team: Team }
@@ -327,7 +324,7 @@ export type Command =
   | { type: 'cast'; player: number; slot: number; x: number; y: number; targetId: number }
   | { type: 'talent_pick'; player: number; choice: number }
   | { type: 'skill_up'; player: number; slot: number }
-  | { type: 'doctrine_pick'; player: number; choice: number }
+  | { type: 'doctrine_buy'; player: number; id: string }
   | { type: 'activate_keystone'; player: number; x: number; y: number }
   | { type: 'anchor_buff'; player: number; choice: AnchorChoice };
 

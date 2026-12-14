@@ -147,16 +147,22 @@ describe('simulation', () => {
     expect(count(true)).toBe(count(false) + 1);
   });
 
-  it('offers a doctrine on schedule, auto-picks after the timeout and accepts a pick', () => {
+  it('sells doctrines at the Nexus for gold, gated by tier', () => {
     const s = newMatch();
-    while (s.tick <= C.DOCTRINE_TIMES[0]) step(s);
-    expect(s.players[0].doctrinePending).toBe(0);
-    queueCommand(s, { type: 'doctrine_pick', player: 1, choice: 2 });
+    const p = s.players[1];
+    p.gold = 2000;
+    queueCommand(s, { type: 'doctrine_buy', player: 1, id: 't_caravans' });
+    queueCommand(s, { type: 'doctrine_buy', player: 1, id: 't_caravans' }); // already known
+    queueCommand(s, { type: 'doctrine_buy', player: 1, id: 't_stampede' }); // needs Tier II
+    queueCommand(s, { type: 'doctrine_buy', player: 1, id: 'k_undying' }); // the other faction's
     step(s);
-    expect(s.players[1].doctrines).toEqual(['t_caravans']);
-    while (s.tick < C.DOCTRINE_TIMES[0] + C.DOCTRINE_TIMEOUT + 1) step(s);
-    expect(s.players[0].doctrines).toEqual(['k_undying']);
-    expect(s.players[0].doctrinePending).toBe(-1);
+    expect(p.doctrines).toEqual(['t_caravans']);
+    expect(p.gold).toBeCloseTo(2000 - C.DOCTRINE_COST[0], 0);
+    expect(s.rejected.slice(-3).map((r) => r.reason)).toEqual(['already known', 'requires Tier 2', 'unknown doctrine']);
+    p.tier = 2;
+    queueCommand(s, { type: 'doctrine_buy', player: 1, id: 't_stampede' });
+    step(s);
+    expect(p.doctrines).toEqual(['t_caravans', 't_stampede']);
   });
 
   it('Undying Oath raises a Legionary once', () => {
