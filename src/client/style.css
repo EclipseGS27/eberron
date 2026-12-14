@@ -618,7 +618,7 @@ img.arts { width: 20px; height: 20px; vertical-align: middle; }
   background: linear-gradient(90deg,#03090fd9,transparent 58%), url('../../assets/hud/crossing.webp') center / cover;
   --fill: url('../../assets/hud/grain.svg'), linear-gradient(#28221efa,#0c0e11fa);
 }
-.title-screen { justify-content: flex-start; overflow: auto; }
+.title-screen { justify-content: flex-start; overflow: auto; background: linear-gradient(90deg,#03090fd9,transparent 58%), url('../../assets/hud/title.webp') center / cover; }
 .title-screen::before { background: linear-gradient(transparent 74%, #02060bbb); opacity: 1; }
 .front { position: relative; margin: auto 0 auto 5vw; padding: 5vh 0; width: 36vw; text-align: center; }
 .front h1 { margin: 0; font: 800 6vw/1 var(--display); text-transform: uppercase; background: linear-gradient(#fff6d7 8%,#edc377 40%,#b87932 60%,#ffe0a0 73%); background-clip: text; color: transparent; filter: drop-shadow(0 3px 2px #090404); }

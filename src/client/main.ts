@@ -655,6 +655,7 @@ const CREDITS = `<div class="credits">
   <b>Sound effects</b> (CC0 unless noted), from OpenGameArt.org: Kenney (RPG Audio, Interface Sounds, Music Jingles) · rubberduck (80 CC0 creature SFX, 80 CC0 RPG SFX, 100 CC0 SFX) · untamedpixels (150 combat sound effects) · artisticdude (RPG Sound Pack, Swishes) · StarNinjas (sword sounds) · Vehicle (Fantasy weapons &amp; apparel, tinysized SFX) · remaxim (melee sounds) · JaggedStone (magic spell SFX) · Joth, pauliuw (explosions) · StumpyStrust (horn) · Spring Spring (fanfares).<br>
   <b>Music</b>: RandomMind, "Medieval: Exploration" (CC0) · eclipsegs, "The Last Noble Theme" · Tracy W. Bush, Derek Duke, Jason Hayes &amp; Glenn Stafford, <i>Warcraft III: The Frozen Throne</i> soundtrack (© Blizzard Entertainment).<br>
   <b>Icons</b>: glyphs from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0), composed for this project; troop and structure portraits are rendered from the game's models. <b>Font</b>: Cinzel by Natanael Gama (SIL OFL).<br>
+  <b>Title art</b>: <i>Eberron: Rising from the Last War</i> wallpaper (© 2019 Wizards of the Coast LLC), text removed.<br>
   Full list: assets/audio/CREDITS.md.</div>`;
 
 /** Lobby dialogs (options / help) shown over the main menu. */
