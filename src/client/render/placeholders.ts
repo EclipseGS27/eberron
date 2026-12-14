@@ -30,10 +30,14 @@ export function decal(scene: Scene, name: string, url: string, hex: string, size
   return m;
 }
 
-const matCache = new Map<string, StandardMaterial>();
+// One cache per scene: a new match builds a new scene, and materials from the disposed one must never be reused
+// (they belong to the old WebGL context, which broke rendering in every match after the first).
+const matCaches = new WeakMap<Scene, Map<string, StandardMaterial>>();
 
 export function mat(scene: Scene, hex: string, emissive = 0, alpha = 1): StandardMaterial {
   const key = `${hex}|${emissive}|${alpha}`;
+  let matCache = matCaches.get(scene);
+  if (!matCache) matCaches.set(scene, (matCache = new Map()));
   let m = matCache.get(key);
   if (!m) {
     m = new StandardMaterial(`m_${key}`, scene);
