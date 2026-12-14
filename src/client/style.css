@@ -670,3 +670,48 @@ img.arts { width: 20px; height: 20px; vertical-align: middle; }
   .draft-head h1 { grid-area: 1 / 1 / 2 / 3; text-align: center; }
   .bg-menu .opponent { flex-wrap: wrap; }
 }
+
+/* ── Layout v2: the command card is the star; the hero section is compact ─────────────────────────── */
+#console { height: 222px; grid-template-columns: 280px minmax(0, 1fr) 560px; }
+.c-card { padding: 10px 14px; gap: 12px; flex-direction: row; }
+.cmdcard { grid-template-columns: repeat(4, 96px); grid-auto-rows: 96px; gap: 8px 10px; }
+#quick-lanes { width: 84px; flex-direction: column; align-items: stretch; gap: 6px; text-align: center; }
+#quick-lanes span { flex: none; font-size: 14px; line-height: 1.1; margin-bottom: 4px; }
+#quick-lanes button { width: 100%; height: 34px; font-size: 14px; }
+.cmd .hk, .cmd .cost { font-size: 15px; }
+.cmd .hk { min-width: 21px; height: 21px; line-height: 19px; }
+.cmd .cost { padding: 1px 5px; }
+.cmd .lock { font-size: 13px; }
+.c-mid { padding: 12px 0 10px 12px; }
+.portrait { width: 84px; }
+.pframe { width: 80px; height: 80px; }
+.life { width: 80px; }
+.phealth { font-size: 12px; }
+.hero-selected .portrait { margin-right: 10px; }
+.hero-selected .info { font-size: 14px; padding: 8px 6px 8px 12px; }
+.hero-heading { flex-wrap: wrap; gap: 2px 10px; }
+.iname { font-size: 18px; }
+.isub { font-size: 13px; }
+.abar { gap: 4px; padding: 0 10px 0 12px; }
+.aslot, .hero-selected .aslot { width: 74px; margin-top: 30px; gap: 4px; position: relative; }
+.aslot .cmd, .hero-selected .aslot .cmd { width: 66px; height: 66px; }
+.aname, .hero-selected .aname { font-size: 13px; }
+.hero-selected .abar::before { content: none; }
+/* ability ranks */
+.rpips { display: flex; gap: 3px; height: 6px; }
+.rpips i { width: 8px; height: 5px; background: #1b1511; border: 1px solid #6d5333; border-radius: 1px; }
+.rpips i.on { background: linear-gradient(#ffe7a6, #c58a2e); border-color: #000; box-shadow: 0 0 4px rgba(255, 214, 120, 0.6); }
+.lvup { position: absolute; top: -22px; left: 50%; transform: translateX(-50%); width: 26px; height: 18px; padding: 0; z-index: 4;
+  font: 800 15px/16px var(--sans); color: #1a1206; background: linear-gradient(#fff0b8, #e0a640); border: 1px solid #000; border-radius: 3px;
+  box-shadow: 0 0 8px rgba(255, 222, 120, 0.9); cursor: pointer; display: none; animation: lvupPulse 1s infinite alternate; }
+.lvup.show { display: block; }
+.lvup:hover { filter: brightness(1.15); }
+@keyframes lvupPulse { from { box-shadow: 0 0 4px rgba(255, 222, 120, 0.6); } to { box-shadow: 0 0 12px rgba(255, 222, 120, 1); } }
+/* champion icon: experience bar and unspent skill points */
+#heroIcon .xb { position: absolute; left: 3px; right: 3px; bottom: 10px; height: 3px; background: #000; }
+#heroIcon .xb div { height: 100%; background: linear-gradient(90deg, #a98cff, #e3d6ff); }
+#heroIcon .sp { position: absolute; top: 2px; left: 2px; padding: 0 4px; border-radius: 3px; font-size: 11px; font-weight: 800; line-height: 15px; color: #1a1206; background: #ffe08a; border: 1px solid #000; }
+#heroIcon .sp:empty { display: none; }
+#messages, #chatBox { bottom: 236px; }
+#tooltip { bottom: 234px; }
+#chatBox ~ #messages, body:has(#chatBox) #messages { bottom: 282px; }
