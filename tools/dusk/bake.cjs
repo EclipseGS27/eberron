@@ -2,7 +2,8 @@
 const {execFileSync}=require('node:child_process');
 const {props}=require('../../assets/env/layout.json');
 const read=file=>execFileSync('convert',[file,'-depth','8','rgb:-'],{maxBuffer:64e6});
-const terrain=read('assets/env/terrain_core.webp'), atlas=read('tools/dusk/atlas.webp');
+const terrain=read('assets/env/terrain_core.webp'), west=read('tools/dusk/atlas.webp');
+const east=read('tools/dusk/plains.webp');
 const W=5632, H=2560, scale=32;
 const clamp=x=>Math.max(0,Math.min(1,x)), mix=(a,b,f)=>a+(b-a)*f;
 const smooth=x=>clamp(x)**2*(3-2*clamp(x));
@@ -25,21 +26,25 @@ function dab(map,x,y,r,depth){
     }
 }
 for(const [name,list] of Object.entries(props)){
-  const tree=/^(tree|pine)/.test(name), wall=/^k(tower|wall)/.test(name);
+  const tree=/^(tree|pine)/.test(name), wall=/^(ktower|kwall|ttower|tpalisade|ttent)/.test(name);
   if(!tree&&!wall&&!/^(rock|bush|ruin|boulder|stump)/.test(name))continue;
   for(const [x,y,, ,s] of list){
-    if(x>60||y>58)continue;
+    if((x>60&&x<100)||y>66)continue;
     const r=(tree?2.5:wall?2:1.1)*s;
     dab(shade,x,y,r,.55);
     if(tree||wall)dab(shade,x-1.6*s,y-1.1*s,1.35*r,.46);
     if(tree)dab(litter,x,y,1.6*r,.88);
   }
 }
-for(const x of [29,38])for(const y of [14,50])dab(shade,x,y,3,.44);
+for(const x of [29,38,122,131])for(const y of [14,50])dab(shade,x,y,3,.44);
 dab(shade,6,32,5,.52);
-for(let j=0;j<H;j++)for(let i=0;i<68*scale;i++){
-  const x=i/scale-8,y=j/scale-8,k=j*W+i;
-  const blend=smooth((58-x)/10)*smooth((61-y)/6)*smooth((y+3)/5)*smooth((x+6)/5);
+dab(shade,154,32,5,.52);
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+  // Mirror the lane geometry, retaining world-space shadows and distinct surfaces.
+  const worldX=i/scale-8, plains=worldX>80;
+  const atlas=plains?east:west;
+  const x=plains?160-worldX:worldX,y=j/scale-8,k=j*W+i;
+  const blend=smooth((58-x)/10)*smooth((67-y)/6)*smooth((y+3)/5)*smooth((x+6)/5);
   if(!blend)continue;
   const a=noise(x*.25,y*.25),b=noise(x*.94,y*.94),c=noise(x*4,y*4);
   const edge=1.3*(a-.5)+.84*(b-.5)+.34*(c-.5);
@@ -56,6 +61,27 @@ for(let j=0;j<H;j++)for(let i=0;i<68*scale;i++){
   const scatter=smooth((a+.32*b-.28)/.67)*smooth((dist+1)/3);
   const forest=Math.max(litter[k],.66*smooth((.41-a+.15*b)/.35));
   const light=(.85+.21*a+.08*b+.13*noise(x/9,y/9));
+  if(plains){
+    // The camp's broken ochre and mineral-paint bands echo its circular palisade.
+    const r=Math.hypot(x-6,y-32)+edge*.07;
+    const tooth=Math.abs(Math.sin(12*Math.atan2(y-32,x-6)));
+    const worn=.48+.38*b+.13*c;
+    const border=smooth((.12-Math.abs(r-5.23))/.055)+smooth((.1-Math.abs(r-6.24))/.055);
+    const chevron=smooth((.105-Math.abs(r-5.43-.59*tooth))/.06);
+    const herbs=Math.max(litter[k],smooth((a+.22*b-.35)/.52));
+    const wear=smooth((noise(x*.42,y*.37)+.25*c-.34)/.6);
+    for(let ch=0;ch<3;ch++){
+      const prairie=mix(east[grass+ch]*[.76,.85,.85][ch],east[leaves+ch]*[.64,.88,1.02][ch],herbs);
+      const sand=mix(east[dirt+ch],east[gravel+ch],scatter);
+      const lane=sand*[.86,.89,.97][ch];
+      const earth=mix(east[stone+ch]*[.82,1,1.18][ch],lane,.16+.37*wear);
+      const camp=mix(mix(earth,[82,46,35][ch],border*worn),[60,128,120][ch],chevron*worn);
+      const rgb=mix(mix(prairie,lane,road),camp,courtyard);
+      const out=rgb*light*(1-shade[k]*[1,.91,.64][ch])+[2,5,12][ch];
+      terrain[3*k+ch]=Math.min(255,mix(terrain[3*k+ch],out,blend));
+    }
+    continue;
+  }
   for(let ch=0;ch<3;ch++){
     const meadow=mix(atlas[grass+ch],atlas[leaves+ch],forest)*[.84,.99,1.24][ch];
     const path=mix(atlas[dirt+ch],atlas[gravel+ch],mix(.82,scatter,smooth((6-seam)/2)))*[.87,.99,1.26][ch];

@@ -1,7 +1,10 @@
 // GLB loading. Each model loads once into an AssetContainer and is instantiated per entity with its own
 // animation groups. Models without art fall back to procedural placeholder silhouettes (see placeholders.ts).
-import { Color3, LoadAssetContainerAsync, Mesh, StandardMaterial, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
+import { Color3, LoadAssetContainerAsync, Mesh, StandardMaterial, Texture, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
+import { propUV } from './propUV';
+import timberUrl from '../../../assets/env/timber.webp?url';
+import masonryUrl from '../../../assets/env/masonry.webp?url';
 import clipSidecar from '../../../assets/animation/clips.json';
 
 /** B01 clip metadata (assets/animation/clips.json): frame counts at 30 fps, loop flags, event frames, stride. */
@@ -71,6 +74,16 @@ export class AssetLibrary {
   }
 
   async loadAll(onProgress: (done: number, total: number, name: string) => void): Promise<void> {
+    // One surface per faction, shared across every instance of its fortifications.
+    const surface = (id: string, url: string, gain: number) => {
+      const mat = this.vertexColorMat.clone(id);
+      mat.diffuseTexture = new Texture(url, this.scene);
+      mat.diffuseColor = new Color3(gain, gain, gain);
+      mat.emissiveColor = id === 'fortressTimber' ? new Color3(.21, .16, .12) : new Color3(.08, .08, .09);
+      return mat;
+    };
+    const stone = surface('fortressStone', masonryUrl, 1.64);
+    const wood = surface('fortressTimber', timberUrl, 1.85);
     const names = Object.keys(MODEL_URLS);
     let done = 0;
     await Promise.all(
@@ -78,8 +91,13 @@ export class AssetLibrary {
         try {
           const container = await LoadAssetContainerAsync(MODEL_URLS[name], this.scene, { pluginExtension: modelExt(MODEL_URLS[name]) });
           for (const g of container.animationGroups) g.stop();
+          const fort = /^(nexus|gate|tower)_(karrnath|talenta)$/.exec(name);
           for (const m of container.meshes) {
-            if (m.material) m.material = this.vertexColorMat;
+            if (fort && m instanceof Mesh && m.material && m.isVerticesDataPresent(VertexBuffer.NormalKind)) {
+              // Nexus meshes are scaled up further than gates and towers at spawn.
+              propUV(m, false, fort[1] === 'nexus' ? 2.3 : 1.65);
+              m.material = fort[2] === 'talenta' ? wood : stone;
+            } else if (m.material) m.material = this.vertexColorMat;
             // glTF vertex colours are linear; StandardMaterial expects gamma space.
             const vb = m.getVertexBuffer(VertexBuffer.ColorKind);
             const colors = m.getVerticesData(VertexBuffer.ColorKind);

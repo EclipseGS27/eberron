@@ -1,3 +1,5 @@
+import { propUV } from './propUV';
+import timberUrl from '../../../assets/env/timber.webp?url';
 // The Fractured Crossing battlefield (Batch C05): textured terrain, Blender-built props placed with thin instances,
 // animated water and a waterfall, glowing crystals and fires. All static; built once per match.
 import {
@@ -24,6 +26,8 @@ import { modelExt } from './assets';
 import layoutJson from '../../../assets/env/layout.json';
 import coreTexUrl from '../../../assets/env/dusk.webp?url';
 import outerTexUrl from '../../../assets/env/terrain_outer.webp?url';
+import canopyUrl from '../../../assets/env/canopy.webp?url';
+import masonryUrl from '../../../assets/env/masonry.webp?url';
 import detailUrl from '../../../assets/env/detail.png?url';
 
 const glbs = import.meta.glob('../../../assets/env/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -125,6 +129,9 @@ export function dotTexture(scene: Scene): DynamicTexture {
 }
 
 export class Battlefield {
+  private leaves?: Texture;
+  private masonry?: Texture;
+  private timber?: Texture;
   private waterMats: { mat: StandardMaterial; du: number; dv: number }[] = [];
   private glowMats: { mat: StandardMaterial; base: number; phase: number }[] = [];
   private t = 0;
@@ -263,6 +270,19 @@ export class Battlefield {
         (m as Mesh & { _glowColor?: Color3 })._glowColor = gc;
       } else {
         mat.diffuseColor = /^(tree|pine|bush|tuft)/.test(name) ? new Color3(.76,.70,.83) : Color3.White();
+        if (/^(tree_|bush_|pine_|cliff_)/.test(name)) {
+          propUV(m, true);
+          mat.diffuseTexture = this.leaves ??= new Texture(canopyUrl, s);
+          mat.diffuseColor = name.startsWith('cliff_') ? new Color3(1.28, 1.24, 1.56) : new Color3(1.65, 1.48, 1.8);
+        } else if (/^(tpalisade|ttower)$/.test(name)) {
+          propUV(m, false);
+          mat.diffuseTexture = this.timber ??= new Texture(timberUrl, s);
+          mat.diffuseColor = new Color3(1.86, 1.76, 1.64);
+        } else if (/^(kwall|ktower|ruin_)/.test(name)) {
+          propUV(m, false);
+          mat.diffuseTexture = this.masonry ??= new Texture(masonryUrl, s);
+          mat.diffuseColor = new Color3(1.42, 1.38, 1.34);
+        }
         mat.specularColor = new Color3(0.04, 0.04, 0.04);
         mat.emissiveColor = new Color3(.055,.065,.105);
       }
