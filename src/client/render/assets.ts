@@ -1,6 +1,6 @@
 // GLB loading. Each model loads once into an AssetContainer and is instantiated per entity with its own
 // animation groups. Models without art fall back to procedural placeholder silhouettes (see placeholders.ts).
-import { Color3, LoadAssetContainerAsync, StandardMaterial, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
+import { Color3, LoadAssetContainerAsync, Mesh, StandardMaterial, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 
 /** Loader hint for a model URL: binary .glb normally, glTF JSON when a host only serves .json (see tools/glb2json.py). */
@@ -25,6 +25,12 @@ export interface ModelInstance {
   current: string;
   dispose(): void;
   play(name: string, loop: boolean, speed?: number): void;
+  /** Change the playback rate of the current clip. */
+  setSpeed(speed: number): void;
+  /** Clip length in seconds at speed 1 (0 if missing). */
+  length(name: string): number;
+  /** Meshes that can take a hit-flash overlay (instanced meshes can't). */
+  flashMeshes: Mesh[];
 }
 
 export class AssetLibrary {
@@ -113,8 +119,12 @@ export class AssetLibrary {
     const anims = new Map<string, AnimationGroup>();
     for (const g of inst.animationGroups) {
       g.stop();
+      // Cross-fade between clips instead of snapping from one pose to the next.
+      g.enableBlending = true;
+      g.blendingSpeed = 0.12;
       anims.set(g.name.replace(/^Clone of /, ''), g);
     }
+    const flashMeshes = gltfRoot.getChildMeshes().filter((m): m is Mesh => m instanceof Mesh);
     const mi: ModelInstance = {
       root: holder,
       anims,
@@ -124,8 +134,23 @@ export class AssetLibrary {
         inst.skeletons.forEach((s) => s.dispose());
         holder.dispose(false, false);
       },
+      flashMeshes,
+      length(anim: string) {
+        const g = anims.get(anim);
+        if (!g) return 0;
+        const fps = g.targetedAnimations[0]?.animation.framePerSecond ?? 30;
+        return (g.to - g.from) / fps;
+      },
+      setSpeed(speed: number) {
+        const g = anims.get(mi.current);
+        if (g) g.speedRatio = speed;
+      },
       play(anim: string, loop: boolean, speed = 1) {
-        if (mi.current === anim && loop) return;
+        if (mi.current === anim && loop) {
+          const g = anims.get(anim);
+          if (g) g.speedRatio = speed;
+          return;
+        }
         const g = anims.get(anim);
         if (!g) return;
         for (const other of anims.values()) if (other !== g) other.stop();

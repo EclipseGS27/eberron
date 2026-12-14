@@ -278,6 +278,7 @@ export class Game {
   private onEvent(ev: GameEvent): void {
     this.fx.handle(ev, this.state);
     this.sounds.handle(ev, this.state);
+    if (ev.t === 'hit' && ev.amount > 0) this.entities.flash(ev.id);
     const myTeam = this.state.players[this.me].team;
     switch (ev.t) {
       case 'gate_down': {
@@ -942,7 +943,7 @@ export class Game {
     this.hoverEntity = e ? e.id : -1;
     const canvas = this.world.engine.getRenderingCanvas()!;
     const me = this.state.players[this.me];
-    // Painted cursors (assets/ui/cursor), chosen in CSS from data-cursor.
+    // Cursors (SVG, in style.css), chosen from data-cursor.
     canvas.dataset.cursor =
       this.mode.type === 'build' ? (this.placeOk ? 'build' : 'nobuild') : this.mode.type !== 'none' ? 'target' : e ? (e.team !== me.team ? 'enemy' : 'friendly') : 'default';
   }

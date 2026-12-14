@@ -5,6 +5,9 @@ import {
   Color3,
   Color4,
   DirectionalLight,
+  DefaultRenderingPipeline,
+  ImageProcessingConfiguration,
+  ColorCurves,
   DynamicTexture,
   StandardMaterial,
   Engine,
@@ -83,7 +86,39 @@ export class World {
     sun.shadowMaxZ = 200;
 
     this.buildMap();
+    this.grade(cam);
     this.updateCamera();
+  }
+
+  /** Colour grade: filmic tone mapping, a little more contrast and saturation, a soft vignette, light sharpening, MSAA. */
+  private grade(cam: Camera): void {
+    const p = new DefaultRenderingPipeline('post', false, this.scene, [cam]);
+    p.samples = 4;
+    p.fxaaEnabled = false;
+    p.sharpenEnabled = true;
+    p.sharpen.edgeAmount = 0.22;
+    p.sharpen.colorAmount = 1;
+    p.imageProcessingEnabled = true;
+    const ip = p.imageProcessing;
+    ip.toneMappingEnabled = true;
+    ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_KHR_PBR_NEUTRAL;
+    ip.exposure = 1.08;
+    ip.contrast = 1.12;
+    ip.vignetteEnabled = true;
+    ip.vignetteWeight = 1.4;
+    ip.vignetteStretch = 0.6;
+    ip.vignetteColor = new Color4(0.02, 0.03, 0.06, 0);
+    ip.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
+    const curves = new ColorCurves();
+    curves.globalSaturation = 2;
+    curves.shadowsHue = 215;
+    curves.shadowsDensity = 12;
+    curves.shadowsSaturation = 30;
+    curves.highlightsHue = 40;
+    curves.highlightsDensity = 8;
+    curves.highlightsSaturation = 25;
+    ip.colorCurvesEnabled = true;
+    ip.colorCurves = curves;
   }
 
   /** Build-area overlay (shown for the local team while placing): every buildable cell, the north/south split and

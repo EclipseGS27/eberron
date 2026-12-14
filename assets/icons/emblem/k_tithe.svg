@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+<defs>
+<radialGradient id="f" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#8f6a16"/><stop offset="1" stop-color="#1c1203"/></radialGradient>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#fff0c4"/><stop offset="1" stop-color="#ffd56e"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3c172"/><stop offset="0.5" stop-color="#2a2622"/><stop offset="1" stop-color="#e3c172" stop-opacity="0.6"/></linearGradient>
+<filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/><feFlood flood-color="#ffd56e" flood-opacity="0.6"/><feComposite in2="b" operator="in" result="glow"/><feOffset in="SourceAlpha" dy="6" result="o"/><feGaussianBlur in="o" stdDeviation="5" result="ob"/><feFlood flood-color="#000" flood-opacity="0.75"/><feComposite in2="ob" operator="in" result="shadow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="128" height="128" fill="#1c1203"/>
+<rect x="3" y="3" width="122" height="122" rx="3" fill="url(#f)"/>
+<g opacity="0.10" stroke="#fff" stroke-width="1" fill="none"><circle cx="64" cy="64" r="54"/><circle cx="64" cy="64" r="44"/></g>
+<rect x="3" y="3" width="122" height="122" rx="3" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="10"/>
+<g transform="translate(17 15) scale(0.1836)" filter="url(#d)"><path fill="url(#g)" d="M264.4 95.01c-35.6-.06-80.2 11.19-124.2 34.09C96.27 152 61.45 182 41.01 211.3c-20.45 29.2-25.98 56.4-15.92 75.8c10.07 19.3 35.53 30.4 71.22 30.4c35.69.1 80.29-11.2 124.19-34c44-22.9 78.8-53 99.2-82.2c20.5-29.2 25.9-56.4 15.9-75.8c-10.1-19.3-35.5-30.49-71.2-30.49m91.9 70.29c-3.5 15.3-11.1 31-21.8 46.3c-22.6 32.3-59.5 63.8-105.7 87.8c-46.2 24.1-93.1 36.2-132.5 36.2c-18.6 0-35.84-2.8-50.37-8.7l10.59 20.4c10.08 19.4 35.47 30.5 71.18 30.5c35.7 0 80.3-11.2 124.2-34.1c44-22.8 78.8-52.9 99.2-82.2c20.4-29.2 26-56.4 15.9-75.7zm28.8 16.8c11.2 26.7 2.2 59.2-19.2 89.7c-18.9 27.1-47.8 53.4-83.6 75.4c11.1 1.2 22.7 1.8 34.5 1.8c49.5 0 94.3-10.6 125.9-27.1c31.7-16.5 49.1-38.1 49.1-59.9s-17.4-43.4-49.1-59.9c-16.1-8.4-35.7-15.3-57.6-20m106.7 124.8c-10.2 11.9-24.2 22.4-40.7 31c-35 18.2-82.2 29.1-134.3 29.1c-21.2 0-41.6-1.8-60.7-5.2c-23.2 11.7-46.5 20.4-68.9 26.1c1.2.7 2.4 1.3 3.7 2c31.6 16.5 76.4 27.1 125.9 27.1s94.3-10.6 125.9-27.1c31.7-16.5 49.1-38.1 49.1-59.9z"/></g>
+<rect x="3.5" y="3.5" width="121" height="121" rx="3" fill="none" stroke="url(#r)" stroke-width="2"/>
+<path d="M8 5.5 H120" stroke="#fff" stroke-opacity="0.22" stroke-width="1"/>
+</svg>

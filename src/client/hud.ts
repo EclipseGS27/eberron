@@ -10,28 +10,31 @@ import type { ArmorType, Building, Entity, MatchState, Player } from '../sim/typ
 import { audio } from './audio';
 import { icon } from './icons';
 
-const ICON_URLS = import.meta.glob('../../assets/icons/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const PAINTED_URLS = import.meta.glob('../../assets/icons/painted/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-/** Content ids whose painted icon has a different name. */
-const PAINTED_ALIAS: Record<string, string> = { aaren_turret: 'arcbolt_turret_unit', k_overclock: 'overclock' };
-/** Painted icon for an id, if one exists (assets/icons/painted/<id>.webp). */
-export const paintedUrl = (id: string | undefined): string => (id && PAINTED_URLS[`../../assets/icons/painted/${PAINTED_ALIAS[id] ?? id}.webp`]) || '';
-/** Icon art for the first key that has any: painted icons win, then the rendered model icons. */
+const EMBLEM_URLS = import.meta.glob('../../assets/icons/emblem/*.svg', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const PORTRAIT_URLS = import.meta.glob('../../assets/icons/portrait/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+/** Content ids whose emblem has a different name. */
+const EMBLEM_ALIAS: Record<string, string> = { sandworm: 'sandworm_emergence' };
+/** Emblem icon (abilities, talents, doctrines, passives, blessings; assets/icons/emblem, built by tools/icons/build_emblems.py). */
+export const emblemUrl = (id: string | undefined): string => (id && EMBLEM_URLS[`../../assets/icons/emblem/${EMBLEM_ALIAS[id] ?? id}.svg`]) || '';
+/** Portrait rendered from a 3D model (assets/icons/portrait, built by tools/icons/render_portraits.cjs). */
+export const renderUrl = (model: string | undefined): string => (model && PORTRAIT_URLS[`../../assets/icons/portrait/${model}.png`]) || '';
+/** Icon art for the first key that has any: an emblem, then the portrait of the key's model (troop ids map to their model). */
 export const iconUrl = (...keys: Array<string | undefined>): string => {
-  for (const k of keys) if (paintedUrl(k)) return paintedUrl(k);
-  for (const k of keys) if (k && ICON_URLS[`../../assets/icons/${k}.png`]) return ICON_URLS[`../../assets/icons/${k}.png`];
+  for (const k of keys) if (emblemUrl(k)) return emblemUrl(k);
+  for (const k of keys) {
+    const url = k && (renderUrl(UNITS[k]?.model) || renderUrl(k));
+    if (url) return url;
+  }
   return '';
 };
-/** The rendered 3D-model icon (assets/icons/<model>.png). Buildings and map structures use these, not paintings. */
-export const renderUrl = (model: string | undefined): string => (model && ICON_URLS[`../../assets/icons/${model}.png`]) || '';
-/** A painted icon as an <img>, or the silhouette glyph when there is no painting. */
+/** An emblem as an <img>, or the silhouette glyph when there is none. */
 export const art = (id: string, glyph = id, cls = 'gi big'): string => {
-  const url = paintedUrl(id);
+  const url = emblemUrl(id);
   return url ? `<img class="art" src="${url}" alt="">` : icon(glyph, cls);
 };
-/** Small inline painted icon (info lines, popups), falling back to a glyph. */
+/** Small inline emblem (info lines, popups), falling back to a glyph. */
 export const artSmall = (id: string, glyph = id): string => {
-  const url = paintedUrl(id);
+  const url = emblemUrl(id);
   return url ? `<img class="arts" src="${url}" alt="">` : icon(glyph);
 };
 
@@ -537,7 +540,7 @@ export class Hud {
       tierBtn.classList.remove('ready');
     } else {
       const ready = p.gold >= tierUnlockCost(p);
-      const lbl = `Tier ${roman[p.tier]} <small>▲ ${roman[p.tier + 1]}: ${tierUnlockCost(p)}g (T)</small>`;
+      const lbl = `Tier ${roman[p.tier]}<small>Next ${tierUnlockCost(p)}g · T</small>`;
       if (this.els.tierLabel.innerHTML !== lbl) this.els.tierLabel.innerHTML = lbl;
       tierBtn.disabled = false;
       tierBtn.classList.toggle('ready', ready);
@@ -629,7 +632,7 @@ export class Hud {
   }
 
   private setPortrait(model: string | undefined, hp: number, maxHp: number, sub: string, alive = true, fallback?: string, painted = true): void {
-    const url = painted ? iconUrl(model, fallback) : renderUrl(model ?? fallback);
+    const url = painted ? iconUrl(model, fallback) : renderUrl(model ?? fallback) || iconUrl(model, fallback);
     const img = this.els.pImg as HTMLImageElement;
     if (img.dataset.m !== (model ?? '')) {
       img.dataset.m = model ?? '';

@@ -6,12 +6,12 @@ import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } fr
 import * as C from '../sim/constants';
 import { audio, type AudioSettings } from './audio';
 import { Game, type MatchSummary } from './game';
-import { fmtTime, iconUrl } from './hud';
+import { emblemUrl, fmtTime, iconUrl } from './hud';
+
+const crestUrl = (f: string): string => emblemUrl('crest_' + f);
 import { AssetLibrary } from './render/assets';
 import { World } from './render/world';
 
-const FACTION_ART = import.meta.glob('../../assets/ui/faction/*/*_crest_large_normal.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
-const crestUrl = (f: string): string => FACTION_ART[`../../assets/ui/faction/${f}/ui_faction_${f}_crest_large_normal.webp`] ?? '';
 
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -261,7 +261,7 @@ function bindOptions(root: HTMLElement): void {
 const CREDITS = `<div class="credits">
   <b>Sound effects</b> (CC0 unless noted), from OpenGameArt.org: Kenney (RPG Audio, Interface Sounds, Music Jingles) · rubberduck (80 CC0 creature SFX, 80 CC0 RPG SFX, 100 CC0 SFX) · untamedpixels (150 combat sound effects) · artisticdude (RPG Sound Pack, Swishes) · StarNinjas (sword sounds) · Vehicle (Fantasy weapons &amp; apparel, tinysized SFX) · remaxim (melee sounds) · JaggedStone (magic spell SFX) · Joth, pauliuw (explosions) · StumpyStrust (horn) · Spring Spring (fanfares).<br>
   <b>Music</b>: RandomMind, "Medieval: Exploration" (CC0) · cynicmusic, "Battle Theme A" (CC0) · Alexandr Zhelanov, "Fantasy Armies" (CC-BY 3.0) · Umplix, "Call to War" (CC0) · DST, "GrassLands Theme" (CC0).<br>
-  <b>Painted icons and interface art</b>: made for this project (assets/icons/painted, assets/ui). <b>Glyphs</b>: game-icons.net by Lorc and Delapouite (CC BY 3.0). <b>Font</b>: Cinzel by Natanael Gama (SIL OFL).<br>
+  <b>Icons</b>: glyphs from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0), composed for this project; troop and structure portraits are rendered from the game's models. <b>Font</b>: Cinzel by Natanael Gama (SIL OFL).<br>
   Full list: assets/audio/CREDITS.md.</div>`;
 
 /** Lobby dialogs (options / help) shown over the main menu. */

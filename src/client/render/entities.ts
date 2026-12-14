@@ -15,6 +15,8 @@ const ROLE_HEIGHT: Record<string, number> = {
   infantry: 2, skirmisher: 1.4, vanguard: 2.1, artillery: 1.6, caster: 1.8, support: 1.6, monster: 3,
 };
 
+const HIT_FLASH = new Color3(1, 0.92, 0.85);
+
 export const TEAM_COLORS: [string, string] = ['#3fa9ff', '#ff5a4a'];
 
 interface Visual {
@@ -31,6 +33,9 @@ interface Visual {
   kind: Entity['kind'];
   griffon?: ModelInstance | null;
   hover: number;
+  /** performance.now() until which the model shows a white hit flash. */
+  flashUntil: number;
+  flashing: boolean;
   wasAlive: boolean;
 }
 
@@ -208,6 +213,8 @@ export class EntityView {
       id: e.id, root, model, ring, bar: { node, fill, shield, width: barWidth }, yaw: yawFor(e.facing),
       lastAttackSeen: e.lastAttackTick, lastCastSeen: -1, lastAbilitySeen: e.abilityReadyAt, height, kind: e.kind, wasAlive: true,
       hover: e.kind === 'unit' ? HOVER[e.defId] ?? 0 : 0,
+      flashUntil: 0,
+      flashing: false,
     };
     if (e.kind === 'champion' && e.champ!.defId === 'ruehnar') {
       v.griffon = this.assets.instantiateScaled('griffon', GRIFFON_COMPANION_SCALE);
@@ -262,9 +269,19 @@ export class EntityView {
     }
     this.dying = this.dying.filter((d) => {
       d.t += dt;
-      const k = Math.min(1, d.t / 0.8);
-      d.root.position.y = -k * 0.9;
-      d.root.scaling.setAll(Math.max(0.01, (1 - k * 0.6)) * (d.root.metadata?.baseScale ?? 1));
+      let k: number;
+      if (d.model) {
+        // Troops topple back (ease-out, with a small bounce), lie a moment, then sink into the ground.
+        const fall = Math.min(1, d.t / 0.32);
+        const ease = 1 - Math.pow(1 - fall, 3);
+        d.root.rotation.x = -(Math.PI / 2.3) * ease + (fall >= 1 ? Math.sin(Math.min(1, (d.t - 0.32) / 0.15) * Math.PI) * 0.06 : 0);
+        k = Math.min(1, Math.max(0, (d.t - 0.75) / 0.7));
+        d.root.position.y = (d.root.metadata?.baseY ?? 0) * (1 - ease) - k * 1.2;
+      } else {
+        k = Math.min(1, d.t / 0.8);
+        d.root.position.y = -k * 0.9;
+        d.root.scaling.setAll(Math.max(0.01, (1 - k * 0.6)) * (d.root.metadata?.baseScale ?? 1));
+      }
       if (k >= 1) {
         if (d.model) d.model.dispose();
         else d.root.dispose(false, false);
@@ -286,6 +303,15 @@ export class EntityView {
     v.root.position.x = pos.x;
     v.root.position.z = pos.z;
     if (v.hover) v.root.position.y = v.hover + Math.sin(performance.now() / 420 + e.id * 1.7) * 0.12;
+    const flash = v.flashUntil > performance.now();
+    if (flash !== v.flashing && v.model) {
+      v.flashing = flash;
+      for (const mm of v.model.flashMeshes) {
+        mm.renderOverlay = flash;
+        mm.overlayColor = HIT_FLASH;
+        mm.overlayAlpha = 0.55;
+      }
+    }
     if (v.ring) {
       v.ring.position.x = pos.x;
       v.ring.position.z = pos.z;
@@ -363,13 +389,17 @@ export class EntityView {
       const clip = heavy ? 'cleave' : m.anims.has('attack') ? 'attack' : m.anims.has('cast') ? 'cast' : '';
       if (clip) {
         m.current = '';
-        m.play(clip, false, 1.3);
+        // Fit the swing inside the attack interval, so fast attackers don't loop half-finished swings.
+        const interval = e.attackInterval / C.TICK_RATE;
+        m.play(clip, false, Math.max(1, Math.min(3, m.length(clip) / Math.max(0.2, interval * 0.85))));
         return;
       }
     }
     const busy = ['attack', 'cast', 'cleave', 'roar'].includes(m.current) && m.anims.get(m.current)?.isPlaying;
     if (busy && !e.moving) return;
-    m.play(e.moving ? 'run' : 'idle', true, e.moving ? 1.2 : 1);
+    // Run cycles scale with move speed (and inversely with body size), which keeps feet from skating.
+    const runRate = Math.max(0.7, Math.min(1.8, (e.speed / Math.max(1.5, v.height)) * 1.35));
+    m.play(e.moving ? 'run' : 'idle', true, e.moving ? runRate : 1);
   }
 
   private hideChampion(v: Visual): void {
@@ -396,13 +426,20 @@ export class EntityView {
     }
   }
 
+  /** White hit flash on an entity's model. */
+  flash(id: number): void {
+    const v = this.visuals.get(id);
+    if (v && v.kind !== 'structure') v.flashUntil = performance.now() + 90;
+  }
+
   private startDying(v: Visual): void {
     v.ring?.dispose();
     v.bar?.node.dispose(false, false);
     v.griffon?.dispose();
-    v.root.metadata = { baseScale: v.root.scaling.x };
+    v.root.metadata = { baseScale: v.root.scaling.x, baseY: v.root.position.y };
     if (v.model) {
       for (const g of v.model.anims.values()) g.pause();
+      for (const mm of v.model.flashMeshes) mm.renderOverlay = false;
     }
     this.dying.push({ root: v.root, model: v.model, t: 0 });
   }
