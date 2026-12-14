@@ -11,6 +11,11 @@ import { BUILD, PROTOCOL, cleanName, escapeHtml, type NetMsg, type OnlineMode, t
 import { fmtTime, iconUrl } from './hud';
 
 import { AssetLibrary } from './render/assets';
+import { HoldfastGame, type HoldfastSummary } from './holdfast/game';
+import { HF_FIGHTERS, HF_ROSTER } from '../content/holdfast/fighters';
+import { HF_WAVES } from '../content/holdfast/waves';
+import { HF } from '../sim/holdfast';
+import type { HfConfig } from '../sim/holdfast/types';
 import { World } from './render/world';
 
 const crestUrl = (f: string): string => iconUrl('crest_' + f);
@@ -64,6 +69,7 @@ const sel: Selection = saved ?? { faction: 'karrnath', champion: 'aaren', enemyF
 
 let world: World | null = null;
 let game: Game | null = null;
+let hfGame: HoldfastGame | null = null;
 /** Set while an online match runs: which player this machine is and both names. */
 let online: { me: number; names: [string, string] } | null = null;
 /** Closes whatever the online lobby has open (a room waiting for a guest, or a connection). */
@@ -102,6 +108,8 @@ function teardown(): void {
   lobbyCleanup = null;
   game?.dispose();
   game = null;
+  hfGame?.dispose();
+  hfGame = null;
   if (world) {
     const gl = world.engine._gl as WebGLRenderingContext | null;
     world.engine.stopRenderLoop();
@@ -171,12 +179,14 @@ function showMenu(): void {
   o.innerHTML = `<main class="front">
     <h1>Eberron<span>The Fractured Age</span></h1>
     <nav aria-label="Main menu">
-      <button id="bot">Play vs Bot</button>
+      <button id="bot">Castle Fight vs Bot</button>
+      <button id="hf">Holdfast vs Bot</button>
       <button id="online">Online</button>
       <button id="opts">Options</button>
     </nav>
   </main>`;
   o.querySelector<HTMLButtonElement>('#bot')!.onclick = showSelection;
+  o.querySelector<HTMLButtonElement>('#hf')!.onclick = showHoldfastSelection;
   o.querySelector<HTMLButtonElement>('#online')!.onclick = () => showOnline();
   o.querySelector<HTMLButtonElement>('#opts')!.onclick = () => showDialog('options');
   o.querySelectorAll('button').forEach(b => b.addEventListener('click', () => audio.ui('ui_click')));
@@ -265,14 +275,17 @@ async function startMatch(): Promise<void> {
 
 /** Loading screen: build the world and load models and sounds for `config`, seen from player `me`. */
 async function loadMatch(config: MatchConfig, me: number, vsLabel?: string) {
+  return loadWorld(config.players[me].faction, 'The Fractured Crossing', `${FACTIONS[config.players[me].faction].name} · ${CHAMPIONS[config.players[me].champion].name} &nbsp;vs&nbsp; ${vsLabel ? escapeHtml(vsLabel) + ' · ' : ''}${FACTIONS[config.players[1 - me].faction].name} · ${CHAMPIONS[config.players[1 - me].champion].name}`, TIPS, true);
+}
+
+/** Loading screen, then a fresh World with models and sounds loaded (and the Castle Fight battlefield if asked). */
+async function loadWorld(faction: FactionId, title: string, subtitle: string, tips: string[], battlefield: boolean) {
   ui.innerHTML = '';
-  const mine = config.players[me];
-  const theirs = config.players[1 - me];
   const loading = document.createElement('div');
-  loading.className = `overlay bg-loading-${mine.faction}`;
-  const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
-  loading.innerHTML = `<div class="loading"><img class="loadcrest" src="${crestUrl(mine.faction)}" alt=""><div class="title">The Fractured Crossing</div>
-    <div class="subtitle">${FACTIONS[mine.faction].name} · ${CHAMPIONS[mine.champion].name} &nbsp;vs&nbsp; ${vsLabel ? escapeHtml(vsLabel) + ' · ' : ''}${FACTIONS[theirs.faction].name} · ${CHAMPIONS[theirs.champion].name}</div>
+  loading.className = `overlay bg-loading-${faction}`;
+  const tip = tips[Math.floor(Math.random() * tips.length)];
+  loading.innerHTML = `<div class="loading"><img class="loadcrest" src="${crestUrl(faction)}" alt=""><div class="title">${title}</div>
+    <div class="subtitle">${subtitle}</div>
     <div class="muted" id="ltext">Loading models…</div><div id="loadingBar"><div></div></div><div class="tip tipplate"><b class="gold">Tip:</b> ${tip}</div></div>`;
   ui.appendChild(loading);
 
@@ -287,7 +300,7 @@ async function loadMatch(config: MatchConfig, me: number, vsLabel?: string) {
       (loading.querySelector('#ltext') as HTMLElement).textContent = `Loading ${name} (${done}/${total})`;
     }),
     audio.load(),
-    w.loadBattlefield(),
+    battlefield ? w.loadBattlefield() : Promise.resolve(),
   ]);
   return { world: w, assets, loading };
 }
@@ -843,6 +856,147 @@ function endTips(s: MatchState, won: boolean, meIdx = 0): string {
   if (st.anchorsCaptured === 0 && s.tick > C.ANCHOR_FIRST + C.sec(30)) tips.push('Capture Manifest Anchors in the centre for gold and an army-wide blessing.');
   if (!tips.length) return '';
   return `<div class="endtips"><div class="wc-h">${won ? 'To win faster' : 'Next time'}</div><ul>${tips.slice(0, 3).map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
+}
+
+// ── Holdfast (lane defense) ─────────────────────────────────────────────────
+
+interface HfSelection {
+  faction: FactionId;
+  enemyFaction: FactionId;
+  difficulty: BotDifficulty;
+  seed: number;
+}
+
+const hfSel: HfSelection = (() => {
+  try {
+    const v = JSON.parse(localStorage.getItem('hf_selection') ?? 'null') as HfSelection | null;
+    if (v?.faction) return v;
+  } catch {
+    /* fall through */
+  }
+  return { faction: 'karrnath', enemyFaction: 'talenta', difficulty: 'easy', seed: 0 };
+})();
+
+const HF_TIPS = [
+  'Watch the value bar: below the recommended value, expect leaks.',
+  'Miners pay off over the whole match. Hire them early.',
+  'Raiders raise your income for good, and leaks they cause pay you gold.',
+  'Only ranged fighters can hit flying creatures. Check the next wave.',
+  'Selling a fighter in the same build phase you placed it refunds everything.',
+  'Upgrading a fighter is worth more per gold than buying a new one.',
+  'Your fighters stand back up at full health after every wave.',
+];
+
+function showHoldfastSelection(): void {
+  ui.innerHTML = '';
+  const o = document.createElement('div');
+  o.className = 'overlay bg-menu';
+  const render = () => {
+    const roster = HF_ROSTER[hfSel.faction].map((id) => HF_FIGHTERS[id]);
+    o.innerHTML = `<div class="card wc-frame">
+      <header class="draft-head">
+        <button class="wc-btn alt" id="back">‹ Back</button>
+        <h1>Holdfast</h1>
+        <span></span>
+      </header>
+      <p class="desc" style="text-align:center;margin-top:0">Lane defense. Build an army on your grid between waves; it fights on its own. ${HF.WAVE_COUNT} waves of Mournland creatures come down both lanes, plus whatever your opponent sends. Outlast the other Bastion.</p>
+      <div class="lobby">
+        <div>
+          <div class="wc-h">Your faction</div><div class="choiceRow">${(['karrnath', 'talenta'] as FactionId[]).map((f) => factionCard(f, hfSel.faction === f)).join('')}</div>
+          <div class="wc-h">Your fighters</div>
+          <div class="hf-rosterpick">${roster.map((d) => `<div title="${d.description}"><img src="${iconUrl(d.base)}" alt=""><b>${d.name}</b><small>Tier ${d.tier} · ${d.cost} gold</small></div>`).join('')}</div>
+        </div>
+        <div class="mapcard">
+          <div class="wc-h">Opponent</div>
+          <div class="opponent">
+            <label>Faction<select id="ef">${(['karrnath', 'talenta'] as FactionId[]).map((d) => `<option value="${d}" ${hfSel.enemyFaction === d ? 'selected' : ''}>${FACTIONS[d].name}</option>`).join('')}</select></label>
+            <label>Difficulty<select id="diff">${(['easy', 'normal', 'hard'] as BotDifficulty[]).map((d) => `<option value="${d}" ${hfSel.difficulty === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
+          </div>
+          <div class="wc-h">How it plays</div>
+          <ul class="hf-rules">
+            <li><b>Build phase</b> (${HF.BUILD_TICKS / C.TICK_RATE}s): place and upgrade fighters, hire miners, send raiders.</li>
+            <li><b>Battle</b>: the wave walks down your lane. Leaks hurt your Bastion and pay your opponent.</li>
+            <li><b>Income</b> is paid after each wave. Miners make shards; shards buy raiders, which raise income.</li>
+            <li>Bosses on waves ${HF_WAVES.filter((w) => w.boss).map((w) => w.wave).join(', ')}. Flyers on waves ${HF_WAVES.filter((w) => w.groups.some((g) => ['harpy', 'griffon', 'matriarch'].includes(g.creature))).map((w) => w.wave).join(', ')}.</li>
+          </ul>
+          <details><summary>Match settings</summary>
+          <label>Seed <input id="seed" type="number" value="${hfSel.seed || ''}" placeholder="random" style="width:100px"></label>
+          </details>
+          <div class="startRow"><button class="wc-btn" id="start">Start</button></div>
+        </div>
+      </div>
+    </div>`;
+    o.querySelectorAll<HTMLElement>('[data-faction]').forEach((el) => (el.onclick = () => {
+      hfSel.faction = el.dataset.faction as FactionId;
+      hfSel.enemyFaction = hfSel.faction === 'karrnath' ? 'talenta' : 'karrnath';
+      audio.ui('ui_select');
+      render();
+    }));
+    (o.querySelector('#ef') as HTMLSelectElement).onchange = (e) => (hfSel.enemyFaction = (e.target as HTMLSelectElement).value as FactionId);
+    (o.querySelector('#diff') as HTMLSelectElement).onchange = (e) => (hfSel.difficulty = (e.target as HTMLSelectElement).value as BotDifficulty);
+    (o.querySelector('#seed') as HTMLInputElement).onchange = (e) => (hfSel.seed = Number((e.target as HTMLInputElement).value) || 0);
+    (o.querySelector('#start') as HTMLButtonElement).onclick = () => {
+      localStorage.setItem('hf_selection', JSON.stringify(hfSel));
+      audio.ui('ui_confirm');
+      void startHoldfast();
+    };
+    o.querySelector<HTMLButtonElement>('#back')!.onclick = showMenu;
+    o.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', () => audio.ui('ui_click')));
+  };
+  render();
+  ui.appendChild(o);
+}
+
+async function startHoldfast(): Promise<void> {
+  online = null;
+  const config: HfConfig = {
+    seed: hfSel.seed || Math.floor(Math.random() * 1e9),
+    players: [
+      { faction: hfSel.faction, isBot: false },
+      { faction: hfSel.enemyFaction, isBot: true, botDifficulty: hfSel.difficulty },
+    ],
+  };
+  const sub = `${FACTIONS[hfSel.faction].name} &nbsp;vs&nbsp; Computer (${hfSel.difficulty}) · ${FACTIONS[hfSel.enemyFaction].name}`;
+  const loaded = await loadWorld(hfSel.faction, 'Holdfast', sub, HF_TIPS, false);
+  loaded.loading.remove();
+  const w = loaded.world;
+  hfGame = new HoldfastGame(w, loaded.assets, ui, config, showHoldfastEnd, () => {
+    teardown();
+    showMenu();
+  });
+  w.engine.runRenderLoop(() => w.scene.render());
+  canvas.focus();
+}
+
+function showHoldfastEnd(summary: HoldfastSummary): void {
+  const s = summary.state;
+  const r = s.result!;
+  const me = summary.me;
+  const won = r.winner === s.players[me].team;
+  const outcome = r.winner === -1 ? 'draw' : won ? 'victory' : 'defeat';
+  const color = r.winner === -1 ? '#ddd' : won ? '#ffe08a' : '#ff7a6a';
+  const hf = s.hf!;
+  const mine = hf.players[me].waveStats;
+  const theirs = hf.players[1 - me].waveStats;
+  const reason = r.reason === 'waves_survived' ? `Survived all ${HF.WAVE_COUNT} waves: ${won ? 'your Bastion stood stronger' : 'their Bastion stood stronger'}` : won ? 'Their Bastion fell' : 'Your Bastion fell';
+  const rows = mine.map((m, i) => {
+    const t = theirs[i];
+    return `<tr><td>${m.wave}</td><td>${m.value}</td><td class="${m.leaked ? 'bad' : ''}">${m.leaked}</td><td>${m.income}</td><td>${m.raidsSent}</td><td>${Math.round(m.bastionHp)}</td>
+      <td>${t ? t.value : ''}</td><td class="${t?.leaked ? 'bad' : ''}">${t ? t.leaked : ''}</td><td>${t ? t.income : ''}</td></tr>`;
+  });
+  const o = document.createElement('div');
+  o.className = `overlay dim result-${outcome}`;
+  o.innerHTML = `<div class="card wc-frame" style="max-width:700px">
+    <div class="banner banner-${outcome}" style="color:${color}">${r.winner === -1 ? 'Draw' : won ? 'Victory!' : 'Defeat'}</div>
+    <div class="subtitle">${reason} · wave ${hf.wave} · ${fmtTime(r.tick)} · seed ${s.seed}</div>
+    <div class="hf-endwrap"><table class="stats hf-endtable"><tr><th>Wave</th><th>Your value</th><th>Leaked</th><th>Income</th><th>Raids ◈</th><th>Bastion</th><th>Their value</th><th>Leaked</th><th>Income</th></tr>${rows.join('')}</table></div>
+    <div class="startRow"><button class="wc-btn" id="again">Rematch</button><button class="wc-btn alt" id="menu">Main Menu</button></div></div>`;
+  ui.appendChild(o);
+  (o.querySelector('#again') as HTMLButtonElement).onclick = () => void startHoldfast();
+  (o.querySelector('#menu') as HTMLButtonElement).onclick = () => {
+    teardown();
+    showMenu();
+  };
 }
 
 const invite = /^#join-([A-Za-z0-9]{5})$/.exec(location.hash);

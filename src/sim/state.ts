@@ -3,7 +3,7 @@ import * as C from './constants';
 import { CELL, CHAMPION_SPAWN, GATE_X, LANE_Y, NEXUS_POS, TOWER_POS, cellCenter, entryWaypoint } from './map';
 import type { Building, Entity, Lane, MatchConfig, MatchState, Player, Team, TeamState } from './types';
 
-function baseEntity(state: MatchState, partial: Partial<Entity> & Pick<Entity, 'kind' | 'defId' | 'team' | 'x' | 'y'>): Entity {
+export function baseEntity(state: MatchState, partial: Partial<Entity> & Pick<Entity, 'kind' | 'defId' | 'team' | 'x' | 'y'>): Entity {
   const e: Entity = {
     id: state.nextId++,
     owner: -1,

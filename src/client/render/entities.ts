@@ -9,7 +9,8 @@ import { totalShield } from '../../sim/combat';
 import { eventFrame, type AssetLibrary, type ModelInstance } from './assets';
 import { DECALS, anchorMesh, decal, gateMesh, gateRubble, mat, nexusMesh, placeholderBuilding, placeholderUnit, towerMesh } from './placeholders';
 import { toWorld, yawFor, type World } from './world';
-import { BUILDING_FOOTPRINT, CHAMPION_HEIGHT, GRIFFON_COMPANION_SCALE, HOVER, MODEL_SCALE, REPAIR_DRONE_SCALE, STRUCTURE_SIZE, unitScale } from './sizes';
+import { BUILDING_FOOTPRINT, CHAMPION_HEIGHT, GRIFFON_COMPANION_SCALE, HOVER, HOVER_BY_MODEL, MODEL_SCALE, REPAIR_DRONE_SCALE, STRUCTURE_SIZE, modelScaleFor, unitScale } from './sizes';
+import { hfUnitDef } from '../../sim/holdfast/match';
 
 const ROLE_HEIGHT: Record<string, number> = {
   infantry: 2, skirmisher: 1.4, vanguard: 2.1, artillery: 1.6, caster: 1.8, support: 1.6, monster: 3,
@@ -191,7 +192,8 @@ export class EntityView {
       }
       root.getChildMeshes().forEach((m) => this.world.addShadow(m));
     } else {
-      const unitDef = e.kind === 'unit' ? UNITS[e.defId] : null;
+      const hf = e.kind === 'unit' && !UNITS[e.defId] ? hfUnitDef(e.defId) : undefined;
+      const unitDef = e.kind === 'unit' ? UNITS[e.defId] ?? hf : null;
       const modelName = e.kind === 'champion' ? CHAMPIONS[e.champ!.defId].model : unitDef?.model;
       height = 2;
       if (modelName && this.assets.has(modelName)) {
@@ -199,7 +201,7 @@ export class EntityView {
           model = this.assets.instantiate(modelName, CHAMPION_HEIGHT);
           height = CHAMPION_HEIGHT;
         } else {
-          const sc = unitScale(e.defId);
+          const sc = hf ? modelScaleFor(modelName, hf.modelScale) : unitScale(e.defId);
           model = this.assets.instantiateScaled(modelName, sc);
           height = this.assets.models.get(modelName)!.height * sc;
         }
@@ -255,7 +257,7 @@ export class EntityView {
     const v: Visual = {
       id: e.id, root, model, ring, bar: { node, fill, kill, shield, width: barWidth, killable: false }, yaw: yawFor(e.facing),
       lastAttackSeen: e.lastAttackTick, lastCastSeen: -1, lastAbilitySeen: e.abilityReadyAt, height, kind: e.kind, wasAlive: true,
-      hover: e.kind === 'unit' ? HOVER[e.defId] ?? 0 : 0,
+      hover: e.kind === 'unit' ? HOVER[e.defId] ?? HOVER_BY_MODEL[hfUnitDef(e.defId)?.model ?? ''] ?? 0 : 0,
       flashUntil: 0,
       flashing: false,
       lastHitSeen: e.lastHitTick, anticipated: -1, attackTicks: e.attackInterval, attackAlt: false, stance: false,
@@ -480,7 +482,7 @@ export class EntityView {
       m.play(clip, false, 1.15);
       return;
     }
-    const ability = e.kind === 'unit' ? UNITS[e.defId]?.ability : undefined;
+    const ability = e.kind === 'unit' ? (UNITS[e.defId] ?? hfUnitDef(e.defId))?.ability : undefined;
     if (e.abilityReadyAt !== v.lastAbilitySeen) {
       // A roar or self-shield resets the timer by its full cooldown; a miss only re-checks half a second later.
       v.lastAbilitySeen = e.abilityReadyAt;

@@ -1,4 +1,5 @@
 // Maps match events to sounds: weapon swings and impacts per unit, deaths, abilities, keystones and alerts.
+import { hfUnitDef } from '../sim/holdfast/match';
 import type { Entity, GameEvent, MatchState } from '../sim/types';
 import { audio } from './audio';
 
@@ -154,6 +155,11 @@ export class SoundDirector {
   private voiceOf(e: Entity): Voice | undefined {
     if (e.kind === 'champion') return CHAMPION[e.defId];
     if (e.kind === 'structure') return { attack: [e.faction === 'talenta' ? 'dart' : 'arcbolt'], death: [], vol: 0.7 };
-    return UNIT[e.defId];
+    if (UNIT[e.defId]) return UNIT[e.defId];
+    // Holdfast fighters speak with their base troop's voice; creatures that reuse a troop model, with that troop's.
+    const hf = hfUnitDef(e.defId);
+    if (!hf) return undefined;
+    if ('base' in hf) return UNIT[hf.base];
+    return UNIT[hf.model ?? ''] ?? (hf.range >= 2.6 ? UNIT.raptor_scout : UNIT.clanspear);
   }
 }

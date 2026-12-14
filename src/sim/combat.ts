@@ -7,6 +7,7 @@ import { LANE_HALF_WIDTH } from './map';
 import type { DamageType, Entity, MatchState, Status, Team } from './types';
 import * as D from './dmath';
 import { grantXp } from './champions';
+import { HF_DAMAGE_MULT } from './holdfast/constants';
 
 // ── Statuses ────────────────────────────────────────────────────────────────
 
@@ -136,6 +137,7 @@ export function structureExposed(state: MatchState, s: Entity): boolean {
 
 export function canTarget(state: MatchState, attacker: Entity, target: Entity): boolean {
   if (!target.alive || target.team === attacker.team) return false;
+  if (target.flying && attacker.range < 2.6) return false; // Holdfast: flying creatures need ranged attackers
   if (target.kind === 'champion' && target.champ!.invulnerableUntil > state.tick) return false;
   if (target.kind === 'structure') return structureExposed(state, target);
   return true;
@@ -158,7 +160,8 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
     if (opts.ability) return 0;
     if (!structureExposed(state, target)) return 0;
   }
-  let mult = C.DAMAGE_MULT[type][target.armor];
+  const holdfast = state.mode === 'holdfast';
+  let mult = (holdfast ? HF_DAMAGE_MULT : C.DAMAGE_MULT)[type][target.armor];
   // Manifest Zone rules (troops and champions only: zones never touch structures)
   const planar = target.kind !== 'structure' && (!!target.plane || !!source?.plane);
   if (planar) {
@@ -174,7 +177,7 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
   if (opts.bonusMult) mult *= opts.bonusMult;
   if (opts.ability && target.kind === 'champion') mult *= C.ABILITY_VS_CHAMPION;
   if (opts.fromChampion && !opts.ability && target.structureType === 'gate') mult *= C.CHAMPION_BASIC_VS_GATE;
-  if (target.kind === 'structure' && state.tick >= C.OVERTIME_START) {
+  if (target.kind === 'structure' && !holdfast && state.tick >= C.OVERTIME_START) {
     mult *= overtimeMult(state.tick);
   }
   let mitigation = 0;
