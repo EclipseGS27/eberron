@@ -42,5 +42,55 @@ export function withLandmarks(source: Props): Props {
   place('ruin_wall', 95.8, 38.1, 1.22, .68);
   place('shard_eberron', 92.6, 37.3, .25, 1.32);
   place('shard_eberron', 91.4, 38, -.4, .63);
+  fillBackwoods(props);
   return props;
+}
+
+const TREES = ['tree_oak_1', 'tree_oak_2', 'tree_oak_3', 'tree_lush_4', 'tree_lush_5', 'tree_gold_6', 'tree_gold_7', 'tree_amber_8', 'pine_1', 'pine_2', 'pine_3'];
+
+/** Close the bare clearings behind both sanctuaries (west of x = −3, east of x = 163) with woodland, using the
+ * battlefield's own tree models. Deterministic; each tree takes its ground height from the props around it. */
+function fillBackwoods(props: Props): void {
+  let seed = 0x2f6e2b1;
+  const rand = () => {
+    seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) | 0;
+    return ((seed ^ (seed >>> 13)) >>> 0) / 4294967296;
+  };
+  const solid: [number, number][] = [];
+  const ground: Placement[] = [];
+  for (const [name, items] of Object.entries(props)) {
+    for (const it of items) {
+      ground.push(it);
+      if (/^(tree_|pine_|cliff_|boulder|ruin_|standing_stone|rune_stone|shard_|kwall|ktower|ttower|tpalisade)/.test(name)) solid.push([it[0], it[1]]);
+    }
+  }
+  const heightAt = (x: number, y: number): number => {
+    const near = ground
+      .map((p) => ({ p, d: Math.hypot(p[0] - x, p[1] - y) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 6);
+    let w = 0;
+    let z = 0;
+    for (const { p, d } of near) {
+      const k = 1 / Math.max(0.5, d) ** 2;
+      w += k;
+      z += p[2] * k;
+    }
+    return w ? z / w : 0;
+  };
+  const free = (x: number, y: number, r: number) => !solid.some(([sx, sy]) => Math.abs(sx - x) < r && Math.abs(sy - y) < r && Math.hypot(sx - x, sy - y) < r);
+  const step = 2.7;
+  for (const [x0, x1] of [[-40, -3], [163, 200]]) {
+    for (let y = -6; y <= 70; y += step) {
+      for (let x = x0; x <= x1; x += step) {
+        const px = x + (rand() - 0.5) * step * 0.8;
+        const py = y + (rand() - 0.5) * step * 0.8;
+        if (!free(px, py, 2.2)) continue;
+        const name = TREES[Math.floor(rand() * TREES.length)];
+        const s = 0.88 + rand() * 0.4;
+        (props[name] ??= []).push([px, py, heightAt(px, py), rand() * Math.PI * 2, s, s, s]);
+        solid.push([px, py]);
+      }
+    }
+  }
 }
