@@ -112,7 +112,9 @@ SFX = {
 }
 # Victory fanfare: the first of the "10 fanfares"; defeat: the long horn call.
 CUTS = {'victory': ('10 fanfares.ogg', 0.0, 5.43, -2), 'defeat': ('theircoming.ogg', 0.0, 9.0, -3)}
-MUSIC = {'menu': 'Exploration.mp3', 'battle_a': 'battleThemeA.mp3', 'battle_b': 'Fantasy Armies.ogg', 'battle_c': 'call_to_war.wav', 'battle_d': 'DST-GrassLands.mp3'}
+# Only the menu track comes from OpenGameArt. The battle tracks (assets/audio/music/tft_*.mp3, last_noble_theme.mp3)
+# were added by hand and are left alone by this script.
+MUSIC = {'menu': 'Exploration.mp3'}
 
 
 def fetch():
@@ -168,10 +170,9 @@ def encode(src, dst, target_peak, mono=True, start=None, end=None, music=False):
 def main():
     fetch()
     glob_fill()
-    for sub in ('sfx', 'music'):
-        d = os.path.join(OUT, sub)
-        shutil.rmtree(d, ignore_errors=True)
-        os.makedirs(d)
+    shutil.rmtree(os.path.join(OUT, 'sfx'), ignore_errors=True)
+    os.makedirs(os.path.join(OUT, 'sfx'))
+    os.makedirs(os.path.join(OUT, 'music'), exist_ok=True)
     for key, (files, pk) in SFX.items():
         assert files, key
         for i, f in enumerate(files):
