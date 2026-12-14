@@ -12,6 +12,8 @@ export interface AbilityDef {
   radius: number; // area preview radius (0 = none)
   targeting: Targeting;
   description: string;
+  /** The numbers rank power multiplies (before level and talents), for the rank-up preview. */
+  scales?: { label: string; base: number }[];
 }
 
 export interface TalentDef {
@@ -57,10 +59,10 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
       description: 'Every third gadget cast cuts the next basic ability cooldown by 2s (once per 10s).',
     },
     abilities: [
-      { id: 'arcbolt_turret', key: '1', name: 'Arcbolt Turret', cooldown: 12, range: 6, radius: 0.8, targeting: 'point', description: 'Deploy a turret (300 HP, 42 DPS) for 12s. Max 1.' },
-      { id: 'shield_projector', key: '2', name: 'Shield Projector', cooldown: 14, range: 6, radius: 3, targeting: 'point', description: 'Emitter for 6s: allies entering radius 3 gain a 100 shield once.' },
-      { id: 'repair_drone', key: '3', name: 'Repair Drone', cooldown: 12, range: 7, radius: 0, targeting: 'ally', description: 'Drone heals an ally 120 over 3s (+30 on constructs).' },
-      { id: 'tapestry_array', key: '4', name: 'Tapestry Array', cooldown: 75, range: 0, radius: 5, targeting: 'none', description: 'Gadget network radius 5 for 8s: allies gain +15% attack speed and 40 shield every 3s.' },
+      { id: 'arcbolt_turret', key: '1', name: 'Arcbolt Turret', cooldown: 12, range: 6, radius: 0.8, targeting: 'point', description: 'Deploy a turret (300 HP, 42 DPS) for 12s. Max 1.', scales: [{ label: 'Turret damage per shot', base: 42 }] },
+      { id: 'shield_projector', key: '2', name: 'Shield Projector', cooldown: 14, range: 6, radius: 3, targeting: 'point', description: 'Emitter for 6s: allies entering radius 3 gain a 100 shield once.', scales: [{ label: 'Shield', base: 100 }] },
+      { id: 'repair_drone', key: '3', name: 'Repair Drone', cooldown: 12, range: 7, radius: 0, targeting: 'ally', description: 'Drone heals an ally 120 over 3s (+30 on constructs).', scales: [{ label: 'Heal', base: 120 }] },
+      { id: 'tapestry_array', key: '4', name: 'Tapestry Array', cooldown: 75, range: 0, radius: 5, targeting: 'none', description: 'Gadget network radius 5 for 8s: allies gain +15% attack speed and 40 shield every 3s.', scales: [{ label: 'Shield per pulse', base: 40 }] },
     ],
     talents: [
       [
@@ -98,9 +100,9 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
       description: 'When Rue casts a skill, his griffon strikes the nearest enemy for 30 (6s internal cooldown).',
     },
     abilities: [
-      { id: 'lores_refrain', key: '1', name: "Lore's Refrain", cooldown: 8, range: 6, radius: 0, targeting: 'direction', description: 'Cone: 80 arcane to enemies, +10% attack speed to allies for 3s. Spear form: a 100 kinetic sweep.' },
-      { id: 'inspiring_ballad', key: '2', name: 'Inspiring Ballad', cooldown: 13, range: 7, radius: 0, targeting: 'ally', description: 'Heal an ally 115 and cleanse slows.' },
-      { id: 'griffon_dive', key: '3', name: 'Griffon Dive', cooldown: 14, range: 8, radius: 2, targeting: 'point', description: 'Griffon swoops: 115 damage in radius 2 and 25% slow for 2s.' },
+      { id: 'lores_refrain', key: '1', name: "Lore's Refrain", cooldown: 8, range: 6, radius: 0, targeting: 'direction', description: 'Cone: 80 arcane to enemies, +10% attack speed to allies for 3s. Spear form: a 100 kinetic sweep.', scales: [{ label: 'Cone damage', base: 80 }, { label: 'Spear-form sweep', base: 100 }] },
+      { id: 'inspiring_ballad', key: '2', name: 'Inspiring Ballad', cooldown: 13, range: 7, radius: 0, targeting: 'ally', description: 'Heal an ally 115 and cleanse slows.', scales: [{ label: 'Heal', base: 115 }] },
+      { id: 'griffon_dive', key: '3', name: 'Griffon Dive', cooldown: 14, range: 8, radius: 2, targeting: 'point', description: 'Griffon swoops: 115 damage in radius 2 and 25% slow for 2s.', scales: [{ label: 'Damage', base: 115 }] },
       { id: 'spear_of_resolve', key: '4', name: 'Spear of Resolve', cooldown: 75, range: 0, radius: 0, targeting: 'none', description: '12s spear form: +25% move speed, +30% basic damage, melee thrusts cleave.' },
     ],
     talents: [

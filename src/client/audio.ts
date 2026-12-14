@@ -43,6 +43,7 @@ const LIMITS: Record<string, { voices: number; gap: number }> = {
   heal: { voices: 1, gap: 900 },
   shield: { voices: 2, gap: 250 },
   ui_hover: { voices: 1, gap: 60 },
+  objective: { voices: 1, gap: 3000 },
 };
 const DEFAULT_LIMIT = { voices: 4, gap: 30 };
 const MAX_VOICES = 28;

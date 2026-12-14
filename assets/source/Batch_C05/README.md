@@ -15,7 +15,7 @@ This batch replaces the flat placeholder map (coloured planes, cone trees, polyh
   The map is 160 × 64 units (`MAP_W` in `layout.py` and `src/sim/map.ts` must match). Core texture: 5632×2560 (32 px per map unit). Outer texture: 8 px per unit. A tiled detail map adds grain up close.
 - **Terrain:** the play rectangle stays exactly flat at height 0, because units walk on the y=0 plane.
   - North, west and east: plateaus behind cliffs, with forests, meadows and old arch causeways.
-  - South: a ravine with a river, a ruined bridge, and a spring that spills over the edge as a waterfall.
+  - South: a ravine with a river below an unbroken cliff edge.
 - **Props:** 53 models in `props.py`, about 3,600 placements.
   - Nature: oaks in four leaf palettes, pines, bushes, rocks, tufts, flowers, logs and stumps.
   - Cliffs: rock-column chunks with grass caps.
@@ -24,7 +24,7 @@ This batch replaces the flat placeholder map (coloured planes, cone trees, polyh
   - Karrnath: curtain walls and towers with soul-crystal finials, braziers, crystal lamps, banners, war obelisks and crates.
   - Talenta: palisades, lookouts, totems, tents, drying racks, fires, banners, and a half-buried great-beast skeleton.
 - **Living parts (client):**
-  - Water scrolls, the waterfall streams, and spray rises at its foot.
+  - The river scrolls.
   - Crystals, runes and fires sit on a glow layer that pulses gently.
   - Light distance haze.
   - The minimap uses the painted ground.
@@ -35,7 +35,7 @@ This batch replaces the flat placeholder map (coloured planes, cone trees, polyh
 |---|---|
 | `props.py` | `assets/env/<prop>.glb`: one `body` mesh and an optional emissive `glow` mesh, at world scale. Also `props_manifest.json`. |
 | `layout.py` | `assets/env/terrain_core.webp`, `terrain_outer.webp`, `detail.png`, `layout.json`, and `_height.npy` (the heightfield). |
-| `terrain.py` | `assets/env/terrain.glb`: core and outer terrain, river, pool and waterfall. Flat ground is merged with a limited dissolve, so the play area is about 22k triangles. |
+| `terrain.py` | `assets/env/terrain.glb`: core and outer terrain and the river. Flat ground is merged with a limited dissolve, so the play area is about 22k triangles. |
 
 Placement rules in `layout.py`:
 - Nothing goes on the lanes, plazas, grids, gates, towers, anchors or the crossing path.

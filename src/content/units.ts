@@ -26,6 +26,10 @@ export interface UnitDef {
   bonusVsStructure?: number; // extra damage fraction against gates, towers and the Nexus
   flanker?: boolean; // prefers ranged backline targets over the nearest enemy
   projectile?: string; // visual key for ranged attacks
+  /** What this troop is built to beat: the reason to build it. Shown first in tooltips. */
+  strong?: string;
+  /** What beats it. */
+  weak?: string;
   description: string;
 }
 
@@ -81,35 +85,41 @@ const add = (u: UnitDef) => (UNITS[u.id] = u);
 add(unit({
   id: 'undying_legionary', name: 'Undying Legionary', faction: 'karrnath', role: 'infantry', armor: 'heavy',
   damageType: 'kinetic', hpMod: 0.1, damage: 27, construct: false, model: 'undying_legionary',
+  strong: 'Light troops: Clanspears, Raptor Scouts and Tribal Menders', weak: 'Magic damage (Storm Riders) and armor-piercing spears and horns',
   description: 'Heavy infantry. Two per wave. +10% HP.',
 }));
 add(unit({
   id: 'arcbolt_drone', name: 'Arcbolt Drone', faction: 'karrnath', role: 'skirmisher',
   damageType: 'arcane', hp: 230, damage: 29, construct: true, model: 'arcbolt_drone', projectile: 'arcbolt',
+  strong: 'Heavy armor: Horncrest Chargers, Tyrant Beasts and Legionaries', weak: 'Normal damage: Clanspears and Raptor Scouts tear through its light frame',
   description: 'Skirmisher. Two per wave. Arcane bolts, strong against heavy armor.',
 }));
 add(unit({
   id: 'augmented_death_knight', name: 'Augmented Death Knight', faction: 'karrnath', role: 'vanguard',
   damageType: 'kinetic', construct: true, model: 'augmented_death_knight',
   ability: { kind: 'self_shield', amount: 70, every: 12 },
+  strong: 'Light troops; its shield soaks the hits for the line behind it', weak: 'Magic damage (Storm Riders) and armor-piercing horns and spears',
   description: 'Vanguard. Projects a 70 HP self-shield every 12s.',
 }));
 add(unit({
   id: 'harmony_technician', name: 'Harmony Technician', faction: 'karrnath', role: 'support',
   damageType: 'arcane', construct: true, model: 'repair_drone', modelScale: 1.1, projectile: 'arcbolt',
   ability: { kind: 'heal_ally', amount: 60, every: 5, range: 4.5, ironLegionOnly: true },
+  strong: 'Long fights: keeps damaged Iron Legion constructs alive', weak: 'Raptor Scouts, which dive past the front line onto healers',
   description: 'Support. Repairs 60 HP on an injured Iron Legion ally every 5s.',
 }));
 add(unit({
   id: 'obsidian_artillery', name: 'Obsidian Artillery', faction: 'karrnath', role: 'artillery',
   damageType: 'siege', hp: 300, construct: true, model: 'obsidian_artillery', projectile: 'shell',
   ability: { kind: 'siege_shot', telegraph: 0.8, splash: 1.0 },
+  strong: 'Gates, towers and the Nexus (150% damage), and slow clumps of troops', weak: 'Swarms of light troops (it deals them only 60%) and Raptor Scouts that reach it',
   description: 'Artillery. Siege shells land after a 0.8s telegraph, splash 1.0. Crushes structures, weak against light troops.',
 }));
 add(unit({
   id: 'rhodar_colossus', name: 'Rhodar-pattern Colossus', faction: 'karrnath', role: 'monster',
   damageType: 'kinetic', damage: 84, hpMod: 0.05, bonusVsStructure: 0.35, construct: true, model: 'rhodar_colossus', modelScale: 1.75,
   ability: { kind: 'cleave_every', nth: 2, targets: 4, radius: 2.4 },
+  strong: 'Crowds of light troops (cleaves 4) and structures (+35%)', weak: 'Magic damage (Storm Riders) and anti-armor units',
   description: 'Monster (3 pop). Every second strike cleaves up to 4 targets. +35% damage to structures.',
 }));
 
@@ -117,35 +127,41 @@ add(unit({
 add(unit({
   id: 'clanspear', name: 'Clanspear', faction: 'talenta', role: 'infantry',
   damageType: 'kinetic', speedMod: 0.15, hp: 312, bonusVsHeavy: 0.3, bonusVsStructure: 0.3, construct: false, model: 'clanspear',
+  strong: 'Light troops, and holds up against heavy armor (+30% spears)', weak: 'Normal damage and splash: Legionaries, Death Knights, Colossus cleaves',
   description: 'Infantry. Two per wave. +15% speed. Spears deal +30% damage to heavy armor.',
 }));
 add(unit({
   id: 'raptor_scout', name: 'Raptor Scout', faction: 'talenta', role: 'skirmisher',
   damageType: 'kinetic', speedMod: 0.2, range: 3.5, hp: 220, damage: 27, bonusVsStructure: 0.3, flanker: true, construct: false, model: 'raptor_scout', projectile: 'dart',
+  strong: 'Ranged troops behind the front line: Drones, Technicians, Artillery', weak: 'Melee front lines that catch it: Legionaries and Death Knights',
   description: 'Skirmisher. Two per wave. +20% speed. Flanks: hunts ranged units behind the enemy front line.',
 }));
 add(unit({
   id: 'horncrest_charger', name: 'Horncrest Charger', faction: 'talenta', role: 'vanguard',
   damageType: 'kinetic', hp: 820, bonusVsHeavy: 0.3, bonusVsStructure: 1.0, construct: false, model: 'horncrest_charger',
   ability: { kind: 'charge_slow', slow: 0.3, duration: 2 },
+  strong: 'Gates and towers (+100%) and heavy armor (+30%)', weak: 'Magic damage: Arcbolt Drones and Harmony Technicians',
   description: 'Vanguard. Charges each new target, slowing it by 30% for 2s. Horns deal +30% to heavy armor and +100% to structures.',
 }));
 add(unit({
   id: 'tribal_mender', name: 'Tribal Mender', faction: 'talenta', role: 'support',
   damageType: 'arcane', construct: false, model: 'tribal_mender', projectile: 'spirit',
   ability: { kind: 'heal_ally', amount: 75, every: 6, range: 4.5, ironLegionOnly: false },
+  strong: 'Long fights: heals the weakest ally of any kind', weak: 'Splash and divers: Artillery shells, Colossus cleaves',
   description: 'Support. Heals the weakest nearby ally for 75 every 6s.',
 }));
 add(unit({
   id: 'storm_rider', name: 'Storm Rider', faction: 'talenta', role: 'caster',
   damageType: 'arcane', hp: 320, damage: 68, construct: false, model: 'griffon', modelScale: 0.9, projectile: 'lightning',
   ability: { kind: 'chain_lightning', targets: 3, factor: 0.7 },
+  strong: 'Heavy armor and tight groups (lightning chains to 3)', weak: 'Normal damage: Legionaries, Death Knights, anything that reaches it',
   description: 'Caster. Lightning arcs to 2 more targets at 70% damage.',
 }));
 add(unit({
   id: 'tyrant_beast', name: 'Tyrant Beast', faction: 'talenta', role: 'monster',
   damageType: 'kinetic', hpMod: 0.1, damage: 100, bonusVsStructure: 1.0, construct: false, model: 'tyrant_beast', modelScale: 2.1,
   ability: { kind: 'roar', attackSlow: 0.15, duration: 4, every: 15, radius: 4 },
+  strong: 'Structures (+100%) and big brawls (its roar slows enemy attacks)', weak: 'Magic damage: Arcbolt Drones',
   description: 'Monster (3 pop). Roars every 15s, slowing nearby enemy attacks by 15% for 4s. +100% damage to structures.',
 }));
 

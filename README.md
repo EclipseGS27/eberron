@@ -29,13 +29,13 @@ The skirmish clock waits for your first order. Choose North or South above the c
 | Input | Action |
 |---|---|
 | Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
-| 1 2 3 4 | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
+| 1 2 3 4 | Abilities. Point skills show their area and Lore's Refrain shows its cone; press an ally skill twice to self-cast |
 | H | Stop |
 | 5–0, C, G | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base in the selected lane |
 | Tab | Toggle the scoreboard |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
-| T | Buy the next tier (Tier II 450 gold, Tier III 800) |
+| T, or the tier panel above the command card | Buy the next tier (Tier II 450 gold, Tier III 800). The panel fills with gold and lights up once you can afford it |
 | F / V | Armory research: Weapons / Armor (army-wide, three levels each) |
 | Shift+1 / 2 (popup open) | Pick a talent or Anchor blessing (auto-picks after a timeout) |
 | Ctrl+1 / 2 / 3 / 4 | Spend a skill point to rank up an ability (or click the + above it) |
@@ -52,7 +52,7 @@ The Fractured Crossing is built in Blender (`assets/source/Batch_C05`). The play
 - rune circles at the Manifest Anchors, and a stone-ring shrine on each half of the field;
 - a Karrnath flagstone plaza in the west and a Talenta camp in the east, with gate walls, towers and faction dressing.
 
-Forested plateaus rise behind cliffs to the north, west and east. To the south the field drops into a river ravine, where a spring spills over the edge as a waterfall. The ground is a hand-painted texture (the minimap shows the same picture), and about 4,800 props are drawn with thin instances.
+Forested plateaus rise behind cliffs to the north, west and east. To the south the field drops into a river ravine. The ground is a hand-painted texture (the minimap shows the same picture), and about 4,800 props are drawn with thin instances.
 
 ## Interface and sound
 
@@ -60,7 +60,9 @@ Forested plateaus rise behind cliffs to the north, west and east. To the south t
 
 The HUD keeps the wave countdown between both Nexus bars. Lane pressure appears beside the minimap.
 The bronze inlay uses the faction color. Cinzel headings pair with locally bundled [Alegreya Sans](assets/fonts/Alegreya-Sans-OFL.txt) for stats, objectives and ability names.
-The console pairs the champion’s passive and active effects with abilities (1–4) and production controls (5–0, C, G). The console is
+The console's hero tray shows the champion's stats and passive with the four abilities (1–4) in a row beneath; an unlearned
+ability is greyed out, and hovering its + shows exactly what the next rank improves. Production controls (5–0, C, G) sit on
+the right, under the tier panel. Every troop tooltip leads with what it is strong and weak against. The console is
 accented in red for Karrnath and jade for Talenta. The [40 painted icons](docs/painted-icons.png) in `assets/icons/painted/` cover troops, champions, abilities, companions, faction crests and passives, research, blessings and the Manifest Anchor.
 Production buttons show the troops they train. Income buttons use faction crests and keystones show their powers. Talent and doctrine options use text.
 Open `/tools/icon-review.html` on the Vite dev server to compare ready, locked and cooldown states.
@@ -73,8 +75,9 @@ Sound is recorded effects and orchestral music from free packs (CC0, plus one CC
 `assets/audio/CREDITS.md` and rebuilt by `assets/source/audio/build_audio.py`. `src/client/audio.ts` mixes them on
 master/music/effects/interface buses with saved volumes, random variations and pitch, per-sound voice limits, and
 camera-based falloff and panning; `src/client/sounds.ts` maps game events to sounds (weapon swings and impacts per
-unit, deaths, spawns of big creatures, abilities, keystones, gates, anchors, level-ups, victory and defeat), and plays
-a gong with a minimap ping when an off-screen structure of yours is attacked.
+unit, deaths, spawns of big creatures, abilities, keystones, gates, anchors, level-ups, victory and defeat), plays a
+drum-and-crash cue (Kenney's CC0 jingles) when a map objective opens (a Manifest Anchor or Zone), a coin clink when the
+next tier becomes affordable, and a gong with a minimap ping when an off-screen structure of yours is attacked.
 
 ## Online play
 

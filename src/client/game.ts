@@ -1,5 +1,5 @@
 // Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
-import { skillUpError } from '../sim/champions';
+import { refrainCone, skillUpError } from '../sim/champions';
 import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, factionBuildings } from '../content';
 import * as C from '../sim/constants';
@@ -63,6 +63,9 @@ export class Game {
   private ghost: Mesh;
   private rangeRing: Mesh;
   private aoeDisc: Mesh;
+  /** Cone preview for direction skills (Lore's Refrain), rebuilt when its range or angle changes. */
+  private conePreview: Mesh | null = null;
+  private coneKey = '';
   private disposers: Array<() => void> = [];
   private ended = false;
   /** Highest tier the "you can afford it" message has been shown for. */
@@ -154,6 +157,7 @@ export class Game {
     if (online) this.goOnline(online.link, online.names);
     const spawn = this.state.entityById.get(me.championEntity)!;
     this.centerOn(spawn.x + 8, spawn.y + 6);
+    if (import.meta.env.DEV) (window as unknown as { __game: Game }).__game = this; // screenshots and debugging
     this.renderObserver = () => this.frame();
     world.scene.onBeforeRenderObservable.add(this.renderObserver);
   }
@@ -171,7 +175,8 @@ export class Game {
       const names = factionBuildings(me.faction).filter((b) => b.tier === n && b.kind !== 'keystone').map((b) => b.name);
       const extra = n === 2 ? ` and a ${UNITS[FACTIONS[me.faction].retinue[1]].name} for your champion's retinue` : ', and levels up your retinue';
       this.hud.message(`You can afford Tier ${n === 2 ? 'II' : 'III'}: press T (${tierUnlockCost(me)} gold) for ${names.join(', ')}${extra}.`, 'good');
-      if (!this.ended) audio.ui('ui_select', 0.6);
+      if (!this.ended) audio.ui('gold', 0.8);
+      this.hud.tierReadyFlash();
     }
     if (t === C.ANCHOR_FIRST - C.sec(10)) this.hud.message('A Manifest Anchor lights up mid-map in 10 seconds: stand your champion in it to capture gold and a blessing.', 'gold');
     if (t === C.KEYSTONE_TIME) this.hud.message('Keystones can now be built (Tier III).', 'good');
@@ -230,7 +235,6 @@ export class Game {
               : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 5–0).`,
           'gold',
         );
-        audio.ui('ui_open', 0.5);
       }
     } else this.idleGoldSince = -1;
 
@@ -1093,6 +1097,7 @@ export class Game {
     this.ghost.isVisible = false;
     this.rangeRing.isVisible = false;
     this.aoeDisc.isVisible = false;
+    if (this.conePreview) this.conePreview.isVisible = false;
     this.ghostTip.style.display = 'none';
     if (!p) return;
     if (this.mode.type === 'build') {
@@ -1123,7 +1128,15 @@ export class Game {
       this.rangeRing.position.copyFrom(toWorld(champ.x, champ.y, 0.1));
       this.rangeRing.scaling.set(range, 1, range);
       this.rangeRing.isVisible = true;
-      if (ab.radius > 0 || ab.targeting === 'direction') {
+      if (ab.targeting === 'direction') {
+        // Show the cone the skill really sweeps, from the champion toward the cursor.
+        const { range: r, half } = refrainCone(this.state, champ);
+        this.rangeRing.scaling.set(r, 1, r);
+        const cone = this.cone(r, half);
+        cone.position.copyFrom(toWorld(champ.x, champ.y, 0.13));
+        cone.rotation.y = Math.atan2(p.y - champ.y, p.x - champ.x);
+        cone.isVisible = true;
+      } else if (ab.radius > 0) {
         let tx = p.x;
         let ty = p.y;
         const d = Math.hypot(tx - champ.x, ty - champ.y);
@@ -1131,7 +1144,7 @@ export class Game {
           tx = champ.x + ((tx - champ.x) / d) * range;
           ty = champ.y + ((ty - champ.y) / d) * range;
         }
-        const r = ab.targeting === 'direction' ? 0.6 : ab.radius;
+        const r = ab.radius;
         this.aoeDisc.position.copyFrom(toWorld(tx, ty, 0.12));
         this.aoeDisc.scaling.set(r, 1, r);
         this.aoeDisc.isVisible = true;
@@ -1142,6 +1155,23 @@ export class Game {
       this.aoeDisc.scaling.set(r, 1, r);
       this.aoeDisc.isVisible = true;
     }
+  }
+
+  /** A flat cone of radius `range` and half-angle `half`, centred on heading 0 (rotate it with rotation.y). */
+  private cone(range: number, half: number): Mesh {
+    const key = `${range}|${half}`;
+    if (this.conePreview && this.coneKey === key) return this.conePreview;
+    this.conePreview?.dispose();
+    const m = MeshBuilder.CreateDisc('conePreview', { radius: range, tessellation: 48, arc: half / Math.PI }, this.world.scene);
+    // Same convention as the cast effect in fx.ts: sim heading θ is world rotation.y θ once the arc is centred.
+    m.rotation.x = Math.PI / 2;
+    m.rotation.y = half;
+    m.bakeCurrentTransformIntoVertices();
+    m.material = mat(this.world.scene, '#ffe36b', 0.8, 0.32);
+    m.isPickable = false;
+    this.conePreview = m;
+    this.coneKey = key;
+    return m;
   }
 
   dispose(): void {
@@ -1156,5 +1186,6 @@ export class Game {
     this.ghost.dispose();
     this.rangeRing.dispose();
     this.aoeDisc.dispose();
+    this.conePreview?.dispose();
   }
 }

@@ -123,13 +123,16 @@ export class SoundDirector {
         if (ev.team !== this.myTeam) audio.play('gold', { vol: 0.8, delay: 0.6 });
         return;
       case 'anchor_spawn':
-        audio.play('bell', { vol: 0.7 });
+        // Its own cue (not the wave bell): a map objective is up for grabs.
+        audio.duck(2);
+        audio.play('objective', { vol: 0.9, pitch: 0 });
         return;
       case 'zone_warning':
         audio.play('horn', { vol: 0.6, pitch: 0 });
         return;
       case 'zone_open':
-        audio.play('bell', { vol: 0.8 });
+        audio.duck(2);
+        audio.play('objective', { vol: 0.9, pitch: 0 });
         return;
       case 'anchor_captured':
         audio.play(ev.team === this.myTeam ? 'jingle_good' : 'jingle_bad', { vol: 0.8, pitch: 0 });

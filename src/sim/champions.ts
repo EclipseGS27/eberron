@@ -104,6 +104,12 @@ export function spearActive(state: MatchState, e: Entity): boolean {
   return e.champ!.spearUntil > state.tick;
 }
 
+/** The cone Lore's Refrain sweeps right now: the spear-form thrust, or the song (wider with Skald's Cadence). */
+export function refrainCone(state: MatchState, e: Entity): { range: number; half: number } {
+  if (spearActive(state, e)) return { range: 3, half: (80 * Math.PI) / 180 };
+  return { range: 6, half: ((e.champ!.talents[2] === 0 ? 50 : 35) * Math.PI) / 180 };
+}
+
 /** Enemy champions may not enter a sanctuary until one of its inner gates has fallen. */
 export function canEnterBase(state: MatchState, champTeam: Team, baseTeam: Team): boolean {
   if (champTeam === baseTeam) return true;
@@ -471,9 +477,8 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
   switch (slot) {
     case 0: {
       const dir = D.atan2(y - e.y, x - e.x);
+      const { range, half } = refrainCone(state, e);
       if (spearActive(state, e)) {
-        const range = 3;
-        const half = (80 * Math.PI) / 180;
         const victims: Entity[] = [];
         hash.query(e.x, e.y, range, (o) => {
           if (o.team !== e.team && o.kind !== 'structure' && canTarget(state, e, o) && inCone(e, o, dir, range, half)) victims.push(o);
@@ -481,8 +486,6 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
         for (const o of victims) dealDamage(state, e, o, 100 * ap, 'kinetic', { ability: true, fromChampion: true });
         state.events.push({ t: 'cone', x: e.x, y: e.y, dir, range, halfAngle: half, kind: 'spear_sweep', team: e.team });
       } else {
-        const range = 6;
-        const half = ((ch.talents[2] === 0 ? 50 : 35) * Math.PI) / 180;
         const victims: Entity[] = [];
         const allies: Entity[] = [e];
         hash.query(e.x, e.y, range, (o) => {

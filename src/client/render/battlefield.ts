@@ -3,7 +3,7 @@ import { withLandmarks } from './landmarks';
 import { propUV } from './propUV';
 import timberUrl from '../../../assets/env/timber.webp?url';
 // The Fractured Crossing battlefield (Batch C05): textured terrain, Blender-built props placed with thin instances,
-// animated water and a waterfall, glowing crystals and fires. All static; built once per match.
+// an animated river, glowing crystals and fires. All static; built once per match.
 import {
   BoundingInfo,
   Color3,
@@ -23,7 +23,7 @@ import {
   type Scene,
 } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
-import { MAP_H, MID_X } from '../../sim/map';
+import { MAP_H } from '../../sim/map';
 import { modelExt } from './assets';
 import layoutJson from '../../../assets/env/layout.json';
 import coreTexUrl from '../../../assets/env/dusk.webp?url';
@@ -82,33 +82,25 @@ function planarUV(m: Mesh, r: [number, number, number, number], tile = 1): void 
   m.setVerticesData(VertexBuffer.UVKind, uv, false, 2);
 }
 
-function rippleTexture(scene: Scene, name: string, streaks: boolean): DynamicTexture {
+function rippleTexture(scene: Scene, name: string): DynamicTexture {
   const size = 256;
   const t = new DynamicTexture(name, { width: size, height: size }, scene, true);
   const g = t.getContext() as CanvasRenderingContext2D;
-  g.fillStyle = streaks ? '#bfe4f0' : '#2f6f7c';
+  g.fillStyle = '#2f6f7c';
   g.fillRect(0, 0, size, size);
-  let seed = streaks ? 7 : 3;
+  let seed = 3;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < (streaks ? 160 : 260); i++) {
+  for (let i = 0; i < 260; i++) {
     const x = rnd() * size;
     const y = rnd() * size;
     const a = 0.08 + rnd() * 0.3;
-    g.strokeStyle = streaks ? `rgba(255,255,255,${a + 0.2})` : `rgba(${150 + rnd() * 80},${220 + rnd() * 35},255,${a})`;
-    g.lineWidth = streaks ? 1 + rnd() * 3 : 1 + rnd() * 2;
+    g.strokeStyle = `rgba(${150 + rnd() * 80},${220 + rnd() * 35},255,${a})`;
+    g.lineWidth = 1 + rnd() * 2;
     g.beginPath();
-    if (streaks) {
-      const len = 30 + rnd() * 90;
-      for (const dx of [0, size, -size]) for (const dy of [0, size, -size]) {
-        g.moveTo(x + dx, y + dy);
-        g.lineTo(x + dx + (rnd() - 0.5) * 2, y + dy + len);
-      }
-    } else {
-      const len = 8 + rnd() * 26;
-      for (const dx of [0, size, -size]) for (const dy of [0, size, -size]) {
-        g.moveTo(x + dx, y + dy);
-        g.quadraticCurveTo(x + dx + len / 2, y + dy - 3, x + dx + len, y + dy);
-      }
+    const len = 8 + rnd() * 26;
+    for (const dx of [0, size, -size]) for (const dy of [0, size, -size]) {
+      g.moveTo(x + dx, y + dy);
+      g.quadraticCurveTo(x + dx + len / 2, y + dy - 3, x + dx + len, y + dy);
     }
     g.stroke();
   }
@@ -155,7 +147,6 @@ export class Battlefield {
       else result.set(0, 0, 0, 0);
     };
     await Promise.all([this.loadTerrain().then(tick), ...names.map((n) => this.loadProp(n).then(tick))]);
-    this.mist();
     this.firePlumes();
     this.scene.onBeforeRenderObservable.add(() => this.animate(this.scene.getEngine().getDeltaTime() / 1000));
   }
@@ -192,7 +183,7 @@ export class Battlefield {
       } else if (m.name.startsWith('terrain_outer')) {
         planarUV(m, layout.ext);
         m.material = outerMat;
-      } else if (m.name.startsWith('water') || m.name.startsWith('waterfall')) {
+      } else if (m.name.startsWith('water')) {
         this.water(m);
       }
       m.freezeWorldMatrix();
@@ -202,31 +193,22 @@ export class Battlefield {
 
   private water(m: Mesh): void {
     const s = this.scene;
-    const fall = m.name.startsWith('waterfall');
     const pos = m.getVerticesData(VertexBuffer.PositionKind)!;
     const uv = new Float32Array((pos.length / 3) * 2);
     for (let i = 0, k = 0; i < pos.length; i += 3, k += 2) {
-      uv[k] = pos[i] / (fall ? 2.5 : 9);
-      uv[k + 1] = fall ? -pos[i + 1] / 2.2 : pos[i + 2] / 9;
+      uv[k] = pos[i] / 9;
+      uv[k + 1] = pos[i + 2] / 9;
     }
     m.setVerticesData(VertexBuffer.UVKind, uv, false, 2);
     const mat = new StandardMaterial(m.name, s);
     mat.backFaceCulling = false;
-    if (fall) {
-      mat.diffuseTexture = rippleTexture(s, 'fallTex', true);
-      mat.emissiveColor = new Color3(0.35, 0.42, 0.45);
-      mat.alpha = 0.88;
-      mat.specularColor = new Color3(0.3, 0.3, 0.3);
-      this.waterMats.push({ mat, du: 0, dv: 1.1 });
-    } else {
-      mat.diffuseTexture = rippleTexture(s, m.name + 'Tex', false);
-      mat.diffuseColor = new Color3(0.85, 0.95, 1);
-      mat.emissiveColor = new Color3(0.05, 0.12, 0.14);
-      mat.specularColor = new Color3(0.55, 0.6, 0.6);
-      mat.specularPower = 48;
-      mat.alpha = 0.86;
-      this.waterMats.push({ mat, du: m.name === 'water_river' ? 0.035 : 0.01, dv: m.name === 'water_river' ? 0.004 : -0.05 });
-    }
+    mat.diffuseTexture = rippleTexture(s, m.name + 'Tex');
+    mat.diffuseColor = new Color3(0.85, 0.95, 1);
+    mat.emissiveColor = new Color3(0.05, 0.12, 0.14);
+    mat.specularColor = new Color3(0.55, 0.6, 0.6);
+    mat.specularPower = 48;
+    mat.alpha = 0.86;
+    this.waterMats.push({ mat, du: 0.035, dv: 0.004 });
     m.material = mat;
     m.isPickable = false;
   }
@@ -369,30 +351,6 @@ export class Battlefield {
       }
       ps.start();
     }
-  }
-
-  /** Spray at the foot of the waterfall. */
-  private mist(): void {
-    const ps = new ParticleSystem('mist', 120, this.scene);
-    ps.particleTexture = dotTexture(this.scene);
-    ps.emitter = new Vector3(MID_X, -4.4, MAP_H - 63.6);
-    ps.minEmitBox = new Vector3(-1.6, 0, -0.6);
-    ps.maxEmitBox = new Vector3(1.6, 0.3, 0.6);
-    ps.color1 = new Color4(1, 1, 1, 0.35);
-    ps.color2 = new Color4(0.85, 0.95, 1, 0.25);
-    ps.colorDead = new Color4(1, 1, 1, 0);
-    ps.minSize = 0.8;
-    ps.maxSize = 2.2;
-    ps.minLifeTime = 1.2;
-    ps.maxLifeTime = 2.4;
-    ps.emitRate = 45;
-    ps.direction1 = new Vector3(-0.6, 1.2, 0.8);
-    ps.direction2 = new Vector3(0.6, 2.2, 1.6);
-    ps.minEmitPower = 0.4;
-    ps.maxEmitPower = 1.0;
-    ps.gravity = new Vector3(0, -0.2, 0);
-    ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-    ps.start();
   }
 
   private animate(dt: number): void {

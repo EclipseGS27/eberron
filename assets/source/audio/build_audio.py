@@ -1,10 +1,11 @@
 """Build the game's sound effects and music from free (CC0 / CC-BY) packs on OpenGameArt.
 
-    python3 build_audio.py [download_dir]
+    python3 build_audio.py [download_dir] [--only key1,key2]
 
 Downloads each pack once into download_dir (default ./_packs, git-ignored), then trims, normalises and encodes
 the chosen files to mono MP3 in assets/audio/sfx/<key>_<n>.mp3 and stereo MP3 in assets/audio/music/.
 Every key's variations are played at random by src/client/audio.ts. Credits: assets/audio/CREDITS.md.
+With --only, just those sound keys are rebuilt (and only the packs they use are downloaded); every other file stays.
 Needs ffmpeg with libmp3lame.
 """
 import os, re, subprocess, sys, urllib.parse, urllib.request, zipfile, shutil
@@ -12,7 +13,9 @@ import os, re, subprocess, sys, urllib.parse, urllib.request, zipfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 OUT = os.path.join(ROOT, 'assets', 'audio')
-DL = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(HERE, '_packs')
+ARGS = [a for a in sys.argv[1:] if not a.startswith('--only')]
+ONLY = next((a.split('=', 1)[1].split(',') for a in sys.argv[1:] if a.startswith('--only=')), None)
+DL = os.path.abspath(ARGS[0]) if ARGS else os.path.join(HERE, '_packs')
 OGA = 'https://opengameart.org/sites/default/files/'
 
 PACKS = {  # folder: file on OpenGameArt
@@ -48,8 +51,10 @@ SFX = {
     # Interface
     'ui_click': (rng(UI + 'click_%03d.ogg', [1, 2, 3]), -6),
     'ui_hover': (rng(UI + 'tick_%03d.ogg', [1, 2]), -14),
-    'ui_open': ([UI + 'open_001.ogg', UI + 'maximize_003.ogg'], -6),
-    'ui_close': ([UI + 'close_001.ogg', UI + 'minimize_003.ogg'], -6),
+    # Single soft ticks: the open/close and maximize/minimize sounds are three-note runs up and down, which grated
+    # when they played every few seconds.
+    'ui_open': ([UI + 'toggle_001.ogg'], -10),
+    'ui_close': ([UI + 'pluck_001.ogg'], -10),
     'ui_error': ([UI + 'error_006.ogg', UI + 'error_004.ogg'], -6),
     'ui_confirm': ([UI + 'confirmation_002.ogg'], -6),
     'ui_select': (rng(UI + 'select_%03d.ogg', [1, 2]), -8),
@@ -107,6 +112,8 @@ SFX = {
     'horn': (['theircoming3.ogg'], -2),
     'alarm': ([S100 + 'gong_01.ogg', S100 + 'gong_02.ogg'], -4),
     'bell': ([S100 + 'bell_01.ogg', S100 + 'bell_02.ogg'], -4),
+    # A map objective (Manifest Anchor, Manifest Zone) becomes available: a drum fill and crash, unlike any other cue.
+    'objective': (['kenjingle/OGG/jingles_HIT/jingles_HIT15.ogg'], -3),
     'jingle_good': (['kenjingle/OGG/jingles_STEEL/jingles_STEEL01.ogg', 'kenjingle/OGG/jingles_STEEL/jingles_STEEL06.ogg'], -4),
     'jingle_bad': (['kenjingle/OGG/jingles_STEEL/jingles_STEEL04.ogg'], -4),
 }
@@ -115,9 +122,17 @@ CUTS = {'victory': ('10 fanfares.ogg', 0.0, 5.43, -2), 'defeat': ('theircoming.o
 MUSIC = {'menu': 'Exploration.mp3', 'battle_a': 'battleThemeA.mp3', 'battle_b': 'Fantasy Armies.ogg', 'battle_c': 'call_to_war.wav', 'battle_d': 'DST-GrassLands.mp3'}
 
 
+def needed():
+    """Pack and single files the selected keys use (everything without --only)."""
+    if not ONLY:
+        return list(PACKS.values()) + SINGLE
+    files = [f for k in ONLY for f in SFX[k][0]]
+    return [PACKS[d] for d in PACKS if any(f.startswith(d + '/') for f in files)] + [f for f in SINGLE if f in files]
+
+
 def fetch():
     os.makedirs(DL, exist_ok=True)
-    for name in list(PACKS.values()) + SINGLE:
+    for name in needed():
         dst = os.path.join(DL, name)
         if not os.path.exists(dst):
             print('download', name)
@@ -126,7 +141,7 @@ def fetch():
             os.rename(dst + '.part', dst)
     for folder, name in PACKS.items():
         d = os.path.join(DL, folder)
-        if not os.path.isdir(d):
+        if not os.path.isdir(d) and os.path.exists(os.path.join(DL, name)):
             zipfile.ZipFile(os.path.join(DL, name)).extractall(d)
 
 
@@ -167,6 +182,16 @@ def encode(src, dst, target_peak, mono=True, start=None, end=None, music=False):
 
 def main():
     fetch()
+    if ONLY:
+        for key in ONLY:
+            files, pk = SFX[key]
+            for old in os.listdir(os.path.join(OUT, 'sfx')):
+                if re.fullmatch(re.escape(key) + r'_\d+\.mp3', old):
+                    os.remove(os.path.join(OUT, 'sfx', old))
+            for i, f in enumerate(files):
+                encode(os.path.join(DL, f), os.path.join(OUT, 'sfx', f'{key}_{i}.mp3'), pk)
+        print('rebuilt', ', '.join(ONLY))
+        return
     glob_fill()
     for sub in ('sfx', 'music'):
         d = os.path.join(OUT, sub)

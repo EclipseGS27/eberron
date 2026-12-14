@@ -5,7 +5,7 @@
 Reads the heightfield from layout.py and builds, in Blender:
   terrain_core   the play area and its surroundings (textured with terrain_core.webp)
   terrain_outer  everything beyond (terrain_outer.webp)
-  water_river, water_pool, waterfall   surfaces the client animates
+  water_river    the river surface the client animates
 Flat ground is merged into large faces with a limited dissolve, so the play area costs few triangles.
 Axes: Blender x = sim x, Blender y = sim y - 64, z = height; the client loads the GLB with an identity root,
 so Babylon (x, y, z) = (sim x, height, 64 - sim y), the same as toWorld().
@@ -120,36 +120,6 @@ for k, x in enumerate(xs):
         a = 2 * (k - 1)
         fs.append((a, a + 2, a + 3, a + 1))
 poly_mesh('water_river', vs, fs)
-
-# spring pool + stream to the lip
-px, py, pr = info['pool']
-vs = [(px, py - MAP_H, -.12)]
-n = 24
-for i in range(n):
-    a = i * m.tau / n
-    vs.append((px + (pr + .25) * m.cos(a), py + (pr + .25) * m.sin(a) - MAP_H, -.12))
-fs = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
-lip = interp(info['yS'], px)
-base = len(vs)
-vs += [(px - 1.0, py - MAP_H, -.12), (px + 1.0, py - MAP_H, -.12), (px + 1.0, lip - MAP_H + .1, -.12), (px - 1.0, lip - MAP_H + .1, -.12)]
-fs.append((base, base + 1, base + 2, base + 3))
-poly_mesh('water_pool', vs, fs)
-
-# waterfall: a curved sheet from the lip down to the river, bulging outward
-rows = 10
-vs, fs = [], []
-for r in range(rows + 1):
-    t = r / rows
-    z = -.12 + (rz + .05 + .12) * t ** 1.15
-    y = lip + .1 + 1.5 * m.sin(t * m.pi * .5) ** .7
-    w = 1.0 + .5 * t
-    for sx in (-1, -.33, .33, 1):
-        vs.append((px + sx * w, y - MAP_H, z))
-    if r:
-        a = (r - 1) * 4
-        for c in range(3):
-            fs.append((a + c, a + c + 1, a + c + 5, a + c + 4))
-poly_mesh('waterfall', vs, fs, True)
 
 bpy.ops.object.select_all(action='SELECT')
 path = os.path.join(OUT, 'terrain.glb')

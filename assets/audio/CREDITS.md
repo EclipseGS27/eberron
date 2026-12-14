@@ -10,7 +10,7 @@ feeds each sound key (`assets/audio/sfx/<key>_<n>.mp3`).
 |---|---|---|---|
 | [RPG Audio](https://opengameart.org/content/50-rpg-sound-effects) | Kenney | CC0 | coins, chopping |
 | [Interface Sounds](https://opengameart.org/content/interface-sounds) | Kenney | CC0 | menu and HUD clicks, errors |
-| [Music Jingles](https://opengameart.org/content/85-short-music-jingles) | Kenney | CC0 | tier unlocked, anchor captured |
+| [Music Jingles](https://opengameart.org/content/85-short-music-jingles) | Kenney | CC0 | tier unlocked, anchor captured, map objective opens |
 | [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) | rubberduck | CC0 | roars, raptors, grunts, hurt |
 | [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | CC0 | blades, bones, wood, coins, roars |
 | [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | rubberduck | CC0 | metal breaking, gong alarm, bells |

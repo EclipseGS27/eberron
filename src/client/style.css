@@ -118,11 +118,6 @@ html, body, #ui, #ui button, .choice, select, #game { cursor: var(--cur-arrow), 
 .res.idle b { color: var(--warn); animation: blink 0.9s infinite; }
 button.res { background: transparent; border: none; border-right: 1px solid var(--line-soft); border-radius: 2px; }
 button.res:hover:not(:disabled) { background: rgba(233, 196, 111, 0.08); }
-.tierbtn b { font-family: var(--display); font-size: 15px; }
-.tierbtn small { display: block; font-family: var(--sans); font-size: 10px; color: var(--muted); font-weight: 400; line-height: 1; margin-top: 1px; }
-.tierbtn b { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
-.tierbtn.ready { box-shadow: inset 0 -2px 0 var(--good); }
-.tierbtn.ready small { color: var(--good); }
 .armbtn { padding: 0 7px; }
 .armbtn b { font-family: var(--display); font-size: 14px; min-width: 16px; }
 .armbtn small { font-size: 10px; color: var(--muted); }
@@ -204,11 +199,8 @@ button.res:hover:not(:disabled) { background: rgba(233, 196, 111, 0.08); }
 #objectives .ob-row > div { flex: 1; min-width: 0; }
 #objectives .ob-row b { color: #fff; font-weight: 600; }
 #objectives .ob-row small { display: block; color: var(--muted); font-size: 11px; margin-top: 1px; }
-#objectives #obTier { cursor: pointer; border-radius: 2px; }
-#objectives #obTier:hover { background: rgba(255,255,255,0.03); }
 #objectives .ob-row.ready > .gi { fill: var(--good); }
 #objectives .ob-row.ready b { color: var(--good); }
-#objectives #obTier.ready { background: linear-gradient(90deg, rgba(99, 222, 138, 0.12), transparent); box-shadow: inset 2px 0 0 var(--good); }
 #objectives .ob-row.alert > .gi { fill: var(--bad); animation: blink 0.8s infinite; }
 #objectives .ob-row.soon b { color: var(--warn); }
 #objectives .ob-row.done { opacity: 0.6; }
@@ -752,3 +744,62 @@ img.arts { width: 20px; height: 20px; vertical-align: middle; }
 .docbtn b { font-family: var(--display); font-size: 14px; min-width: 12px; }
 .docbtn small { font-size: 10px; color: var(--muted); }
 @media (max-aspect-ratio: 17/9) { #topbar .tb-right #resIncome small { display: none; } }
+
+/* ── Console tray v3: the champion's abilities sit under the name and passive, one row across the tray ─────── */
+#console .c-mid { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 12px; }
+#console .portrait { grid-row: 1 / span 2; align-self: start; margin: 0; }
+#console .info { grid-column: 2; grid-row: 1; background: #110e0c99; border: 1px solid #735634; border-bottom: 0; border-radius: 0; box-shadow: none; padding: 8px 12px 6px; }
+#console .abar { grid-column: 2; grid-row: 2; display: flex; gap: 10px; align-items: center; padding: 8px 12px 9px; background: #110e0c99; border: 1px solid #735634; border-top: 1px solid var(--line-soft); }
+#console .abar::before { content: none; }
+#console .aslot { flex: 1 1 0; min-width: 0; width: auto; margin: 0; flex-direction: row; align-items: center; gap: 9px; align-self: auto; }
+.aicon { position: relative; flex: none; }
+#console .aslot .cmd { width: 66px; height: 66px; }
+.ameta { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+#console .aname { text-align: left; font-size: 14px; line-height: 1.1; }
+/* Rank-up: a coin on the icon's corner; hover it to see what the next rank improves. */
+#console .lvup { top: -8px; right: -8px; left: auto; transform: none; width: 22px; height: 22px; border-radius: 50%; font: 800 17px/19px var(--sans); }
+/* Not learned yet (the ultimate before level 4): greyed out until a skill point goes into it. */
+.cmd.unlearned img { filter: grayscale(1) brightness(0.42); }
+.cmd.unlearned::after { border-color: #6b665e #45413b #36332e #5e5952 !important; }
+.cmd.unlearned .lock { color: #d8d2c6; }
+.aslot.unlearned .aname { color: #9a9285; }
+.aslot.unlearned .rpips i { border-color: #4b4740; }
+/* Counter lines lead every troop tooltip and inspect panel. */
+#tooltip .vs { margin: 1px 0; font-size: 13.5px; }
+#tooltip .vs b, .iline.vs b { font-family: var(--display); letter-spacing: 0.02em; }
+#tooltip .vs.good b, .iline.vs.good b { color: #8fe6a4; }
+#tooltip .vs.bad b, .iline.vs.bad b { color: #ff9c8c; }
+#tooltip .vs + .tcost { margin-top: 6px; }
+.iline.vs { display: block; margin: 0 0 6px; }
+#console .produces { margin: 0; }
+#console .produces img { width: 38px; height: 38px; }
+
+/* ── Tier panel: a tab on the console rail above the command card ─────────────────────────────────────── */
+#tierPanel { position: absolute; right: 14px; bottom: calc(100% + 3px); width: 532px; height: 46px; z-index: 3; pointer-events: auto; cursor: pointer;
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 0 12px 4px; overflow: hidden; text-align: left;
+  background: var(--grain), linear-gradient(#2c2620f5, #141211f8); border: 1px solid #735634; color: #e9dfcc; font: 500 14px/1.15 'Alegreya Sans', var(--sans); }
+#tierPanel:hover { border-color: var(--gold); }
+#tierPanel.maxed { display: none; }
+#tierPanel .tp-icon .gi { width: 28px; height: 28px; color: #b9a6ff; display: block; }
+#tierPanel .tp-text { min-width: 0; display: flex; flex-direction: column; }
+#tierPanel b { font: 700 16px var(--display); color: #ffdf9f; letter-spacing: 0.03em; }
+#tierPanel small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#tierPanel .tp-cost { display: inline-flex; align-items: center; gap: 4px; font: 800 16px var(--sans); color: var(--gold-hi); }
+#tierPanel .tp-cost .gi { width: 17px; height: 17px; }
+#tierPanel .hk { font: 700 12px var(--sans); padding: 1px 6px; border: 1px solid rgba(233, 196, 111, 0.55); border-radius: 2px; background: rgba(6, 8, 12, 0.85); color: #fff; }
+.tp-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #0a0806; }
+.tp-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #8d6420, #ffd36a); transition: width 0.25s; }
+#tierPanel.glow { border-color: #ffd36a; background: var(--grain), linear-gradient(#4a3a20f5, #1d1710f8); animation: tierGlow 1.2s ease-in-out infinite alternate; }
+#tierPanel.ready b { color: #fff3c4; }
+#tierPanel.ready small { color: #9af0b4; }
+#tierPanel.ready .tp-icon .gi { color: #ffe28a; }
+#tierPanel.ready .tp-bar i { background: linear-gradient(90deg, #5fbf6f, #b6ffbe); }
+#tierPanel.flash { animation: tierPop 0.6s ease-out, tierGlow 1.2s ease-in-out 0.6s infinite alternate; }
+@keyframes tierGlow { from { box-shadow: 0 0 4px rgba(255, 214, 110, 0.35); } to { box-shadow: 0 0 16px rgba(255, 214, 110, 0.9); } }
+@keyframes tierPop { 0% { transform: scale(1); } 35% { transform: scale(1.06); } 100% { transform: scale(1); } }
+#tooltip { bottom: 280px; }
+/* Hero stats under the name: damage and defence at a glance */
+.hero-stats { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 0 0 6px; font-size: 14px; color: #e5d6bd; }
+.hero-stats span { display: inline-flex; align-items: center; gap: 5px; }
+.hero-stats .gi { width: 17px; height: 17px; color: var(--gold); }
+.hero-stats b { color: #fff; }

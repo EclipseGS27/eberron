@@ -5,7 +5,7 @@
 
 Everything here is in sim coordinates: x grows east (0..160), y grows south (0..64), heights in map units.
 The play rectangle stays exactly flat at height 0 (units walk on the y=0 plane); everything around it is dressing:
-a forested plateau behind cliffs to the north, west and east, and a river ravine with a waterfall to the south.
+a forested plateau behind cliffs to the north, west and east, and a river ravine to the south.
 """
 import json
 import math as m
@@ -28,6 +28,7 @@ LANE_Y = (14, 50)
 TOWERS = [(gx + (-3 if t == 0 else 3), ly + (4.5 if li == 0 else -4.5)) for t in (0, 1) for gx in GATE_X[t] for li, ly in enumerate(LANE_Y)]
 ANCHORS = [(MID, 25.5), (MID, 38.5)]
 SPAWNS = [(10, 24), (MAP_W - 10, 24)]
+# a clearing kept free of props where the spring used to be (the spring and its waterfall were removed)
 POOL = (MID, 57.6, 2.1)
 # mid-field shrines: rune circles with standing stones halfway between the outer gates and the crossing
 SHRINES = [(59, 32), (MAP_W - 59, 32)]
@@ -113,12 +114,6 @@ def height(X, Y):
     rise = smooth(0, 1.2, Y - yb)
     rav = rav * (1 - rise) + south * rise
     H = np.where(inr, np.minimum(np.where(d > 0, plat, 0), 0) * 0 + rav, H)
-    # spring pool and stream to the waterfall
-    px, py, pr = POOL
-    dp = np.hypot(X - px, Y - py)
-    H = np.where(dp < pr + .4, np.minimum(H, -.45 * smooth(pr + .4, pr - .6, dp)), H)
-    st = (np.abs(X - px) < 1.1) & (Y > py) & (Y <= ys + .05)
-    H = np.where(st, np.minimum(H, -.35 * smooth(1.1, .6, np.abs(X - px))), H)
     return H
 
 
@@ -265,13 +260,10 @@ ys_ = np.arange(-40, 61, 2.1)
 cliff_row([(sc(xW(y)) - .7, y + rng.random() * .6) for y in ys_ if y > yN(sc(xW(y))) - 1], lambda x, y: -.6, lambda x, y: PLATEAU + .2, (-1, 0))
 cliff_row([(sc(xE(y)) + .7, y + rng.random() * .6) for y in ys_ if y > yN(sc(xE(y))) - 1], lambda x, y: -.6, lambda x, y: PLATEAU + .2, (1, 0))
 # ravine north wall (faces the camera): from the river bank up to the field
-rav = [(x + rng.random() * .5, sc(yS(x)) + .75) for x in np.arange(-66, 163 + D, 2.0) if abs(x - MID) > 2.2]
+rav = [(x + rng.random() * .5, sc(yS(x)) + .75) for x in np.arange(-66, 163 + D, 2.0)]
 cliff_row(rav, lambda x, y: RIVER_Z - .2, lambda x, y: (PLATEAU + .2) if (x < sc(xW(y)) or x > sc(xE(y))) else .18, (0, 1))
 # ravine south wall
 cliff_row([(x + rng.random() * .5, sc(yB(x)) + 1.2) for x in np.arange(-66, 163 + D, 2.4)], lambda x, y: RIVER_Z - .2, lambda x, y: -.8, (0, -1))
-# waterfall lip stones
-for sx in (-1, 1):
-    LY.add('cliff_3', MID + sx * 2.0, sc(yS(MID)) + .6, rng.random() * 6, .8, z=RIVER_Z - .2, sz=(4.8 / 4), r=1.2, h=0, shadow=False)
 
 
 # ---- forests on the plateaus and the south bank (Poisson-ish dart throwing on a coarse grid)
@@ -322,7 +314,7 @@ for x, y, nm in ((24, -4.8, 'shard_siberys'), (66, -4.5, 'shard_eberron'), (98, 
                  (30, 84.5, 'shard_khyber'), (70, 85, 'shard_eberron'), (102, 84.5, 'shard_siberys'), (134, 85, 'shard_eberron')):
     LY.add(nm, x, y, rng.random() * 6, 1.3, r=1.2, h=1.5)
 
-# ---- the ravine: river rocks, bank boulders, a ruined bridge
+# ---- the ravine: river rocks and bank boulders
 for _ in range(284):
     x = -62 + rng.random() * (220 + D)
     yr = sc(yR(x))
@@ -332,8 +324,6 @@ for _ in range(284):
     inwater = abs(y - yr) < 3.8
     nm = ('rock_1', 'rock_2', 'rock_3', 'boulder')[rng.integers(4)] if inwater or rng.random() < .55 else ('bush_1', 'tuft_2', 'tuft_1')[rng.integers(3)]
     LY.add(nm, x, y, rng.random() * 6, .7 + .5 * rng.random(), z=float(height(x, y)) - (.25 if inwater else 0), r=.8, h=.6)
-for bx in (21.0, MAP_W - 21.0):
-    LY.add('bridge', bx, (sc(yS(bx)) + sc(yB(bx))) / 2 + .3, 0, 1.0, z=-3.45, sy=(sc(yB(bx)) - sc(yS(bx)) + 1.5) / 16.4, r=3, h=1, shadow=False)
 
 # ---- walls: Karrnath curtain walls and towers flank the western gates, a Talenta palisade the eastern ones
 def wall_run(kind_wall, kind_tower, x, y0, y1, end_tower=False):
@@ -655,13 +645,6 @@ def paint(region, ppu, fine=True):
             col = np.where(inside[..., None], fl, col)
             col = col * (1 - .3 * smooth(.5, 0, np.abs(sd)) * (sd > 0))[..., None]
 
-        # --- spring pool rim
-        px, py, pr = POOL
-        dp = np.hypot(X - px, Y - py)
-        rim = (dp > pr - .2) & (dp < pr + .5)
-        rs, _ = stones(X, Y, .45, 13, [C('9a9180'), C('8a826f'), C('aaa18c')], MORTAR, .1)
-        col = np.where(rim[..., None], rs, col)
-
         # --- flowers and pebbles: speckles
         built = road | inpath | (np.hypot(X - MID, Y - 32) < 4)
         for ax, ay in ANCHORS + SHRINES:
@@ -705,13 +688,12 @@ if __name__ == '__main__':
     hy = np.arange(EXT[1], EXT[3] + 1e-6, HRES)
     HX, HY = np.meshgrid(hx, hy)
     Hgrid = height(HX, HY).astype(np.float32)
-    # river surface line and waterfall lip for terrain.py
+    # river surface line for terrain.py
     np.save(os.path.join(HERE, '_height.npy'), Hgrid)
     lines = {'ext': EXT, 'hres': HRES, 'core': CORE, 'river_z': RIVER_Z,
              'yS': [[float(x), float(yS(x))] for x in np.arange(EXT[0], EXT[2] + 1, 1.0)],
              'yB': [[float(x), float(yB(x))] for x in np.arange(EXT[0], EXT[2] + 1, 1.0)],
-             'yR': [[float(x), float(yR(x))] for x in np.arange(EXT[0], EXT[2] + 1, 1.0)],
-             'pool': POOL}
+             'yR': [[float(x), float(yR(x))] for x in np.arange(EXT[0], EXT[2] + 1, 1.0)]}
     json.dump(lines, open(os.path.join(HERE, '_lines.json'), 'w'))
     print('height', Hgrid.shape, Hgrid.min(), Hgrid.max())
 
