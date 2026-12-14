@@ -1,3 +1,5 @@
+import { propUV } from './propUV';
+import timberUrl from '../../../assets/env/timber.webp?url';
 // The Fractured Crossing battlefield (Batch C05): textured terrain, Blender-built props placed with thin instances,
 // animated water and a waterfall, glowing crystals and fires. All static; built once per match.
 import {
@@ -62,27 +64,6 @@ function gammaVertexColors(m: AbstractMesh): void {
     out[i] = size === 4 && i % 4 === 3 ? c : Math.pow(c, 1 / 2.2);
   }
   m.setVerticesData(VertexBuffer.ColorKind, out, false, size);
-}
-
-// Project in local space before creating instance buffers. Keep vertex tint
-// so the same painted value texture works for both amber and green trees.
-function propUV(mesh: Mesh, tree: boolean): void {
-  const pos = mesh.getVerticesData(VertexBuffer.PositionKind)!;
-  const normals = mesh.getVerticesData(VertexBuffer.NormalKind)!;
-  const uv = new Float32Array(pos.length / 3 * 2);
-  for (let i = 0, j = 0; i < pos.length; i += 3) {
-    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
-    if (tree) {
-      uv[j++] = .5 + (x + y * .18) / 4.8;
-      uv[j++] = .5 + (z - y * .42) / 4.8;
-    } else {
-      const top = Math.abs(normals[i + 1]) > .72;
-      const side = Math.abs(normals[i]) > Math.abs(normals[i + 2]);
-      uv[j++] = (side && !top ? z : x) / 4;
-      uv[j++] = (top ? z : y) / 3.5;
-    }
-  }
-  mesh.setVerticesData(VertexBuffer.UVKind, uv, false, 2);
 }
 
 /** Planar UVs from world positions: u along x, v along sim y, over the sim rectangle `r`. */
@@ -150,6 +131,7 @@ export function dotTexture(scene: Scene): DynamicTexture {
 export class Battlefield {
   private leaves?: Texture;
   private masonry?: Texture;
+  private timber?: Texture;
   private waterMats: { mat: StandardMaterial; du: number; dv: number }[] = [];
   private glowMats: { mat: StandardMaterial; base: number; phase: number }[] = [];
   private t = 0;
@@ -292,6 +274,10 @@ export class Battlefield {
           propUV(m, true);
           mat.diffuseTexture = this.leaves ??= new Texture(canopyUrl, s);
           mat.diffuseColor = new Color3(1.65, 1.48, 1.8);
+        } else if (/^(tpalisade|ttower)$/.test(name)) {
+          propUV(m, false);
+          mat.diffuseTexture = this.timber ??= new Texture(timberUrl, s);
+          mat.diffuseColor = new Color3(1.42, 1.43, 1.52);
         } else if (/^(kwall|ktower|ruin_)/.test(name)) {
           propUV(m, false);
           mat.diffuseTexture = this.masonry ??= new Texture(masonryUrl, s);
