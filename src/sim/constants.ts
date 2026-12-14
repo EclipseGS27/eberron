@@ -1,0 +1,100 @@
+// Tuning values. Paced for 10–15 minute matches (the GDD v3 numbers aimed at 30–40); still provisional.
+import type { ArmorType, DamageType } from './types';
+
+export const TICK_RATE = 20;
+export const DT = 1 / TICK_RATE;
+export const sec = (s: number) => Math.round(s * TICK_RATE);
+
+export const PREP_TICKS = sec(12);
+export const PULSE_TICKS = sec(15); // 300 ticks
+export const MATCH_CAP_TICKS = sec(16 * 60);
+export const OVERTIME_START = sec(10 * 60); // sudden death: structure damage ramps up each minute
+export const OVERTIME_RAMP = 0.25; // +25% structure damage per overtime minute
+export const OVERTIME_MAX = 1; // capped at ×2
+
+export const STARTING_GOLD = 600;
+export const BASE_INCOME = 6.5; // gold/sec
+export const INCOME_BUILDING_BONUS = 1.5;
+export const MAX_INCOME_BUILDINGS = 3;
+// Tiers are bought, not timed: going up early means fewer structures now (Castle Fight's tech-vs-army choice).
+// Opening gold is 600, so a Tier II rush skips the first waves; most players buy it at 1:15–2:00.
+export const TIER2_COST = 450;
+export const TIER3_COST = 800;
+/** Champion retinue: troops that follow your champion. Tier I one bodyguard, Tier II a support too, Tier III upgrades both. */
+export const RETINUE_RESPAWN = sec(30);
+export const RETINUE_LEASH = 9; // further than this from the champion: drop the fight and regroup
+export const RETINUE_ASSIST = 7; // only fight enemies this close to the champion
+// Manifest Zones (optional): a plane grows coterminous at 3:00, 7:00, 11:00 and 15:00 (docs/MANIFEST_ZONES.md).
+export const ZONE_FIRST = sec(180);
+export const ZONE_INTERVAL = sec(240);
+export const ZONE_WARNING = sec(20);
+export const ZONE_DURATION = sec(120);
+export const ZONE_SURGE = sec(20); // the last 20s: radius ×1.3, effects ×1.5
+export const ZONE_RADIUS = 7;
+export const ZONE_SURGE_RADIUS = 1.3;
+export const ZONE_SURGE_POWER = 1.5;
+export const KEYSTONE_TIME = sec(7 * 60);
+export const BUILD_TIME = [0, sec(4), sec(6), sec(9)];
+export const SELL_REFUND = 0.6;
+export const GATE_BOUNTY = 90;
+export const POP_CAP = 60;
+export const UPGRADE_COST_FRACTION = 0.6;
+export const UPGRADE_BONUS = 0.12;
+export const MAX_UPGRADE = 2;
+// Armory: army-wide research, the late-game gold sink. Level n needs Tier n.
+export const ARMORY_COST = [300, 550, 850];
+export const ARMORY_DAMAGE = 0.08; // per weapons level
+export const ARMORY_HP = 0.1; // per armor level
+export const ARMORY_MAX = 3;
+
+export const NEXUS_HP = 3500;
+export const OUTER_GATE_HP = 2700;
+export const INNER_GATE_HP = 3000;
+/** Losing a gate or tower chips this fraction of the Nexus's max HP, so the Nexus bar tracks the whole match. */
+export const NEXUS_CHIP_GATE = 0.08;
+export const NEXUS_CHIP_TOWER = 0.05;
+export const TOWER_HP = 1500;
+export const TOWER_DAMAGE = 100;
+export const TOWER_RANGE = 8;
+export const TOWER_SPLASH = 1.6; // splash (50% damage) punishes blobs pushing into defenses
+export const NEXUS_DAMAGE = 85;
+export const NEXUS_SPLASH = 1.5;
+
+export const MAX_MITIGATION = 0.6;
+export const TARGET_LOCK_TICKS = sec(1);
+
+export const CHAMPION_BASE_HP = 950;
+export const CHAMPION_BASE_DPS = 45;
+export const CHAMPION_SPEED = 4.4;
+export const CHAMPION_LEVEL_TICKS = sec(50);
+export const CHAMPION_MAX_LEVEL = 10;
+export const ULTIMATE_UNLOCK = sec(105);
+export const TALENT_TIMES = [sec(3.5 * 60), sec(7 * 60)];
+export const RESPAWN_BASE = 8;
+export const RESPAWN_PER_MIN = 1.2;
+export const RESPAWN_CAP = 20;
+export const SPAWN_INVULN = sec(3);
+export const ABILITY_VS_CHAMPION = 0.7;
+export const CHAMPION_BASIC_VS_GATE = 0.5;
+export const FOUNTAIN_REGEN = 0.06; // fraction of max HP per second inside own base
+export const CHAMPION_REGEN = 2; // HP per second anywhere
+
+// Doctrines: army-wide unit progression, picked three times a match (staggered from talents at 3:30 / 7:00).
+export const DOCTRINE_TIMES = [sec(150), sec(330), sec(510)];
+export const DOCTRINE_TIMEOUT = sec(25); // unpicked doctrines default to the first option
+
+export const ANCHOR_FIRST = sec(100);
+export const ANCHOR_INTERVAL = sec(90);
+export const ANCHOR_CHANNEL = sec(4);
+export const ANCHOR_LIFETIME = sec(60);
+export const ANCHOR_GOLD = 100;
+export const ANCHOR_BUFF_TICKS = sec(30);
+export const ANCHOR_BUFF_VALUE = 0.2; // Fury: +20% attack speed
+export const ANCHOR_CHOICE_TIMEOUT = sec(10);
+
+export const DAMAGE_MULT: Record<DamageType, Record<ArmorType, number>> = {
+  // Wider spreads than the GDD draft so counter-building matters (playtest: 0.8–1.15 was too flat).
+  kinetic: { light: 1.25, heavy: 0.75, structure: 0.6, hero: 1.0 },
+  arcane: { light: 0.8, heavy: 1.25, structure: 0.7, hero: 1.0 },
+  siege: { light: 0.6, heavy: 0.9, structure: 1.5, hero: 0.6 },
+};

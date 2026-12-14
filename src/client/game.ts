@@ -1,0 +1,1010 @@
+// Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
+import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
+import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, factionBuildings } from '../content';
+import * as C from '../sim/constants';
+import { canTarget } from '../sim/combat';
+import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, tierUnlockCost, upgradeError } from '../sim/economy';
+import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MANIFEST_SITES, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
+import { Bot } from '../sim/bot';
+import { queueCommand, step } from '../sim/sim';
+import { createMatch, popUsed } from '../sim/state';
+import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '../sim/types';
+import { audio } from './audio';
+import { Hud, fmtTime } from './hud';
+import { SoundDirector } from './sounds';
+import { cameraSettings } from './settings';
+import { Minimap } from './minimap';
+import type { AssetLibrary } from './render/assets';
+import { EntityView, cellWorld } from './render/entities';
+import { FxView } from './render/fx';
+import { DECALS, decal, mat } from './render/placeholders';
+import { toWorld, type World } from './render/world';
+
+type Mode = { type: 'none' } | { type: 'build'; defId: string } | { type: 'cast'; slot: number } | { type: 'keystone' };
+
+export interface MatchSummary {
+  state: MatchState;
+  config: MatchConfig;
+}
+
+export class Game {
+  readonly state: MatchState;
+  private bots: Bot[] = [];
+  private readonly me = 0;
+  private entities: EntityView;
+  private fx: FxView;
+  private hud: Hud;
+  private minimap: Minimap;
+  private speed = 1;
+  private paused = false;
+  private acc = 0;
+  private mode: Mode = { type: 'none' };
+  private mouse = { x: 0, y: 0, inside: false };
+  private hoverGround: Vector3 | null = null;
+  private hoverEntity = -1;
+  private keys = new Set<string>();
+  private camVel = { x: 0, z: 0 };
+  private zoomGoal = 13.5;
+  private camLocked = false;
+  /** Middle-mouse drag: the ground point grabbed when the button went down. */
+  private drag: Vector3 | null = null;
+  private ghost: Mesh;
+  private rangeRing: Mesh;
+  private aoeDisc: Mesh;
+  private disposers: Array<() => void> = [];
+  private ended = false;
+  /** Highest tier the "you can afford it" message has been shown for. */
+  private tierNudged = 1;
+  private renderObserver: () => void;
+  private sounds: SoundDirector;
+  private floaters: Array<{ el: HTMLElement; x: number; y: number; t0: number }> = [];
+  private ui: HTMLElement;
+  private ghostTip: HTMLElement;
+  /** Whether the building ghost is on a legal spot (drives the build cursor). */
+  private placeOk = true;
+  private idleGoldSince = -1;
+  private lastNag = -1e9;
+  private lastLowHp = -1e9;
+  private lastTowerWarn = -1e9;
+  private lastShakeSound = 0;
+
+  constructor(
+    private world: World,
+    assets: AssetLibrary,
+    ui: HTMLElement,
+    readonly config: MatchConfig,
+    private onEnd: (summary: MatchSummary) => void,
+    private onPauseMenu: (tab?: 'menu' | 'help') => void,
+  ) {
+    this.ui = ui;
+    this.zoomGoal = world.zoom;
+    this.ghostTip = document.createElement('div');
+    this.ghostTip.id = 'ghostTip';
+    ui.appendChild(this.ghostTip);
+    this.state = createMatch(config);
+    config.players.forEach((p, i) => {
+      if (p.isBot) this.bots.push(new Bot(i, config.seed, p.botDifficulty ?? 'normal'));
+    });
+    const me = this.state.players[this.me];
+    this.entities = new EntityView(world, assets, me.team);
+    this.fx = new FxView(world.scene, this.entities);
+    this.hud = new Hud(ui, me, {
+      selectBlueprint: (id) => this.toggleBlueprint(id),
+      castSlot: (s) => this.beginCast(s),
+      tierUnlock: () => this.tierUnlock(),
+      armory: (k) => this.research(k),
+      upgrade: (id) => this.upgrade(id),
+      sell: (id) => this.sell(id),
+      toggleLane: (id) => this.toggleLane(id),
+      togglePause: (id) => {
+        const b = me.buildings.find((x) => x.id === id);
+        if (b) this.issue({ type: 'pause_building', player: this.me, buildingId: id, paused: !b.paused });
+      },
+      keystone: () => this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' }),
+      talent: (c) => this.issue({ type: 'talent_pick', player: this.me, choice: c }),
+      doctrine: (c) => this.issue({ type: 'doctrine_pick', player: this.me, choice: c }),
+      anchorBuff: (c) => this.issue({ type: 'anchor_buff', player: this.me, choice: c }),
+      setSpeed: (s) => (this.speed = s),
+      togglePauseGame: () => this.togglePause(),
+      showHelp: () => this.onPauseMenu('help'),
+      showMenu: () => this.onPauseMenu('menu'),
+      centerHero: () => {
+        const c = this.state.entityById.get(me.championEntity)!;
+        this.centerOn(c.x, c.y);
+        this.inspect(-1);
+      },
+      deselect: () => this.selectBuilding(-1),
+    });
+    this.sounds = new SoundDirector(me.team, (x, y) => {
+      this.minimap.ping(x, y);
+      this.hud.message('Your base is under attack!', 'bad');
+    });
+    audio.setPlaylist(me.faction === 'karrnath' ? ['battle_b', 'battle_a', 'battle_c', 'battle_d'] : ['battle_d', 'battle_a', 'battle_c', 'battle_b']);
+    this.minimap = new Minimap(this.hud.minimapSlot, me.team, (x, y, button) => {
+      if (button === 2) this.issue({ type: 'move', player: this.me, x, y, queue: false });
+      else this.centerOn(x, y);
+    });
+
+    const scene = world.scene;
+    this.ghost = MeshBuilder.CreateBox('ghost', { width: 2 * CELL * 0.95, depth: 2 * CELL * 0.95, height: 0.5 }, scene);
+    this.ghost.isPickable = false;
+    this.ghost.isVisible = false;
+    this.rangeRing = decal(scene, 'range', DECALS.castRange, '#ffe36b', 2, 0.85);
+    this.aoeDisc = decal(scene, 'aoe', DECALS.telegraphCircle, '#ffe36b', 2, 0.9);
+    world.gridMeshes.forEach((m) => m.setEnabled(false)); // shown while placing a building
+
+    this.bindInput();
+    const spawn = this.state.entityById.get(me.championEntity)!;
+    this.centerOn(spawn.x + 8, spawn.y + 6);
+    this.renderObserver = () => this.frame();
+    world.scene.onBeforeRenderObservable.add(this.renderObserver);
+    this.hud.message(`Build troop structures in your grid: N rows feed the north lane, S rows the south (press a key twice to quick-build). Waves march every ${C.PULSE_TICKS / C.TICK_RATE}s.`);
+  }
+
+  // ── Loop ──────────────────────────────────────────────────────────────────
+
+  /** Announcements for the match clock: the sudden-death warning and its start, and the time limit. */
+  private pacingCalls(): void {
+    const t = this.state.tick;
+    if (t === C.ULTIMATE_UNLOCK) this.hud.message('Ultimate abilities unlocked (R).', 'good');
+    const me = this.state.players[this.me];
+    // Tiers are bought, not timed: tell the player once when the next one becomes affordable.
+    if (me.tier < 3 && t > C.PREP_TICKS + C.sec(30) && this.tierNudged < me.tier + 1 && me.gold >= tierUnlockCost(me)) {
+      this.tierNudged = me.tier + 1;
+      const n = me.tier + 1;
+      const names = factionBuildings(me.faction).filter((b) => b.tier === n && b.kind !== 'keystone').map((b) => b.name);
+      const extra = n === 2 ? ` and a ${UNITS[FACTIONS[me.faction].retinue[1]].name} for your champion's retinue` : ', and levels up your retinue';
+      this.hud.message(`You can afford Tier ${n === 2 ? 'II' : 'III'}: press T (${tierUnlockCost(me)} gold) for ${names.join(', ')}${extra}.`, 'good');
+      if (!this.ended) audio.ui('ui_select', 0.6);
+    }
+    if (t === C.ANCHOR_FIRST - C.sec(10)) this.hud.message('A Manifest Anchor lights up mid-map in 10 seconds: stand your champion in it to capture gold and a blessing.', 'gold');
+    if (t === C.KEYSTONE_TIME) this.hud.message('Keystones can now be built (Tier III).', 'good');
+    if (t === C.OVERTIME_START - C.sec(30)) this.hud.message('Sudden death in 30 seconds: structures will take more damage every minute.', 'bad');
+    if (t === C.OVERTIME_START) {
+      this.hud.message(`Sudden death! Structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute (up to ×${1 + C.OVERTIME_MAX}). The match ends at ${fmtTime(C.MATCH_CAP_TICKS)}.`, 'bad');
+      this.hud.announce('Sudden death', 'bad');
+      audio.ui('horn');
+    }
+    if (t > C.OVERTIME_START && (t - C.OVERTIME_START) % C.sec(60) === 0) {
+      const min = (t - C.OVERTIME_START) / C.sec(60) + 1;
+      this.hud.message(`Sudden death: structures take +${Math.round(Math.min(C.OVERTIME_MAX, C.OVERTIME_RAMP * min) * 100)}% damage.`, 'bad');
+    }
+    if (t === C.MATCH_CAP_TICKS - C.sec(60)) this.hud.message('One minute left: the side with more Nexus health wins.', 'bad');
+  }
+
+  /** When your own structures send their troops, flash the wave dial and say how many went where. */
+  private waveCue(): void {
+    if (!this.state.events.some((ev) => ev.t === 'pulse')) return;
+    const me = this.state.players[this.me];
+    const lanes = [0, 0];
+    for (const ev of this.state.events) {
+      if (ev.t !== 'spawn') continue;
+      const e = this.state.entityById.get(ev.id);
+      if (e && e.kind === 'unit' && e.owner === this.me && !e.summoned && e.escort === undefined) lanes[e.lane]++;
+    }
+    const n = lanes[0] + lanes[1];
+    if (!n) {
+      const prod = me.buildings.some((b) => BUILDINGS[b.defId].kind === 'production' && b.completed && !b.paused);
+      if (!prod && this.state.tick >= C.PREP_TICKS) this.hud.waveFlash('no troops!');
+      return;
+    }
+    this.hud.waveFlash(`sent ${n} ▸`);
+    audio.ui('bell', 0.35);
+  }
+
+  /** Gentle coaching for new players: unspent gold, a hurt champion, standing under enemy towers. */
+  private coach(): void {
+    const t = this.state.tick;
+    if (t % 10 !== 0) return; // twice a second is plenty
+    const me = this.state.players[this.me];
+    const prodDefs = factionBuildings(me.faction).filter((d) => d.kind === 'production' && d.tier <= me.tier);
+    const cheapest = Math.min(...prodDefs.map((d) => d.cost));
+    const prodCount = me.buildings.filter((b) => BUILDINGS[b.defId].kind === 'production').length;
+    const idle = t >= C.sec(4) && me.gold >= cheapest && (prodCount === 0 || me.gold >= Math.max(300, cheapest * 1.6));
+    this.hud.nudgeBuild = idle;
+    if (idle) {
+      if (this.idleGoldSince < 0) this.idleGoldSince = t;
+      if (t - this.idleGoldSince >= C.sec(prodCount === 0 ? 6 : 12) && t - this.lastNag >= C.sec(30)) {
+        this.lastNag = t;
+        this.hud.message(
+          prodCount === 0
+            ? 'Build a troop structure: press 1, then click anywhere on your base plaza.'
+            : popUsed(this.state, this.me) >= C.POP_CAP - 6
+              ? `${Math.floor(me.gold)} gold unspent: research Weapons (A) or Armor (D), or upgrade structures (U).`
+              : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 1–8).`,
+          'gold',
+        );
+        audio.ui('ui_open', 0.5);
+      }
+    } else this.idleGoldSince = -1;
+
+    const champ = this.state.entityById.get(me.championEntity)!;
+    if (!champ.alive) return;
+    if (champ.hp < champ.maxHp * 0.3 && t - this.lastLowHp >= C.sec(20)) {
+      this.lastLowHp = t;
+      this.hud.message(`${CHAMPIONS[me.champion].name} is badly hurt: pull back to heal near your Nexus.`, 'bad');
+      audio.ui('alarm', 0.35);
+    }
+    if (t - this.lastTowerWarn >= C.sec(25)) {
+      const tower = this.state.entities.find(
+        (e) => e.alive && e.kind === 'structure' && e.team !== me.team && e.damage > 0 && Math.hypot(e.x - champ.x, e.y - champ.y) <= e.range + e.radius + champ.radius,
+      );
+      if (tower && champ.hp < champ.maxHp * 0.75) {
+        this.lastTowerWarn = t;
+        this.hud.message('You are in range of an enemy tower: it hits champions hard. Let your troops go first.', 'bad');
+      }
+    }
+  }
+
+  private frame(): void {
+    const dt = Math.min(0.1, this.world.engine.getDeltaTime() / 1000);
+    if (!this.paused && !this.ended) {
+      this.acc += dt * this.speed;
+      let steps = 0;
+      while (this.acc >= C.DT && steps < 8) {
+        for (const bot of this.bots) for (const cmd of bot.think(this.state)) queueCommand(this.state, cmd);
+        step(this.state);
+        for (const ev of this.state.events) this.onEvent(ev);
+        this.waveCue();
+        this.pacingCalls();
+        this.coach();
+        this.acc -= C.DT;
+        steps++;
+        if (this.state.result) break;
+      }
+    }
+    const alpha = this.paused ? 1 : Math.min(1, this.acc / C.DT);
+    this.panCamera(dt);
+    this.world.tickShake(dt);
+    this.updateHover();
+    this.entities.selectedBuilding = this.hud.selectedBuilding;
+    this.entities.selectedEntity = this.hud.selectedBuilding >= 0 ? -1 : this.hud.inspected >= 0 ? this.hud.inspected : this.state.players[this.me].championEntity;
+    this.entities.sync(this.state, alpha, this.paused ? 0 : dt, this.hoverEntity);
+    this.fx.update(this.state, alpha, this.paused ? 0 : dt);
+    this.updateIndicators();
+    this.hud.update(this.state);
+    const vr = this.viewRect();
+    this.minimap.draw(this.state, vr);
+    audio.listener = { x: (vr.x0 + vr.x1) / 2, y: (vr.y0 + vr.y1) / 2, hw: Math.abs(vr.x1 - vr.x0) / 2, hh: Math.abs(vr.y1 - vr.y0) / 2 };
+    this.updateFloaters();
+    if (this.state.result && !this.ended) {
+      this.ended = true;
+      setTimeout(() => this.onEnd({ state: this.state, config: this.config }), 1800);
+    }
+  }
+
+  private onEvent(ev: GameEvent): void {
+    this.fx.handle(ev, this.state);
+    this.sounds.handle(ev, this.state);
+    const myTeam = this.state.players[this.me].team;
+    switch (ev.t) {
+      case 'gate_down': {
+        const g = this.state.entityById.get(ev.id);
+        if (g && ev.team !== myTeam) this.floatText(g.x, g.y, `+${C.GATE_BOUNTY}`, 'gold');
+        if (g && ev.team === myTeam) this.minimap.ping(g.x, g.y);
+        this.hud.message(ev.team === myTeam ? `Your ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate has fallen! Your Nexus loses ${Math.round(C.NEXUS_CHIP_GATE * 100)}%.` : `Enemy ${ev.order ? 'inner' : 'outer'} ${ev.lane ? 'south' : 'north'} gate destroyed! +${C.GATE_BOUNTY} gold, their Nexus −${Math.round(C.NEXUS_CHIP_GATE * 100)}%`, ev.team === myTeam ? 'bad' : 'good');
+        this.hud.announce(ev.team === myTeam ? 'Gate lost' : 'Gate destroyed', ev.team === myTeam ? 'bad' : 'good');
+        break;
+      }
+      case 'anchor_spawn':
+        this.minimap.ping(ev.x, ev.y, '#e2b8ff');
+        this.hud.message('A Manifest Anchor has appeared at the central crossing. Stand in it with your champion to capture.');
+        break;
+      case 'zone_warning': {
+        const z = this.state.manifest!;
+        const d = PLANES[z.plane];
+        this.minimap.ping(z.x, z.y, d.color);
+        this.hud.message(`${d.plane} grows coterminous! ${d.name} opens at the ${MANIFEST_SITES[z.site].name} in ${C.ZONE_WARNING / C.TICK_RATE} seconds: ${d.effect}.`, 'gold');
+        break;
+      }
+      case 'zone_open': {
+        const d = PLANES[this.state.manifest!.plane];
+        this.hud.announce(`${d.plane}: ${d.name}`, 'good');
+        break;
+      }
+      case 'zone_surge':
+        this.hud.message(`${PLANES[this.state.manifest!.plane].plane} surges: the zone grows and its effects strengthen for the last ${C.ZONE_SURGE / C.TICK_RATE} seconds.`, 'gold');
+        break;
+      case 'zone_close':
+        this.hud.message('The manifest zone fades.');
+        break;
+      case 'anchor_captured':
+        this.hud.message(ev.team === myTeam ? `Anchor captured! +${C.ANCHOR_GOLD} gold: choose a blessing.` : 'The enemy captured the Manifest Anchor.', ev.team === myTeam ? 'good' : 'bad');
+        audio.ui(ev.team === myTeam ? 'jingle_good' : 'jingle_bad', 0.7);
+        break;
+      case 'structure_down': {
+        const nexus = this.state.entities.find((n) => n.structureType === 'nexus' && n.team === ev.team);
+        if (nexus && ev.chip > 0) this.floatText(nexus.x, nexus.y, `−${ev.chip}`, ev.team === myTeam ? 'bad' : 'gold');
+        this.world.shake(ev.kind === 'gate' ? 0.9 : 0.5);
+        if (ev.kind === 'tower') this.hud.message(ev.team === myTeam ? 'One of your towers fell: your Nexus is weakened.' : 'Enemy tower destroyed: their Nexus is weakened.', ev.team === myTeam ? 'bad' : 'good');
+        break;
+      }
+      case 'keystone':
+        this.world.shake(1.1);
+        this.hud.announce(KEYSTONES[ev.faction].name, ev.team === myTeam ? 'good' : 'bad');
+        audio.ui('horn', ev.team === myTeam ? 0.9 : 0.6);
+        this.minimap.ping(ev.x, ev.y, ev.team === myTeam ? '#ffe36b' : '#ff6a5a');
+        this.hud.message(ev.team === myTeam ? `${KEYSTONES[ev.faction].name}!` : `The enemy unleashes ${KEYSTONES[ev.faction].name}!`, ev.team === myTeam ? 'good' : 'bad');
+        break;
+      case 'doctrine_ready':
+        if (ev.player === this.me) this.hud.message(`Doctrine ${['I', 'II', 'III'][ev.tier]} ready: choose how your army fights.`, 'good');
+        break;
+      case 'doctrine': {
+        const d = DOCTRINES[ev.id];
+        if (ev.player === this.me) {
+          this.hud.message(`Doctrine adopted: ${d.name}.`, 'good');
+          this.hud.announce(d.name, 'good');
+        } else this.hud.message(`The enemy adopts ${d.name}: ${d.description}`, 'bad');
+        break;
+      }
+      case 'risen': {
+        const e = this.state.entityById.get(ev.id);
+        if (e && e.owner === this.me && Math.random() < 0.15) this.floatText(e.x, e.y, 'Undying!', 'good');
+        break;
+      }
+      case 'armory':
+        if (ev.player === this.me) this.hud.message(`${ev.kind === 'weapons' ? 'Weapons' : 'Armor'} ${['', 'I', 'II', 'III'][ev.level]} researched: new troops get ${ev.kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 100 * ev.level)}% damage` : `+${Math.round(C.ARMORY_HP * 100 * ev.level)}% HP`}.`, 'good');
+        break;
+      case 'building_done':
+        if (ev.player === this.me) {
+          const b = this.state.players[this.me].buildings.find((x) => x.id === ev.buildingId);
+          if (b) {
+            this.hud.message(`${BUILDINGS[b.defId].name} complete.`);
+            const c = cellWorld(this.state.players[this.me].team, b.cellX, b.cellY, BUILDINGS[b.defId].size);
+            audio.playAt('build_done', c.x, MAP_H - c.z, 0.9);
+          }
+        }
+        break;
+      case 'death':
+        if (ev.kind === 'champion') {
+          const e = this.state.entityById.get(ev.id);
+          if (e) this.hud.message(e.team === myTeam ? `${CHAMPIONS[e.champ!.defId].name} has fallen.` : `Enemy ${CHAMPIONS[e.champ!.defId].name} slain!`, e.team === myTeam ? 'bad' : 'good');
+        }
+        break;
+      case 'level_up': {
+        const e = this.state.entityById.get(ev.id);
+        if (e && e.owner === this.me) {
+          this.hud.message(`Level ${ev.level}!${ev.level === 3 && this.state.tick < C.ULTIMATE_UNLOCK ? ` Ultimate unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.` : ''}`);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  /** Test/debug hook: fast-forward the simulation (optionally with the local player on autopilot). */
+  debugAdvance(ticks: number, autopilot = false): void {
+    const pilot = autopilot ? new Bot(this.me, this.config.seed + 1, 'normal') : null;
+    for (let i = 0; i < ticks && !this.state.result; i++) {
+      for (const bot of this.bots) for (const cmd of bot.think(this.state)) queueCommand(this.state, cmd);
+      if (pilot) for (const cmd of pilot.think(this.state)) queueCommand(this.state, cmd);
+      step(this.state);
+      for (const ev of this.state.events) if (ev.t !== 'attack' && ev.t !== 'hit') this.onEvent(ev);
+      this.waveCue();
+      this.coach();
+    }
+  }
+
+  issue(cmd: Command): void {
+    if (this.ended) return;
+    queueCommand(this.state, cmd);
+  }
+
+  togglePause(): void {
+    this.paused = !this.paused;
+    this.hud.paused = this.paused;
+    if (this.paused) this.hud.message('Paused');
+  }
+
+  setPaused(p: boolean): void {
+    this.paused = p;
+    this.hud.paused = p;
+  }
+
+  // ── Camera ────────────────────────────────────────────────────────────────
+
+  centerOn(x: number, y: number): void {
+    const w = toWorld(x, y);
+    this.camVel.x = this.camVel.z = 0;
+    this.world.target.set(Math.max(0, Math.min(MAP_W, w.x)), 0, Math.max(0, Math.min(MAP_H, w.z)) + 0);
+    this.world.updateCamera();
+  }
+
+  /**
+   * RTS/MOBA camera. Arrow keys and the screen edge accelerate and glide to a stop rather than starting and stopping
+   * dead; the edge zone is wider and ramps up toward the very edge; middle-drag grabs the ground (the point under the
+   * cursor stays under it); the wheel zooms smoothly toward the cursor; holding Space follows the champion and Y locks
+   * the camera to them (League of Legends style).
+   */
+  private panCamera(dt: number): void {
+    const cs = cameraSettings();
+    const w = this.world;
+    // Smooth zoom toward the cursor: keep the ground point under the mouse fixed while the zoom eases.
+    if (Math.abs(this.zoomGoal - w.zoom) > 0.01) {
+      const anchor = this.mouse.inside ? w.pickGround(this.mouse.x, this.mouse.y) : null;
+      w.zoom += (this.zoomGoal - w.zoom) * (1 - Math.exp(-dt * 14));
+      w.updateCamera();
+      const after = anchor ? w.pickGround(this.mouse.x, this.mouse.y) : null;
+      if (anchor && after) {
+        w.target.x += anchor.x - after.x;
+        w.target.z += anchor.z - after.z;
+      }
+    }
+    const champ = this.state.entityById.get(this.state.players[this.me].championEntity);
+    if (this.drag) {
+      this.camVel.x = this.camVel.z = 0;
+    } else if ((this.keys.has(' ') || this.camLocked) && champ?.alive) {
+      const c = toWorld(champ.x, champ.y);
+      const k = 1 - Math.exp(-dt * 10);
+      w.target.x += (c.x - w.target.x) * k;
+      w.target.z += (c.z - w.target.z) * k;
+      this.camVel.x = this.camVel.z = 0;
+    } else {
+      let dx = 0;
+      let dz = 0;
+      if (this.keys.has('ArrowLeft')) dx -= 1;
+      if (this.keys.has('ArrowRight')) dx += 1;
+      if (this.keys.has('ArrowUp')) dz += 1;
+      if (this.keys.has('ArrowDown')) dz -= 1;
+      if (cs.edgePan && this.mouse.inside && document.hasFocus()) {
+        const zone = 18;
+        const ramp = (d: number) => (d < zone ? 0.45 + 0.55 * (1 - Math.max(0, d) / zone) : 0);
+        dx -= ramp(this.mouse.x);
+        dx += ramp(window.innerWidth - 1 - this.mouse.x);
+        dz += ramp(this.mouse.y);
+        dz -= ramp(window.innerHeight - 1 - this.mouse.y);
+      }
+      const len = Math.hypot(dx, dz);
+      if (len > 1) {
+        dx /= len;
+        dz /= len;
+      }
+      const top = w.zoom * 2.1 * cs.panSpeed; // world units per second, so the screen moves at the same rate at any zoom
+      // Quick ramp-up (about 0.1s) and a slightly longer glide out, so taps are precise and long pans feel fluid.
+      const k = 1 - Math.exp(-dt * (dx || dz ? 16 : 10));
+      this.camVel.x += (dx * top - this.camVel.x) * k;
+      this.camVel.z += (dz * top - this.camVel.z) * k;
+      if (Math.abs(this.camVel.x) < 0.01 && Math.abs(this.camVel.z) < 0.01) this.camVel.x = this.camVel.z = 0;
+      w.target.x += this.camVel.x * dt;
+      w.target.z += this.camVel.z * dt;
+    }
+    this.clampCamera();
+    w.updateCamera();
+  }
+
+  private clampCamera(): void {
+    const t = this.world.target;
+    t.x = Math.max(0, Math.min(MAP_W, t.x));
+    t.z = Math.max(4, Math.min(MAP_H - 4, t.z));
+  }
+
+  private viewRect() {
+    const corners = [
+      [0, 0],
+      [window.innerWidth, window.innerHeight],
+    ].map(([x, y]) => this.world.pickGround(x, y));
+    if (!corners[0] || !corners[1]) return { x0: 0, y0: 0, x1: 0, y1: 0 };
+    return { x0: corners[0].x, y0: MAP_H - corners[0].z, x1: corners[1].x, y1: MAP_H - corners[1].z };
+  }
+
+  // ── Input ─────────────────────────────────────────────────────────────────
+
+  private bindInput(): void {
+    const canvas = this.world.engine.getRenderingCanvas()!;
+    const on = <K extends keyof WindowEventMap>(target: Window | HTMLElement, type: K, fn: (e: WindowEventMap[K]) => void) => {
+      target.addEventListener(type, fn as EventListener);
+      this.disposers.push(() => target.removeEventListener(type, fn as EventListener));
+    };
+    on(window, 'pointermove', (e) => {
+      this.mouse.x = e.clientX;
+      this.mouse.y = e.clientY;
+      this.mouse.inside = true;
+      if (this.drag) {
+        // Keep the grabbed ground point under the cursor.
+        const now = this.world.pickGround(e.clientX, e.clientY);
+        if (now) {
+          this.world.target.x += this.drag.x - now.x;
+          this.world.target.z += this.drag.z - now.z;
+          this.clampCamera();
+          this.world.updateCamera();
+        }
+      }
+    });
+    on(window, 'pointerup', (e) => {
+      if (e.button === 1 && this.drag) {
+        this.drag = null;
+        canvas.style.cursor = '';
+      }
+    });
+    on(canvas, 'auxclick', (e) => e.preventDefault()); // no middle-click autoscroll / paste
+    on(document.documentElement as unknown as HTMLElement, 'mouseleave', () => (this.mouse.inside = false));
+    on(canvas, 'contextmenu', (e) => e.preventDefault());
+    // pointerdown, not mousedown: Babylon's scene input calls preventDefault on pointerdown, which suppresses the
+    // compatibility mouse events, so a mousedown listener never fires on the canvas.
+    on(canvas, 'pointerdown', (e) => {
+      canvas.focus();
+      this.mouse.x = e.clientX;
+      this.mouse.y = e.clientY;
+      this.mouse.inside = true;
+      this.hoverGround = this.world.pickGround(e.clientX, e.clientY); // per-frame value can be a frame stale
+      if (e.button === 1) {
+        e.preventDefault();
+        this.drag = this.hoverGround;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+      if (e.button === 0) this.leftClick(e.shiftKey);
+      else if (e.button === 2) this.rightClick(e.shiftKey);
+    });
+    on(canvas, 'wheel', (e) => {
+      e.preventDefault();
+      // Trackpads send many small deltas, mouse wheels a few big ones: scale by the delta rather than per event.
+      const d = Math.max(-1, Math.min(1, e.deltaY / (e.deltaMode === 1 ? 3 : 100)));
+      this.zoomGoal = Math.max(9, Math.min(28, this.zoomGoal * Math.pow(1.18, d * cameraSettings().zoomSpeed)));
+    });
+    on(window, 'resize', () => {
+      this.world.engine.resize();
+      this.world.updateCamera();
+    });
+    on(window, 'keydown', (e) => this.keyDown(e));
+    on(window, 'keyup', (e) => this.keys.delete(e.key));
+    on(window, 'blur', () => {
+      this.keys.clear();
+      this.drag = null;
+    });
+  }
+
+  private keyDown(e: KeyboardEvent): void {
+    if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
+    this.keys.add(e.key);
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const me = this.state.players[this.me];
+    if (k === 'F10' || k === 'F9' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
+    // While a talent / blessing choice is open, 1 and 2 pick it (it's on screen and labelled).
+    if ((k === '1' || k === '2' || k === '3') && this.hud.popupOpen && this.mode.type !== 'build') {
+      if (this.hud.choosePopup(Number(k) - 1)) return;
+    }
+    switch (k) {
+      case 'q':
+        return this.beginCast(0);
+      case 'w':
+        return this.beginCast(1);
+      case 'e':
+        return this.beginCast(2);
+      case 'r':
+        return this.beginCast(3);
+      case 's':
+        return this.issue({ type: 'stop', player: this.me });
+      case 't':
+        return this.tierUnlock();
+      case 'a':
+        return this.research('weapons');
+      case 'd':
+        return this.research('armor');
+      case 'z':
+        if (this.hud.selectedBuilding >= 0) {
+          const b = me.buildings.find((x) => x.id === this.hud.selectedBuilding);
+          if (b) this.issue({ type: 'pause_building', player: this.me, buildingId: b.id, paused: !b.paused });
+        }
+        return;
+      case ' ': {
+        if (e.repeat) return;
+        const c = this.state.entityById.get(me.championEntity)!;
+        this.inspect(-1);
+        return this.centerOn(c.x, c.y);
+      }
+      case 'o':
+        return this.hud.toggleObjectives();
+      case 'y':
+        this.camLocked = !this.camLocked;
+        return this.hud.message(this.camLocked ? 'Camera locked to your champion (Y to unlock).' : 'Camera unlocked.');
+      case 'F1':
+        return this.centerOn(me.team === 0 ? 16 : MAP_W - 16, 32);
+      case 'F2': {
+        const gate = this.state.entities
+          .filter((g) => g.alive && g.team === me.team && g.kind === 'structure' && g.hp < g.maxHp)
+          .sort((a, b) => b.lastHitTick - a.lastHitTick)[0];
+        if (gate) this.centerOn(gate.x, gate.y);
+        return;
+      }
+      case 'g':
+        return this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' });
+      case 'b':
+        if (this.mode.type === 'build') this.setMode({ type: 'none' });
+        else this.hud.message('Build: press 1–8 or click a structure in the panel.');
+        return;
+      case 'u':
+        if (this.hud.selectedBuilding >= 0) this.upgrade(this.hud.selectedBuilding);
+        return;
+      case 'x':
+        if (this.hud.selectedBuilding >= 0) this.sell(this.hud.selectedBuilding);
+        return;
+      case 'l':
+        if (this.hud.selectedBuilding >= 0) this.toggleLane(this.hud.selectedBuilding);
+        return;
+      case 'p':
+        return this.togglePause();
+      case 'F10':
+        return this.onPauseMenu('menu');
+      case 'F9':
+        return this.onPauseMenu('help');
+      case 'Escape':
+        if (this.mode.type !== 'none') return this.setMode({ type: 'none' });
+        if (this.hud.selectedBuilding >= 0) return this.selectBuilding(-1);
+        if (this.hud.inspected >= 0) return this.inspect(-1);
+        return; // Esc only cancels / deselects; the menu is F10 (a stray Esc after selling used to eat clicks)
+      default: {
+        const def = factionBuildings(me.faction).find((b) => b.hotkey === k);
+        if (def) this.toggleBlueprint(def.id);
+      }
+    }
+  }
+
+  private setMode(m: Mode): void {
+    this.mode = m;
+    this.hud.activeBlueprint = m.type === 'build' ? m.defId : null;
+    this.hud.activeSlot = m.type === 'cast' ? m.slot : -1;
+    this.hud.keystoneTargeting = m.type === 'keystone';
+    const me = this.state.players[this.me];
+    this.world.gridMeshes.forEach((g, i) => g.setEnabled(m.type === 'build' && i === me.team));
+  }
+
+  private toggleBlueprint(defId: string): void {
+    const me = this.state.players[this.me];
+    // Second press of the same hotkey: quick-build in the next free slot, so you never have to leave your champion.
+    if (this.mode.type === 'build' && this.mode.defId === defId) {
+      this.setMode({ type: 'none' });
+      return this.quickBuild(defId);
+    }
+    const err = buildError(this.state, me, defId, -1, -1);
+    if (err && err !== 'invalid placement') {
+      this.error(`${BUILDINGS[defId].name}: ${err}`);
+      return;
+    }
+    audio.ui('ui_select', 0.7);
+    this.setMode({ type: 'build', defId });
+  }
+
+  /** Place a structure at the free spot nearest the front of the base, in the half whose lane has fewer troop structures. */
+  private quickBuild(defId: string): void {
+    const me = this.state.players[this.me];
+    const def = BUILDINGS[defId];
+    const n = [0, 0];
+    for (const b of me.buildings) if (BUILDINGS[b.defId].kind === 'production') n[b.lane]++;
+    const lane: Lane = n[1] < n[0] ? 1 : 0;
+    const o = GRID_ORIGIN[me.team];
+    const fx = me.team === 0 ? 17 : MAP_W - 17;
+    const spots: { cx: number; cy: number; d: number }[] = [];
+    for (let cy = 0; cy <= BUILD_ROWS - def.size; cy++) {
+      for (let cx = 0; cx <= BUILD_COLS - def.size; cx++) {
+        if (!canPlace(me, defId, cx, cy)) continue;
+        const y = o.y + (cy + def.size / 2) * CELL;
+        const wrongHalf = (y < 32) !== (lane === 0);
+        spots.push({ cx, cy, d: Math.hypot(o.x + (cx + def.size / 2) * CELL - fx, y - (lane === 0 ? 26 : 38)) + (wrongHalf ? 100 : 0) });
+      }
+    }
+    spots.sort((a, b) => a.d - b.d);
+    for (const { cx, cy } of spots) {
+      {
+        if (buildError(this.state, me, defId, cx, cy)) continue;
+        this.issue({ type: 'build', player: this.me, defId, cellX: cx, cellY: cy, lane: defaultLane(me, cy, def.size) });
+        audio.play('build_start', { vol: 0.9, bus: 'ui' });
+        const c = cellWorld(me.team, cx, cy, def.size);
+        this.floatText(c.x, MAP_H - c.z, def.name, 'good');
+        return;
+      }
+    }
+    const err = buildError(this.state, me, defId, -1, -1);
+    this.error(err && err !== 'invalid placement' ? this.placementReason(defId, -1, -1, err) : 'Your grid is full: sell a structure (X) to make room.');
+  }
+
+  private beginCast(slot: number): void {
+    const me = this.state.players[this.me];
+    const champ = this.state.entityById.get(me.championEntity)!;
+    const ab = CHAMPIONS[me.champion].abilities[slot];
+    if (!champ.alive) return;
+    if (slot === 3 && this.state.tick < C.ULTIMATE_UNLOCK) {
+      this.error(`${ab.name} unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.`);
+      return;
+    }
+    if (champ.champ!.cooldowns[slot] > 0) {
+      // No chat line: the button already shows the countdown. Shake it with a soft tick.
+      this.hud.shakeSlot(8 + slot);
+      const now = performance.now();
+      if (now - this.lastShakeSound > 400) audio.ui('ui_error', 0.3);
+      this.lastShakeSound = now;
+      return;
+    }
+    if (ab.targeting === 'none') {
+      this.issue({ type: 'cast', player: this.me, slot, x: champ.x, y: champ.y, targetId: -1 });
+      return;
+    }
+    // Pressing an ally-targeted skill twice casts it on yourself.
+    if (this.mode.type === 'cast' && this.mode.slot === slot && ab.targeting === 'ally') {
+      this.issue({ type: 'cast', player: this.me, slot, x: champ.x, y: champ.y, targetId: champ.id });
+      return this.setMode({ type: 'none' });
+    }
+    this.setMode({ type: 'cast', slot });
+  }
+
+  private simPoint(): { x: number; y: number } | null {
+    if (!this.hoverGround) return null;
+    return { x: this.hoverGround.x, y: MAP_H - this.hoverGround.z };
+  }
+
+  private leftClick(shift: boolean): void {
+    const p = this.simPoint();
+    const me = this.state.players[this.me];
+    const champ = this.state.entityById.get(me.championEntity)!;
+    if (!p) return;
+    switch (this.mode.type) {
+      case 'build': {
+        const def = BUILDINGS[this.mode.defId];
+        const { cx, cy } = this.hoverCell(def.size);
+        const err = buildError(this.state, me, def.id, cx, cy);
+        if (err) {
+          this.error(this.placementReason(def.id, cx, cy, err));
+          return;
+        }
+        this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(me, cy, def.size) });
+        audio.play('build_start', { vol: 0.9, bus: 'ui' });
+        if (!shift) this.setMode({ type: 'none' });
+        return;
+      }
+      case 'cast': {
+        const slot = this.mode.slot;
+        const ab = CHAMPIONS[me.champion].abilities[slot];
+        let targetId = -1;
+        if (ab.targeting === 'ally') {
+          const ally = this.nearestEntity(p.x, p.y, 2, (e) => e.team === me.team && e.kind !== 'structure');
+          targetId = ally ? ally.id : champ.id;
+        }
+        this.issue({ type: 'cast', player: this.me, slot, x: p.x, y: p.y, targetId });
+        this.setMode({ type: 'none' });
+        return;
+      }
+      case 'keystone':
+        this.issue({ type: 'activate_keystone', player: this.me, x: p.x, y: p.y });
+        this.setMode({ type: 'none' });
+        return;
+      default: {
+        // Select own building under cursor, else inspect any unit or structure (WC3 click-select).
+        const { cx, cy } = worldToCell(me.team, p.x, p.y);
+        const b = cx >= 0 && cy >= 0 && cx < BUILD_COLS && cy < BUILD_ROWS ? buildingAt(me, cx, cy) : undefined;
+        if (b) {
+          this.selectBuilding(b.id);
+          audio.ui('ui_select', 0.6);
+          return;
+        }
+        this.selectBuilding(-1);
+        const e = this.nearestEntity(p.x, p.y, 0.9, () => true);
+        this.inspect(e ? e.id : -1);
+        if (e) audio.ui('ui_select', 0.5);
+      }
+    }
+  }
+
+  private rightClick(shift: boolean): void {
+    if (this.mode.type !== 'none') return this.setMode({ type: 'none' });
+    const p = this.simPoint();
+    if (!p) return;
+    const me = this.state.players[this.me];
+    const champ = this.state.entityById.get(me.championEntity)!;
+    const enemy = this.nearestEntity(p.x, p.y, 1.2, (e) => e.team !== me.team && canTarget(this.state, champ, e));
+    if (enemy) {
+      this.issue({ type: 'attack', player: this.me, targetId: enemy.id });
+      this.fx.handle({ t: 'impact', x: enemy.x, y: enemy.y, radius: 0.6, kind: 'cleave', team: 1 - me.team as 0 | 1 }, this.state);
+    } else {
+      this.issue({ type: 'move', player: this.me, x: p.x, y: p.y, queue: shift });
+      this.fx.handle({ t: 'impact', x: p.x, y: p.y, radius: 0.6, kind: 'cleave', team: me.team }, this.state);
+    }
+  }
+
+  private selectBuilding(id: number): void {
+    this.hud.selectedBuilding = id;
+  }
+
+  private inspect(id: number): void {
+    const me = this.state.players[this.me];
+    this.hud.inspected = id === me.championEntity ? -1 : id;
+  }
+
+  /** Plain-language reason a build can't go where the cursor is. */
+  private placementReason(defId: string, cx: number, cy: number, err: string): string {
+    const def = BUILDINGS[defId];
+    const me = this.state.players[this.me];
+    if (err === 'not enough gold') return `Not enough gold: ${def.name} costs ${def.cost} (you have ${Math.floor(me.gold)}).`;
+    if (err !== 'invalid placement') return err[0].toUpperCase() + err.slice(1) + '.';
+    let open = true;
+    for (let y = cy; y < cy + def.size; y++) for (let x = cx; x < cx + def.size; x++) if (!isBuildable(me.team, x, y)) open = false;
+    if (!open) return 'Build on your base plaza, away from the Nexus.';
+    return 'Something is already built there: pick an empty spot.';
+  }
+
+  private error(text: string): void {
+    this.hud.message(text, 'bad');
+    audio.ui('ui_error', 0.8);
+  }
+
+  private tierUnlock(): void {
+    const me = this.state.players[this.me];
+    if (me.tier >= 3) return this.error('All tiers are unlocked.');
+    if (me.gold < tierUnlockCost(me)) return this.error(`Not enough gold: Tier ${['', 'I', 'II', 'III'][me.tier + 1]} costs ${tierUnlockCost(me)}.`);
+    this.issue({ type: 'tier_unlock', player: this.me });
+    audio.play('jingle_good', { vol: 0.8, pitch: 0, bus: 'ui' });
+    this.hud.message(`Tier ${['', 'I', 'II', 'III'][me.tier + 1]} unlocked!`, 'good');
+  }
+
+  private research(kind: 'weapons' | 'armor'): void {
+    const me = this.state.players[this.me];
+    const err = armoryError(me, kind);
+    const name = kind === 'weapons' ? 'Weapons' : 'Armor';
+    if (err === 'not enough gold') return this.error(`Not enough gold: ${name} ${['I', 'II', 'III'][me.armory[kind]]} costs ${armoryCost(me.armory[kind])}.`);
+    if (err) return this.error(`${name}: ${err}.`);
+    this.issue({ type: 'armory', player: this.me, kind });
+    audio.play('upgrade', { vol: 0.9, bus: 'ui' });
+  }
+
+  private upgrade(id: number): void {
+    const me = this.state.players[this.me];
+    const b = me.buildings.find((x) => x.id === id);
+    if (!b) return;
+    const err = upgradeError(me, b);
+    if (err) return this.error(err[0].toUpperCase() + err.slice(1) + '.');
+    this.issue({ type: 'upgrade', player: this.me, buildingId: id });
+    audio.play('upgrade', { vol: 0.8, bus: 'ui' });
+  }
+
+  private sell(id: number): void {
+    const me = this.state.players[this.me];
+    const b = me.buildings.find((x) => x.id === id);
+    if (!b) return;
+    const refund = b.completed ? Math.floor(b.invested * C.SELL_REFUND) : b.invested;
+    const c = cellWorld(me.team, b.cellX, b.cellY, BUILDINGS[b.defId].size);
+    this.issue({ type: 'sell', player: this.me, buildingId: id });
+    audio.play('ui_sell', { vol: 0.9, bus: 'ui' });
+    this.floatText(c.x, MAP_H - c.z, `+${refund}`, 'gold');
+    this.selectBuilding(-1);
+  }
+
+  /** WC3-style floating combat text at a map position (e.g. gold bounties). */
+  floatText(x: number, y: number, text: string, cls: string): void {
+    const el = document.createElement('div');
+    el.className = `floater ${cls}`;
+    el.textContent = text;
+    this.ui.appendChild(el);
+    this.floaters.push({ el, x, y, t0: performance.now() });
+  }
+
+  private updateFloaters(): void {
+    const now = performance.now();
+    const eng = this.world.engine;
+    const w = eng.getRenderWidth();
+    const hgt = eng.getRenderHeight();
+    const sx = window.innerWidth / w;
+    const sy = window.innerHeight / hgt;
+    const vp = this.world.camera.viewport.toGlobal(w, hgt);
+    const tm = this.world.scene.getTransformMatrix();
+    this.floaters = this.floaters.filter((f) => {
+      const t = (now - f.t0) / 1600;
+      if (t >= 1) {
+        f.el.remove();
+        return false;
+      }
+      const p = Vector3.Project(toWorld(f.x, f.y, 1.5 + t * 2), Matrix.Identity(), tm, vp);
+      f.el.style.transform = `translate(${p.x * sx}px, ${p.y * sy}px) translate(-50%, -50%)`;
+      f.el.style.opacity = String(t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3);
+      return true;
+    });
+  }
+
+  private toggleLane(id: number): void {
+    const b = this.state.players[this.me].buildings.find((x) => x.id === id);
+    if (b) this.issue({ type: 'set_lane', player: this.me, buildingId: id, lane: (1 - b.lane) as Lane });
+  }
+
+  private nearestEntity(x: number, y: number, slack: number, filter: (e: Entity) => boolean): Entity | null {
+    let best: Entity | null = null;
+    let bestD = Infinity;
+    for (const e of this.state.entities) {
+      if (!e.alive || !filter(e)) continue;
+      const d = Math.hypot(e.x - x, e.y - y) - e.radius;
+      if (d < slack && d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  private hoverCell(size: number) {
+    const p = this.simPoint()!;
+    const me = this.state.players[this.me];
+    const { cx, cy } = worldToCell(me.team, p.x - (size / 2 - 0.5) * CELL, p.y - (size / 2 - 0.5) * CELL);
+    return { cx, cy };
+  }
+
+  private updateHover(): void {
+    this.hoverGround = this.world.pickGround(this.mouse.x, this.mouse.y);
+    const p = this.simPoint();
+    const e = p ? this.nearestEntity(p.x, p.y, 0.8, () => true) : null;
+    this.hoverEntity = e ? e.id : -1;
+    const canvas = this.world.engine.getRenderingCanvas()!;
+    const me = this.state.players[this.me];
+    // Painted cursors (assets/ui/cursor), chosen in CSS from data-cursor.
+    canvas.dataset.cursor =
+      this.mode.type === 'build' ? (this.placeOk ? 'build' : 'nobuild') : this.mode.type !== 'none' ? 'target' : e ? (e.team !== me.team ? 'enemy' : 'friendly') : 'default';
+  }
+
+  private updateIndicators(): void {
+    const me = this.state.players[this.me];
+    const champ = this.state.entityById.get(me.championEntity)!;
+    const p = this.simPoint();
+    this.ghost.isVisible = false;
+    this.rangeRing.isVisible = false;
+    this.aoeDisc.isVisible = false;
+    this.ghostTip.style.display = 'none';
+    if (!p) return;
+    if (this.mode.type === 'build') {
+      const def = BUILDINGS[this.mode.defId];
+      const { cx, cy } = this.hoverCell(def.size);
+      const err = buildError(this.state, me, def.id, cx, cy);
+      const ok = !err;
+      this.placeOk = ok;
+      if (err) {
+        const t = this.placementReason(def.id, cx, cy, err);
+        if (this.ghostTip.textContent !== t) this.ghostTip.textContent = t;
+        this.ghostTip.style.left = `${this.mouse.x}px`;
+        this.ghostTip.style.top = `${this.mouse.y}px`;
+        this.ghostTip.style.display = 'block';
+      }
+      const inArea = cx >= 0 && cy >= 0 && cx + def.size <= BUILD_COLS && cy + def.size <= BUILD_ROWS;
+      if (inArea) {
+        this.ghost.position.copyFrom(cellWorld(me.team, cx, cy, def.size));
+        this.ghost.position.y = 0.3;
+      } else {
+        this.ghost.position.copyFrom(toWorld(p.x, p.y, 0.3));
+      }
+      this.ghost.material = mat(this.world.scene, ok ? '#43d16b' : '#e64a3c', 0.6, 0.45);
+      this.ghost.isVisible = true;
+    } else if (this.mode.type === 'cast' && champ.alive) {
+      const ab = CHAMPIONS[me.champion].abilities[this.mode.slot];
+      const range = ab.range;
+      this.rangeRing.position.copyFrom(toWorld(champ.x, champ.y, 0.1));
+      this.rangeRing.scaling.set(range, 1, range);
+      this.rangeRing.isVisible = true;
+      if (ab.radius > 0 || ab.targeting === 'direction') {
+        let tx = p.x;
+        let ty = p.y;
+        const d = Math.hypot(tx - champ.x, ty - champ.y);
+        if (ab.targeting === 'point' && d > range) {
+          tx = champ.x + ((tx - champ.x) / d) * range;
+          ty = champ.y + ((ty - champ.y) / d) * range;
+        }
+        const r = ab.targeting === 'direction' ? 0.6 : ab.radius;
+        this.aoeDisc.position.copyFrom(toWorld(tx, ty, 0.12));
+        this.aoeDisc.scaling.set(r, 1, r);
+        this.aoeDisc.isVisible = true;
+      }
+    } else if (this.mode.type === 'keystone') {
+      const r = KEYSTONES[me.faction].radius;
+      this.aoeDisc.position.copyFrom(toWorld(p.x, p.y, 0.12));
+      this.aoeDisc.scaling.set(r, 1, r);
+      this.aoeDisc.isVisible = true;
+    }
+  }
+
+  dispose(): void {
+    this.world.scene.onBeforeRenderObservable.removeCallback(this.renderObserver);
+    this.disposers.forEach((d) => d());
+    this.entities.dispose();
+    this.floaters.forEach((f) => f.el.remove());
+    this.hud.dispose();
+    this.minimap.dispose();
+    this.ghost.dispose();
+    this.rangeRing.dispose();
+    this.aoeDisc.dispose();
+  }
+}

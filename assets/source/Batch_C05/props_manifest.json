@@ -1,0 +1,532 @@
+{
+ "boulder": {
+  "triangles": 80,
+  "bytes": 10264,
+  "glow": false,
+  "size": [
+   4.22,
+   3.64,
+   2.14
+  ]
+ },
+ "bridge": {
+  "triangles": 2620,
+  "bytes": 214288,
+  "glow": false,
+  "size": [
+   3.4,
+   16.45,
+   10.09
+  ]
+ },
+ "bush_1": {
+  "triangles": 80,
+  "bytes": 10268,
+  "glow": false,
+  "size": [
+   1.24,
+   1.5,
+   0.82
+  ]
+ },
+ "bush_2": {
+  "triangles": 80,
+  "bytes": 10260,
+  "glow": false,
+  "size": [
+   1.55,
+   1.61,
+   0.93
+  ]
+ },
+ "bush_flower": {
+  "triangles": 440,
+  "bytes": 35764,
+  "glow": false,
+  "size": [
+   1.12,
+   1.22,
+   0.9
+  ]
+ },
+ "cliff_1": {
+  "triangles": 680,
+  "bytes": 52736,
+  "glow": false,
+  "size": [
+   3.63,
+   3.55,
+   5.18
+  ]
+ },
+ "cliff_2": {
+  "triangles": 840,
+  "bytes": 64928,
+  "glow": false,
+  "size": [
+   4.18,
+   4.22,
+   5.18
+  ]
+ },
+ "cliff_3": {
+  "triangles": 556,
+  "bytes": 43356,
+  "glow": false,
+  "size": [
+   2.42,
+   2.81,
+   5.18
+  ]
+ },
+ "flowers_violet": {
+  "triangles": 677,
+  "bytes": 51104,
+  "glow": false,
+  "size": [
+   1.02,
+   1.11,
+   0.46
+  ]
+ },
+ "flowers_white": {
+  "triangles": 677,
+  "bytes": 51100,
+  "glow": false,
+  "size": [
+   1.11,
+   1.05,
+   0.48
+  ]
+ },
+ "kbanner": {
+  "triangles": 308,
+  "bytes": 25140,
+  "glow": false,
+  "size": [
+   1.01,
+   0.55,
+   4.25
+  ]
+ },
+ "kbrazier": {
+  "triangles": 428,
+  "bytes": 32772,
+  "glow": true,
+  "size": [
+   0.84,
+   0.84,
+   2.02
+  ]
+ },
+ "kcrates": {
+  "triangles": 420,
+  "bytes": 32160,
+  "glow": false,
+  "size": [
+   2.49,
+   1.42,
+   1.45
+  ]
+ },
+ "klamp": {
+  "triangles": 176,
+  "bytes": 15064,
+  "glow": true,
+  "size": [
+   0.82,
+   0.5,
+   2.8
+  ]
+ },
+ "kobelisk": {
+  "triangles": 624,
+  "bytes": 54640,
+  "glow": true,
+  "size": [
+   2.37,
+   2.52,
+   5.56
+  ]
+ },
+ "ktower": {
+  "triangles": 1452,
+  "bytes": 117540,
+  "glow": true,
+  "size": [
+   2.48,
+   2.48,
+   6.1
+  ]
+ },
+ "kwall": {
+  "triangles": 1192,
+  "bytes": 99208,
+  "glow": true,
+  "size": [
+   4.06,
+   1.25,
+   2.71
+  ]
+ },
+ "log": {
+  "triangles": 64,
+  "bytes": 6500,
+  "glow": false,
+  "size": [
+   2.62,
+   0.83,
+   0.96
+  ]
+ },
+ "pine_1": {
+  "triangles": 212,
+  "bytes": 15808,
+  "glow": false,
+  "size": [
+   2.61,
+   2.71,
+   5.82
+  ]
+ },
+ "pine_2": {
+  "triangles": 184,
+  "bytes": 13912,
+  "glow": false,
+  "size": [
+   2.64,
+   2.74,
+   5.4
+  ]
+ },
+ "pine_3": {
+  "triangles": 212,
+  "bytes": 15812,
+  "glow": false,
+  "size": [
+   2.31,
+   2.33,
+   5.82
+  ]
+ },
+ "rock_1": {
+  "triangles": 60,
+  "bytes": 7984,
+  "glow": false,
+  "size": [
+   1.45,
+   1.58,
+   0.9
+  ]
+ },
+ "rock_2": {
+  "triangles": 60,
+  "bytes": 7984,
+  "glow": false,
+  "size": [
+   2.44,
+   2.23,
+   0.82
+  ]
+ },
+ "rock_3": {
+  "triangles": 40,
+  "bytes": 5708,
+  "glow": false,
+  "size": [
+   1.02,
+   0.97,
+   0.68
+  ]
+ },
+ "ruin_arch": {
+  "triangles": 1176,
+  "bytes": 99920,
+  "glow": false,
+  "size": [
+   6.38,
+   5.74,
+   5.99
+  ]
+ },
+ "ruin_arch_broken": {
+  "triangles": 1140,
+  "bytes": 97396,
+  "glow": false,
+  "size": [
+   5.58,
+   4.08,
+   5.15
+  ]
+ },
+ "ruin_column": {
+  "triangles": 416,
+  "bytes": 35888,
+  "glow": false,
+  "size": [
+   0.9,
+   0.94,
+   3.3
+  ]
+ },
+ "ruin_column_broken": {
+  "triangles": 488,
+  "bytes": 40352,
+  "glow": false,
+  "size": [
+   3.05,
+   2.52,
+   2.12
+  ]
+ },
+ "ruin_wall": {
+  "triangles": 1256,
+  "bytes": 105588,
+  "glow": false,
+  "size": [
+   5.3,
+   3.09,
+   2.39
+  ]
+ },
+ "rune_stone": {
+  "triangles": 168,
+  "bytes": 18484,
+  "glow": true,
+  "size": [
+   1.69,
+   1.43,
+   2.58
+  ]
+ },
+ "shard_eberron": {
+  "triangles": 260,
+  "bytes": 21196,
+  "glow": true,
+  "size": [
+   1.14,
+   1.11,
+   1.41
+  ]
+ },
+ "shard_khyber": {
+  "triangles": 300,
+  "bytes": 24028,
+  "glow": true,
+  "size": [
+   1.44,
+   1.6,
+   2.07
+  ]
+ },
+ "shard_siberys": {
+  "triangles": 260,
+  "bytes": 21192,
+  "glow": true,
+  "size": [
+   1.37,
+   1.53,
+   1.89
+  ]
+ },
+ "standing_stone": {
+  "triangles": 32,
+  "bytes": 3492,
+  "glow": false,
+  "size": [
+   1.57,
+   0.84,
+   2.32
+  ]
+ },
+ "stump": {
+  "triangles": 128,
+  "bytes": 10336,
+  "glow": false,
+  "size": [
+   1.25,
+   1.59,
+   0.76
+  ]
+ },
+ "tbanner": {
+  "triangles": 652,
+  "bytes": 51728,
+  "glow": false,
+  "size": [
+   0.91,
+   0.45,
+   4.0
+  ]
+ },
+ "tfire": {
+  "triangles": 488,
+  "bytes": 43520,
+  "glow": true,
+  "size": [
+   1.63,
+   1.74,
+   0.95
+  ]
+ },
+ "tpalisade": {
+  "triangles": 916,
+  "bytes": 67496,
+  "glow": false,
+  "size": [
+   4.1,
+   0.52,
+   2.69
+  ]
+ },
+ "track": {
+  "triangles": 196,
+  "bytes": 15500,
+  "glow": false,
+  "size": [
+   2.2,
+   0.14,
+   2.11
+  ]
+ },
+ "tree_amber_8": {
+  "triangles": 324,
+  "bytes": 30520,
+  "glow": false,
+  "size": [
+   3.33,
+   3.4,
+   4.56
+  ]
+ },
+ "tree_gold_6": {
+  "triangles": 324,
+  "bytes": 30524,
+  "glow": false,
+  "size": [
+   4.18,
+   4.29,
+   4.39
+  ]
+ },
+ "tree_gold_7": {
+  "triangles": 360,
+  "bytes": 33984,
+  "glow": false,
+  "size": [
+   3.81,
+   4.67,
+   4.68
+  ]
+ },
+ "tree_lush_4": {
+  "triangles": 324,
+  "bytes": 30524,
+  "glow": false,
+  "size": [
+   3.5,
+   4.19,
+   4.86
+  ]
+ },
+ "tree_lush_5": {
+  "triangles": 360,
+  "bytes": 33984,
+  "glow": false,
+  "size": [
+   4.45,
+   4.98,
+   4.75
+  ]
+ },
+ "tree_oak_1": {
+  "triangles": 360,
+  "bytes": 33984,
+  "glow": false,
+  "size": [
+   4.0,
+   3.81,
+   4.76
+  ]
+ },
+ "tree_oak_2": {
+  "triangles": 324,
+  "bytes": 30524,
+  "glow": false,
+  "size": [
+   3.6,
+   3.68,
+   4.88
+  ]
+ },
+ "tree_oak_3": {
+  "triangles": 360,
+  "bytes": 33984,
+  "glow": false,
+  "size": [
+   3.7,
+   4.5,
+   5.01
+  ]
+ },
+ "tskeleton": {
+  "triangles": 1280,
+  "bytes": 101716,
+  "glow": false,
+  "size": [
+   11.04,
+   5.3,
+   3.25
+  ]
+ },
+ "ttent": {
+  "triangles": 536,
+  "bytes": 42224,
+  "glow": false,
+  "size": [
+   2.52,
+   2.56,
+   2.52
+  ]
+ },
+ "ttotem": {
+  "triangles": 324,
+  "bytes": 24980,
+  "glow": false,
+  "size": [
+   2.7,
+   0.77,
+   3.9
+  ]
+ },
+ "ttower": {
+  "triangles": 584,
+  "bytes": 45700,
+  "glow": false,
+  "size": [
+   2.13,
+   2.13,
+   6.01
+  ]
+ },
+ "tuft_1": {
+  "triangles": 7,
+  "bytes": 1916,
+  "glow": false,
+  "size": [
+   0.4,
+   0.38,
+   0.54
+  ]
+ },
+ "tuft_2": {
+  "triangles": 9,
+  "bytes": 2144,
+  "glow": false,
+  "size": [
+   0.55,
+   0.44,
+   0.66
+  ]
+ }
+}
