@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Eberron · Icon review</title>
+<link rel="stylesheet" href="/src/client/style.css">
+<style>
+body{overflow:auto;padding:24px;background:#101317;color:#ebe7da}
+h1{font:24px Cinzel;color:#edce8c} header{position:sticky;top:0;background:#101317;z-index:10;padding-bottom:14px}
+nav,section{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+nav{margin-top:12px} article{display:grid;gap:8px;padding:12px;background:#1b2026;border:1px solid #343b42}
+small{max-width:155px;overflow-wrap:anywhere;color:#d7cec0}
+.cmd{height:var(--size);width:var(--size)}
+section.gray{filter:grayscale(1)}
+section.blind small{visibility:hidden}
+article>div{display:flex;gap:4px}
+</style>
+<header>
+<h1>Icon review</h1>
+<nav>
+<label>Slot <select id="size"><option>35</option><option selected>45</option><option>48</option><option>56</option><option>72</option></select> px</label>
+<label>Overlay <select id="mode"><option>Build</option><option>Ability</option></select></label>
+<label><input type="checkbox" id="gray"> Grayscale</label>
+<label><input type="checkbox" id="blind"> Hide names</label>
+<label>Filter <input type="search" id="filter"></label>
+<output></output>
+</nav>
+<p>Left to right · Clean art / Ready / Locked or cooling down</p>
+<label>Preview local candidates <input type="file" multiple accept="image/png,image/webp,image/jpeg"></label>
+<button id="reset">Show project set</button>
+</header>
+<section></section>
+<script type="module">
+const originals = Object.entries(import.meta.glob('/assets/icons/painted/*.webp',{eager:true,query:'?url',import:'default'}))
+  .map(([path,url])=>[path.split('/').pop().split('.')[0],url]);
+const el = id => document.getElementById(id);
+const grid = document.querySelector('section');
+const files = document.querySelector('[type=file]');
+let candidates = [];
+function render(){
+  const size = Number(el('size').value);
+  grid.style.setProperty('--size',size+'px');
+  grid.style.setProperty('--u',size/56+'px');
+  grid.classList.toggle('gray',el('gray').checked);
+  grid.classList.toggle('blind',el('blind').checked);
+  const build = el('mode').value === 'Build';
+  const shown = (candidates.length ? candidates : originals).filter(([id])=>id.toLowerCase().includes(el('filter').value.toLowerCase()));
+  grid.replaceChildren();
+  for(const [id,url] of shown){
+    const card = document.createElement('article');
+    const row = document.createElement('div');
+    const label = document.createElement('small');
+    label.textContent = id;
+    for(let i=0;i<3;i++){
+      const box = document.createElement('div');
+      const img = new Image(size,size);
+      img.src = url;
+      img.alt = '';
+      img.onerror = ()=>label.textContent = 'Failed to load '+id;
+      if(i){
+        box.className = 'cmd '+(build ? 'bld' : 'ab')+(i===2 ? (build ? ' locked' : ' cd') : '');
+        if(!build) img.className = 'art';
+        box.innerHTML = build ? '<span class="hk">1</span><span class="cost">180</span>'+(i===2?'<span class="lock">Tier II</span>':'')
+          : '<span class="hk">Q</span>'+(i===2?'<div class="sweep" style="--p:.55"></div><span class="cdnum">7</span>':'');
+      }
+      box.prepend(img);
+      row.append(box);
+    }
+    card.append(row,label);
+    grid.append(card);
+  }
+  document.querySelector('output').textContent = shown.length+' icons';
+}
+function clearCandidates(){
+  candidates.forEach(([,url])=>URL.revokeObjectURL(url));
+  candidates=[];
+}
+files.onchange=()=>{
+  clearCandidates();
+  candidates=Array.from(files.files,f=>[f.name,URL.createObjectURL(f)]);
+  el('filter').value='';
+  render();
+};
+el('reset').onclick=()=>{clearCandidates();files.value='';el('filter').value='';render()};
+document.querySelector('nav').oninput=render;
+render();
+</script>
+</html>

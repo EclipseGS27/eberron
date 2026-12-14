@@ -1,3 +1,4 @@
+import { LATTICE_CAP, MOMENTUM_BONUS } from '../sim/constants';
 import type { FactionId } from '../sim/types';
 import { BUILDINGS, KEYSTONES } from './buildings';
 import { CHAMPIONS } from './champions';
@@ -29,7 +30,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     passive: {
       name: 'Harmony Lattice · Soul Recycling',
       description:
-        'Every 3 nearby Iron Legion units grant +5% attack speed (max 15%). Every 5 troop deaths store a soul charge (max 3); each pulse spends one to shield the most injured ally for 100.',
+        `Every 3 nearby Iron Legion units grant +5% attack speed (max ${Math.round(LATTICE_CAP * 100)}%). Every 5 troop deaths store a soul charge (max 3); each pulse spends one to shield the most injured troop for 100.`,
     },
   },
   talenta: {
@@ -40,7 +41,7 @@ export const FACTIONS: Record<FactionId, FactionDef> = {
     retinue: ['clanspear', 'tribal_mender'],
     passive: {
       name: 'Pack Momentum',
-      description: 'Troops that march 4s uninterrupted gain +15% speed until they attack; that first attack deals +20% damage.',
+      description: `After 4s marching and 8s out of combat, troops gain +15% speed until their first strike, which deals +${Math.round((MOMENTUM_BONUS - 1) * 100)}% damage.`,
     },
   },
 };

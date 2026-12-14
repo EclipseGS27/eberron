@@ -18,12 +18,15 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 
 ## Controls
 
+The skirmish clock waits for your first order. Choose North or South above the command card, then press 5 twice and 6 twice to send infantry and ranged support together. The first wave leaves at 0:12 and marches at 1.8× speed for its first eight seconds. Later waves march normally.
+
 | Input | Action |
 |---|---|
 | Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
 | 1 2 3 4 | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
 | H | Stop |
-| 5–0, C, G | Building blueprint (5–0 troop structures, C income, G keystone); click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base |
+| 5–0, C, G | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base in the selected lane |
+| Tab | Toggle the scoreboard |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
 | T | Buy the next tier (Tier II 450 gold, Tier III 800) |
@@ -45,25 +48,18 @@ Forested plateaus rise behind cliffs to the north, west and east. To the south t
 
 ## Interface and sound
 
-The HUD follows classic RTS layouts (Warcraft III, StarCraft II, Age of Mythology): one bottom console plate holding
-the minimap, a portrait and info panel, the champion's abilities 1–4 (large buttons with names and clock-wipe
-cooldowns), and a 4×2 command card with buildings 5–0, C (income) and G (keystone), with hotkeys and costs. A
-selected structure swaps the command card for its orders (upgrade, lane, hold, sell, back). Tooltips sit in a
-fixed box above the command card. There's also a top bar with gold, income, army and tier; a wave dial with both Nexus
-bars and gate pips; a Castle Fight-style multiboard; a hero icon; and text messages. Every panel shares one set of
-design tokens in `src/client/style.css`: dark slate plates, a thin gold line, gold corner brackets and a per-faction
-accent (red for Karrnath, green for Talenta). The HUD scales as a whole with `zoom: var(--k)`. Cursors are inline SVG.
+[Opening HUD](docs/hud-opening.png) · [In-match HUD](docs/hud-match.png)
 
-Icons come in two kinds:
-- **Emblems** for abilities, talents, doctrines, blessings and crests: `assets/icons/emblem/*.svg`, built by
-  `tools/icons/build_emblems.py` from game-icons.net glyphs (CC BY 3.0, credited in `assets/icons/emblem/CREDITS.md`).
-  Each emblem is a glyph on a coloured gradient badge.
-- **Portraits** for troops, buildings, structures and champions: `assets/icons/portrait/*.png`, rendered from the game's
-  own GLB models by `tools/icons/render_portraits.cjs`. Run it with the dev server up.
-
-`iconUrl()` in `src/client/hud.ts` tries the emblem first, then the portrait. `tools/icons/sheet.html` shows all the
-emblems on one page. `tools/lineup/` lays out every model at its in-game size (`sizes.ts` holds every scale) and shows
-animation strips.
+The HUD keeps the wave countdown between both Nexus bars. Lane pressure appears beside the minimap.
+The bronze inlay uses the faction color. Cinzel headings pair with locally bundled [Alegreya Sans](assets/fonts/Alegreya-Sans-OFL.txt) for stats, objectives and ability names.
+The console pairs the champion’s passive and active effects with abilities (1–4) and production controls (5–0, C, G). The console is
+accented in red for Karrnath and jade for Talenta. The [40 painted icons](docs/painted-icons.png) in `assets/icons/painted/` cover troops, champions, abilities, companions, faction crests and passives, research, blessings and the Manifest Anchor.
+Production buttons show the troops they train. Income buttons use faction crests and keystones show their powers. Talent and doctrine options use text.
+Open `/tools/icon-review.html` on the Vite dev server to compare ready, locked and cooldown states.
+The painted UI pack in `assets/ui/` dresses the
+panels, command-card slots, tooltips, popups, buttons, tabs, sliders, the portrait rings and the minimap frame (9-slice
+`border-image` rules at the end of `src/client/style.css`), and supplies the cursors, minimap markers, faction crests, the
+menu, loading and result backgrounds, the victory/defeat banners, and the range, target and selection decals on the ground.
 
 Sound is recorded effects and orchestral music from free packs (CC0, plus one CC-BY track), credited in
 `assets/audio/CREDITS.md` and rebuilt by `assets/source/audio/build_audio.py`. `src/client/audio.ts` mixes them on
@@ -138,7 +134,7 @@ After the second playtest round (headless sims, `tools/simulate.ts` plus scripte
 - `assets/source/Batch_C04`: the 20 ChatGPT models (heroes, soldiers, creatures, gadgets and A-batch buildings) rebuilt in Blender in the C03 style. These replace the A02–A04 GLBs.
 
 
-- `assets/icons/emblem/` (SVG emblems) and `assets/icons/portrait/` (model renders); see Interface above. `assets/ui/` keeps only the minimap markers and the ground decals (range, target and selection rings).
+- `assets/icons/painted/` contains 40 painted WebP icons at 256 px.
 
 `assets/models/` holds 20 GLB prototypes (Y-up, vertex colors, named animation clips). `assets/source/` holds the generation scripts and manifests, and `assets/previews/` holds contact sheets. The client gives every model a shared vertex-color material because the PBR materials render nearly black without an environment map.
 

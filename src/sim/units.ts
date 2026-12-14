@@ -9,9 +9,6 @@ import type { Entity, MatchState } from './types';
 
 const MELEE_LIMIT = 2.6;
 const SPLASH_FALLOFF = 0.5;
-const LATTICE_CAP = 0.1; // GDD proposed 15%; bot matches showed Karrnath winning ~84% at 15%
-const MOMENTUM_BONUS = 1.35; // GDD proposed +20% first strike
-
 const BACKLINE = new Set(['skirmisher', 'caster', 'support', 'artillery']);
 
 export function acquireTarget(state: MatchState, hash: SpatialHash, e: Entity): Entity | null {
@@ -162,7 +159,9 @@ function march(state: MatchState, e: Entity): void {
     gy += (sx / len) * e.slot;
   }
   if (Math.hypot(gx - e.x, gy - e.y) < 1.4 && e.wp < path.length - 1) e.wp++;
-  moveToward(state, e, gx, gy, e.speed);
+  // Only the opening wave rushes out. Pursuit and attack speed stay unchanged.
+  const opening = !e.summoned && e.spawnTick === C.PREP_TICKS && state.tick < C.PREP_TICKS + C.OPENING_MARCH_TICKS;
+  moveToward(state, e, gx, gy, e.speed * (opening ? 1.8 : 1));
 
   // Talenta Pack Momentum: 4s of uninterrupted marching and 8s out of combat primes the next attack.
   if (e.faction === 'talenta' && !e.summoned && !e.momentum) {
@@ -179,7 +178,7 @@ function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: 
   let bonus = def.bonusVsHeavy && target.armor === 'heavy' ? 1 + def.bonusVsHeavy : 1;
   if (def.bonusVsStructure && target.kind === 'structure') bonus *= 1 + def.bonusVsStructure;
   if (e.momentum) {
-    bonus *= hasDoctrine(state, e.owner, 't_hunt') ? 1.6 : MOMENTUM_BONUS;
+    bonus *= hasDoctrine(state, e.owner, 't_hunt') ? 1.6 : C.MOMENTUM_BONUS;
     e.momentum = false;
   }
   // Doctrines that change how specific troops attack.
@@ -342,7 +341,7 @@ function harmonyLattice(state: MatchState, hash: SpatialHash, e: Entity): void {
   hash.query(e.x, e.y, 5, (o) => {
     if (o !== e && o.team === e.team && o.kind === 'unit' && o.faction === 'karrnath') n++;
   });
-  const bonus = Math.min(LATTICE_CAP, Math.floor(n / 3) * 0.05);
+  const bonus = Math.min(C.LATTICE_CAP, Math.floor(n / 3) * 0.05);
   if (bonus > 0) addStatus(e, { key: 'harmony_lattice', until: state.tick + C.TICK_RATE + 1, attackSpeed: bonus });
 }
 
