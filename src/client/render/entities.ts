@@ -6,7 +6,7 @@ import * as C from '../../sim/constants';
 import { LANE_HALF_WIDTH } from '../../sim/map';
 import type { Entity, MatchState, Player, Team } from '../../sim/types';
 import { totalShield } from '../../sim/combat';
-import type { AssetLibrary, ModelInstance } from './assets';
+import { eventFrame, type AssetLibrary, type ModelInstance } from './assets';
 import { DECALS, anchorMesh, decal, gateMesh, gateRubble, mat, nexusMesh, placeholderBuilding, placeholderUnit, towerMesh } from './placeholders';
 import { toWorld, yawFor, type World } from './world';
 import { BUILDING_FOOTPRINT, CHAMPION_HEIGHT, GRIFFON_COMPANION_SCALE, HOVER, MODEL_SCALE, REPAIR_DRONE_SCALE, STRUCTURE_SIZE, unitScale } from './sizes';
@@ -37,24 +37,55 @@ interface Visual {
   flashUntil: number;
   flashing: boolean;
   wasAlive: boolean;
+  lastHitSeen: number;
+  /** lastAttackTick at the moment we started the next swing early, so its impact frame lands on the damage tick. */
+  anticipated: number;
+  /** Effective attack interval in ticks, as of the last attack (attack-speed buffs included). */
+  attackTicks: number;
+  attackAlt: boolean;
+  stance: boolean;
+  strikeSeen: number;
+  diving: boolean;
+  victory: boolean;
+  /** performance.now() at which a dead champion's body is hidden (after its death clip). */
+  hideAt: number;
 }
 
 interface Dying {
   root: TransformNode;
   model: ModelInstance | null;
   t: number;
+  /** Seconds the death clip plays before the body sinks. */
+  hold: number;
+  /** No death clip: fall over instead. */
+  topple: boolean;
+}
+
+/** One-shots that run to the end even if the entity is already moving. */
+const UNINTERRUPTIBLE = new Set(['spawn', 'deploy', 'cast_r', 'spear_end']);
+const CAST_CLIPS = ['cast_q', 'cast_w', 'cast_e', 'cast_r'];
+
+/** Frame of a clip's contact moment: impact or release (B01 events), else 40% in. */
+function impactFrame(m: ModelInstance, clip: string): number {
+  const info = m.info(clip);
+  const ev = info?.events;
+  const e = ev?.impact ?? ev?.release;
+  return e !== undefined ? eventFrame(e) : Math.round((info?.frames ?? m.duration(clip) * 30) * 0.4);
 }
 
 export class EntityView {
   private visuals = new Map<number, Visual>();
   private dying: Dying[] = [];
+  /** Gadgets playing their expire clip before disposal. */
+  private expiring: { dispose(): void; at: number }[] = [];
   private ringBase: Mesh[];
   private barBg: Mesh;
   private barFill: Mesh[];
   private barShield: Mesh;
-  private buildingVisuals = new Map<number, { root: TransformNode; level: number; completed: boolean; lane: number; laneMarker: Mesh; pips: Mesh[] }>();
+  private buildingVisuals = new Map<number, { root: TransformNode; model: ModelInstance | null; spawnSeen: number; level: number; completed: boolean; lane: number; laneMarker: Mesh; pips: Mesh[] }>();
   private drones = new Map<number, ModelInstance | TransformNode>();
   private zoneVisuals = new Map<number, TransformNode>();
+  private zoneModels = new Map<number, ModelInstance>();
   /** The Manifest Zone: ground disc, rim, turning sigil and drifting motes in the plane's colour. */
   private manifest: { key: string; root: TransformNode; disc: StandardMaterial; rim: StandardMaterial; sigil: TransformNode; motes: Mesh[] } | null = null;
   private anchorVisual: TransformNode | null = null;
@@ -167,7 +198,7 @@ export class EntityView {
       }
       if (model) {
         root = model.root;
-        model.play('idle', true);
+        if (!model.play('spawn') && !model.play('deploy')) model.play('idle');
       } else {
         root = placeholderUnit(scene, e.defId, faction);
         height = (ROLE_HEIGHT[e.role] ?? 1.5) * MODEL_SCALE;
@@ -215,10 +246,12 @@ export class EntityView {
       hover: e.kind === 'unit' ? HOVER[e.defId] ?? 0 : 0,
       flashUntil: 0,
       flashing: false,
+      lastHitSeen: e.lastHitTick, anticipated: -1, attackTicks: e.attackInterval, attackAlt: false, stance: false,
+      strikeSeen: e.champ?.griffon.strikeReadyAt ?? 0, diving: false, victory: false, hideAt: 0,
     };
     if (e.kind === 'champion' && e.champ!.defId === 'ruehnar') {
       v.griffon = this.assets.instantiateScaled('griffon', GRIFFON_COMPANION_SCALE);
-      v.griffon?.play('fly', true);
+      if (!v.griffon?.play('spawn')) v.griffon?.play('fly');
       v.griffon?.root.getChildMeshes().forEach((m) => this.world.addShadow(m));
     }
     if (e.kind === 'structure' && model) {
@@ -238,6 +271,11 @@ export class EntityView {
       if (!e.alive) {
         if (v && e.kind === 'champion') {
           if (v.wasAlive) this.hideChampion(v);
+          else if (v.hideAt && performance.now() >= v.hideAt) {
+            v.hideAt = 0;
+            v.root.setEnabled(false);
+            v.griffon?.root.setEnabled(false);
+          }
           seen.add(e.id);
           continue;
         }
@@ -257,6 +295,11 @@ export class EntityView {
         v.ring?.setEnabled(true);
         v.griffon?.root.setEnabled(true);
         v.wasAlive = true;
+        v.hideAt = 0;
+        v.stance = false;
+        v.lastCastSeen = e.champ!.lastCastTick;
+        if (v.model && !v.model.play('spawn')) v.model.play('idle');
+        if (v.griffon && !v.griffon.play('spawn')) v.griffon.play('fly');
       }
       seen.add(e.id);
       this.updateVisual(v, e, state, alpha, dt, hoverId);
@@ -270,16 +313,17 @@ export class EntityView {
     this.dying = this.dying.filter((d) => {
       d.t += dt;
       let k: number;
-      if (d.model) {
-        // Troops topple back (ease-out, with a small bounce), lie a moment, then sink into the ground.
+      if (d.topple) {
+        // No death clip: the body topples back (ease-out, with a small bounce), lies a moment, then sinks.
         const fall = Math.min(1, d.t / 0.32);
         const ease = 1 - Math.pow(1 - fall, 3);
         d.root.rotation.x = -(Math.PI / 2.3) * ease + (fall >= 1 ? Math.sin(Math.min(1, (d.t - 0.32) / 0.15) * Math.PI) * 0.06 : 0);
         k = Math.min(1, Math.max(0, (d.t - 0.75) / 0.7));
         d.root.position.y = (d.root.metadata?.baseY ?? 0) * (1 - ease) - k * 1.2;
       } else {
-        k = Math.min(1, d.t / 0.8);
-        d.root.position.y = -k * 0.9;
+        if (d.t < d.hold) return true; // the death clip plays out, then the body sinks
+        k = Math.min(1, (d.t - d.hold) / 0.8);
+        d.root.position.y = (d.root.metadata?.baseY ?? 0) - k * 0.9;
         d.root.scaling.setAll(Math.max(0.01, (1 - k * 0.6)) * (d.root.metadata?.baseScale ?? 1));
       }
       if (k >= 1) {
@@ -288,6 +332,12 @@ export class EntityView {
         return false;
       }
       return true;
+    });
+    const now = performance.now();
+    this.expiring = this.expiring.filter((x) => {
+      if (now < x.at) return true;
+      x.dispose();
+      return false;
     });
     this.syncBuildings(state);
     this.syncDrones(state, alpha);
@@ -328,7 +378,9 @@ export class EntityView {
         const vis = e.champ!.invulnerableUntil > state.tick ? 0.55 : 1;
         for (const m of v.root.getChildMeshes()) m.visibility = vis;
       }
-      this.animate(v, e, state);
+      // Ground speed this tick, in world units per second (1 sim unit = 1 world unit), for stride matching.
+      const ground = Math.hypot(e.x - e.px, e.y - e.py) * C.TICK_RATE;
+      this.animate(v, e, state, ground > 0.05 ? ground : e.speed);
     }
     if (v.griffon && e.champ) {
       const g = e.champ.griffon;
@@ -339,7 +391,17 @@ export class EntityView {
       const dir = Math.atan2(gy - g.py, gx - g.px);
       v.griffon.root.position.copyFrom(gp);
       if (Math.hypot(g.x - g.px, g.y - g.py) > 0.01) v.griffon.root.rotation.y = yawFor(dir);
-      v.griffon.play(diving ? 'dive' : 'fly', true);
+      const gm = v.griffon;
+      if (diving && !v.diving) {
+        // One dive per command, timed so its impact frame lands when the sim resolves the dive.
+        const left = (g.diveUntil - state.tick) / C.TICK_RATE;
+        const hit = impactFrame(gm, 'dive') / 30;
+        gm.play('dive', false, Math.max(0.6, Math.min(2, hit / Math.max(0.05, left))));
+      } else if (g.strikeReadyAt !== v.strikeSeen && g.strikeReadyAt > state.tick && !diving) {
+        gm.play('strike', false, 1.2); // passive companion strike (its timer just reset)
+      } else if (!gm.busy()) gm.play('fly');
+      v.diving = diving;
+      v.strikeSeen = g.strikeReadyAt;
     }
     // Bars: always for champions/structures, on damage or hover for troops.
     const bar = v.bar!;
@@ -360,54 +422,119 @@ export class EntityView {
     }
   }
 
-  private animate(v: Visual, e: Entity, state: MatchState): void {
+  /**
+   * Chooses the clip for a troop or champion each frame, following the B01 runtime contract
+   * (docs/ANIMATION_DESIGN.md section 5): one-shots for casts, abilities, attacks and hits, then the
+   * stance-resolved idle or a locomotion loop played at the speed that matches its stride.
+   */
+  private animate(v: Visual, e: Entity, state: MatchState, groundSpeed: number): void {
     const m = v.model;
     if (!m) {
       // Placeholder bob
       v.root.position.y = e.moving ? Math.abs(Math.sin(performance.now() / 120 + e.id)) * 0.12 : 0;
       return;
     }
-    if (e.kind === 'champion' && e.champ!.lastCastTick !== v.lastCastSeen && state.tick - e.champ!.lastCastTick < 4) {
-      v.lastCastSeen = e.champ!.lastCastTick;
-      m.current = '';
-      m.play(m.anims.has('cast') ? 'cast' : 'attack', false, 1.4);
+    const tick = state.tick;
+    const ch = e.champ;
+    // Ruehnar's spear stance swaps in the spear_ set; cast_r enters it, spear_end leaves it.
+    const stance = !!ch && ch.spearUntil > tick;
+    const alias = (n: string) => (stance && m.has('spear_' + n) ? 'spear_' + n : n);
+    if (stance !== v.stance) {
+      v.stance = stance;
+      if (!stance && m.play('spear_end')) return;
+    }
+    if (state.result) {
+      if (ch && !v.victory && state.result.winner === e.team) {
+        v.victory = true;
+        if (m.play('victory')) return;
+      }
+      if (!m.busy()) m.play(alias('idle'));
+      return;
+    }
+    if (e.statuses.some((s) => s.stun && s.until > tick) && m.play('stun')) return;
+
+    if (ch && ch.lastCastTick !== v.lastCastSeen && tick - ch.lastCastTick < 4) {
+      v.lastCastSeen = ch.lastCastTick;
+      const slot = CAST_CLIPS[ch.lastCastSlot];
+      const clip = slot === 'cast_q' && stance && m.has('spear_q') ? 'spear_q' : slot && m.has(slot) ? slot : m.has('cast') ? 'cast' : 'attack';
+      m.play(clip, false, 1.15);
       return;
     }
     const ability = e.kind === 'unit' ? UNITS[e.defId]?.ability : undefined;
     if (e.abilityReadyAt !== v.lastAbilitySeen) {
-      // A roar resets the timer by its full cooldown; a miss only re-checks half a second later.
+      // A roar or self-shield resets the timer by its full cooldown; a miss only re-checks half a second later.
       v.lastAbilitySeen = e.abilityReadyAt;
-      if (ability?.kind === 'roar' && m.anims.has('roar') && e.abilityReadyAt - state.tick > 40) {
-        m.current = '';
-        m.play('roar', false, 1.2);
-        return;
+      const clip = ability?.kind === 'roar' ? 'roar' : ability?.kind === 'self_shield' ? 'shield' : '';
+      if (clip && e.abilityReadyAt - tick > 40 && m.play(clip, false, 1.2)) return;
+    }
+
+    // Attacks. The swing is started early when the next attack is due, so its impact/release frame meets the
+    // tick that deals the damage; an attack we did not see coming starts just before its contact frame.
+    const attackClip = (count: number, consume: boolean) => {
+      if (stance && m.has('spear_attack')) {
+        const b = m.has('spear_attack_b') && (consume ? (v.attackAlt = !v.attackAlt) : !v.attackAlt);
+        return b ? 'spear_attack_b' : 'spear_attack';
+      }
+      if (ability?.kind === 'cleave_every' && count % ability.nth === 0 && m.has('cleave')) return 'cleave';
+      return m.has('attack') ? 'attack' : m.has('cast') ? 'cast' : '';
+    };
+    const swingSpeed = (clip: string) => Math.max(1, m.duration(clip) / Math.max(0.2, (v.attackTicks / C.TICK_RATE) * 0.95));
+    const target = e.targetId >= 0 ? state.entityById.get(e.targetId) : undefined;
+    if (!e.moving && target?.alive && e.attackCd > 0 && v.anticipated !== e.lastAttackTick && !m.busy()) {
+      const clip = attackClip(e.attackCount + 1, false);
+      if (clip) {
+        const speed = swingSpeed(clip);
+        const lead = e.attackCd / C.TICK_RATE; // seconds until the next attack
+        const hit = impactFrame(m, clip);
+        if (lead <= hit / 30 / speed) {
+          v.anticipated = e.lastAttackTick;
+          attackClip(e.attackCount + 1, true);
+          m.play(clip, false, speed, Math.max(0, hit - lead * 30 * speed));
+          return;
+        }
       }
     }
     if (e.lastAttackTick !== v.lastAttackSeen) {
+      const started = v.anticipated === v.lastAttackSeen;
       v.lastAttackSeen = e.lastAttackTick;
-      const heavy = ability?.kind === 'cleave_every' && e.attackCount % ability.nth === 0 && m.anims.has('cleave');
-      const clip = heavy ? 'cleave' : m.anims.has('attack') ? 'attack' : m.anims.has('cast') ? 'cast' : '';
-      if (clip) {
-        m.current = '';
-        // Fit the swing inside the attack interval, so fast attackers don't loop half-finished swings.
-        const interval = e.attackInterval / C.TICK_RATE;
-        m.play(clip, false, Math.max(1, Math.min(3, m.length(clip) / Math.max(0.2, interval * 0.85))));
-        return;
+      v.attackTicks = Math.max(1, e.attackCd || e.attackInterval);
+      if (!started) {
+        const clip = attackClip(e.attackCount, true);
+        if (clip && m.play(clip, false, swingSpeed(clip), Math.max(0, impactFrame(m, clip) - 2))) return;
       }
     }
-    const busy = ['attack', 'cast', 'cleave', 'roar'].includes(m.current) && m.anims.get(m.current)?.isPlaying;
-    if (busy && !e.moving) return;
-    // Run cycles scale with move speed (and inversely with body size), which keeps feet from skating.
-    const runRate = Math.max(0.7, Math.min(1.8, (e.speed / Math.max(1.5, v.height)) * 1.35));
-    m.play(e.moving ? 'run' : 'idle', true, e.moving ? runRate : 1);
+    if (ch && e.lastHitTick !== v.lastHitSeen) {
+      v.lastHitSeen = e.lastHitTick;
+      if (!e.moving && !m.busy() && m.play('hit')) return;
+    }
+
+    if (m.busy() && (!e.moving || UNINTERRUPTIBLE.has(m.current))) return;
+    if (ch && ch.anchorChannelStart >= 0 && !e.moving && m.play('channel')) return;
+    if (!e.moving) {
+      m.play(alias('idle'));
+      return;
+    }
+    let clip = alias('run');
+    if (e.momentum && m.has('sprint')) clip = 'sprint'; // Talenta Pack Momentum
+    if (ability?.kind === 'charge_slow' && target?.alive && e.chargeTargetId !== target.id && m.has('charge')) clip = 'charge';
+    if (!m.has(clip)) clip = m.has('fly') && !m.has('run') ? 'fly' : 'run';
+    // speedRatio = ground speed / (stride * worldScale / clip length): feet stay planted.
+    const info = m.info(clip);
+    const speed = info?.strideLength ? (groundSpeed * (info.frames / 30)) / (info.strideLength * m.scale) : 1.2;
+    m.play(clip, true, Math.max(0.6, Math.min(1.8, speed)));
   }
 
   private hideChampion(v: Visual): void {
     v.wasAlive = false;
-    v.root.setEnabled(false);
     v.ring?.setEnabled(false);
     v.bar?.node.setEnabled(false);
-    v.griffon?.root.setEnabled(false);
+    v.griffon?.play('despawn');
+    if (v.model?.play('death')) {
+      v.hideAt = performance.now() + (v.model.duration('death') + 0.6) * 1000; // fall, then lie a moment
+    } else {
+      v.root.setEnabled(false);
+      v.griffon?.root.setEnabled(false);
+    }
   }
 
   private destroyStructure(v: Visual, e: Entity): void {
@@ -422,7 +549,7 @@ export class EntityView {
       v.root = r;
     } else {
       v.root.metadata = { baseScale: 1 };
-      this.dying.push({ root: v.root, model: null, t: 0 });
+      this.dying.push({ root: v.root, model: null, t: 0, hold: 0, topple: false });
     }
   }
 
@@ -437,11 +564,20 @@ export class EntityView {
     v.bar?.node.dispose(false, false);
     v.griffon?.dispose();
     v.root.metadata = { baseScale: v.root.scaling.x, baseY: v.root.position.y };
-    if (v.model) {
-      for (const g of v.model.anims.values()) g.pause();
-      for (const mm of v.model.flashMeshes) mm.renderOverlay = false;
+    let hold = 0;
+    let topple = false;
+    const m = v.model;
+    if (m) {
+      for (const mm of m.flashMeshes) mm.renderOverlay = false;
+      // Death (or a gadget's expire) plays once and holds its last frame; troops without one topple over.
+      const clip = m.has('death') ? 'death' : m.has('expire') ? 'expire' : '';
+      if (clip && m.play(clip, false)) hold = m.duration(clip) + 0.25;
+      else {
+        for (const g of m.anims.values()) g.pause();
+        topple = true;
+      }
     }
-    this.dying.push({ root: v.root, model: v.model, t: 0 });
+    this.dying.push({ root: v.root, model: v.model, t: 0, hold, topple });
   }
 
   // ── Player buildings ──────────────────────────────────────────────────────
@@ -453,8 +589,15 @@ export class EntityView {
         live.add(b.id);
         let bv = this.buildingVisuals.get(b.id);
         if (!bv) {
-          bv = this.createBuilding(p, b.id, b.defId, b.cellX, b.cellY);
+          bv = this.createBuilding(p, b.id, b.defId, b.cellX, b.cellY, b.lastSpawnTick);
           this.buildingVisuals.set(b.id, bv);
+        }
+        if (bv.model && bv.completed) {
+          // Each reinforcement pulse plays the structure's produce clip, then it returns to its ambient loop.
+          if (b.lastSpawnTick !== bv.spawnSeen) {
+            bv.spawnSeen = b.lastSpawnTick;
+            bv.model.play('produce');
+          } else if (!bv.model.busy()) bv.model.play('idle');
         }
         if (!b.completed) {
           const k = Math.max(0.05, Math.min(1, (state.tick - b.startTick) / Math.max(1, b.doneTick - b.startTick)));
@@ -502,7 +645,7 @@ export class EntityView {
     });
   }
 
-  private createBuilding(p: Player, id: number, defId: string, cx: number, cy: number) {
+  private createBuilding(p: Player, id: number, defId: string, cx: number, cy: number, spawnSeen: number) {
     const scene = this.scene();
     const def = BUILDINGS[defId];
     const footprint = def.size * BUILDING_FOOTPRINT;
@@ -539,7 +682,7 @@ export class EntityView {
       pip.isVisible = false;
       pips.push(pip);
     }
-    return { root, level: 0, completed: false, lane: -1, laneMarker: markerHolder as unknown as Mesh, pips };
+    return { root, model: inst, spawnSeen, level: 0, completed: false, lane: -1, laneMarker: markerHolder as unknown as Mesh, pips };
   }
 
   // ── Deployables and zones ────────────────────────────────────────────────
@@ -552,9 +695,10 @@ export class EntityView {
       let d = this.drones.get(e.id);
       if (!d) {
         d = this.assets.instantiateScaled('repair_drone', REPAIR_DRONE_SCALE) ?? MeshBuilder.CreateSphere('drone', { diameter: 0.5 }, this.scene());
-        if ('play' in d) d.play('repair', true);
+        if ('play' in d && !d.play('spawn')) d.play('repair');
         this.drones.set(e.id, d);
       }
+      if ('play' in d && !d.busy()) d.play('repair');
       const node = 'root' in d ? d.root : d;
       const x = e.px + (e.x - e.px) * alpha;
       const y = e.py + (e.y - e.py) * alpha;
@@ -562,8 +706,10 @@ export class EntityView {
     }
     for (const [id, d] of this.drones) {
       if (!live.has(id)) {
-        if ('dispose' in d && 'anims' in d) d.dispose();
-        else (d as TransformNode).dispose(false, false);
+        if ('anims' in d) {
+          if (d.play('expire')) this.expiring.push({ dispose: () => d.dispose(), at: performance.now() + d.duration('expire') * 1000 });
+          else d.dispose();
+        } else (d as TransformNode).dispose(false, false);
         this.drones.delete(id);
       }
     }
@@ -591,7 +737,8 @@ export class EntityView {
           const m = this.assets.instantiate('shield_projector', STRUCTURE_SIZE.shieldProjector);
           if (m) {
             m.root.parent = node;
-            m.play('idle', true);
+            if (!m.play('deploy')) m.play('idle');
+            this.zoneModels.set(z.id, m);
           }
         }
         node.position = toWorld(z.x, z.y);
@@ -599,9 +746,20 @@ export class EntityView {
       }
       const pulse = 1 + Math.sin(performance.now() / 200) * 0.03;
       node.scaling.set(pulse, 1, pulse);
+      const zm = this.zoneModels.get(z.id);
+      if (zm && !zm.busy()) zm.play('idle');
     }
     for (const [id, n] of this.zoneVisuals) {
       if (!live.has(id)) {
+        const zm = this.zoneModels.get(id);
+        this.zoneModels.delete(id);
+        if (zm && zm.has('expire')) {
+          // The projector sinks (its expire clip) after the zone disc is gone.
+          zm.root.parent = null;
+          zm.root.position.copyFrom(n.position);
+          zm.play('expire');
+          this.expiring.push({ dispose: () => zm.dispose(), at: performance.now() + zm.duration('expire') * 1000 });
+        }
         n.dispose(false, false);
         this.zoneVisuals.delete(id);
       }

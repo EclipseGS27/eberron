@@ -2,6 +2,22 @@
 // animation groups. Models without art fall back to procedural placeholder silhouettes (see placeholders.ts).
 import { Color3, LoadAssetContainerAsync, Mesh, StandardMaterial, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
+import clipSidecar from '../../../assets/animation/clips.json';
+
+/** B01 clip metadata (assets/animation/clips.json): frame counts at 30 fps, loop flags, event frames, stride. */
+export interface ClipInfo {
+  frames: number;
+  loop: boolean;
+  events?: Record<string, number | { frame: number; bone: string }>;
+  strideLength?: number;
+}
+const SIDECAR = (clipSidecar as unknown as { assets: Record<string, { clips: Record<string, ClipInfo> }> }).assets;
+/** Clips that loop on models the sidecar doesn't cover (the C02/C03/C06 batches). */
+const LOOPING = new Set(['idle', 'run', 'fly', 'repair', 'channel', 'stun', 'sprint', 'charge', 'spear_idle', 'spear_run']);
+
+export function eventFrame(e: number | { frame: number }): number {
+  return typeof e === 'number' ? e : e.frame;
+}
 
 /** Loader hint for a model URL: binary .glb normally, glTF JSON when a host only serves .json (see tools/glb2json.py). */
 export const modelExt = (url: string) => (url.endsWith('.json') ? '.gltf' : '.glb');
@@ -23,12 +39,20 @@ export interface ModelInstance {
   root: TransformNode;
   anims: Map<string, AnimationGroup>;
   current: string;
+  /** World units per model unit, for stride-matched locomotion. */
+  scale: number;
   dispose(): void;
-  play(name: string, loop: boolean, speed?: number): void;
-  /** Change the playback rate of the current clip. */
-  setSpeed(speed: number): void;
-  /** Clip length in seconds at speed 1 (0 if missing). */
-  length(name: string): number;
+  has(name: string): boolean;
+  info(name: string): ClipInfo | undefined;
+  /** Clip length in seconds at speed 1. */
+  duration(name: string): number;
+  /**
+   * Play a clip. `loop` defaults to the sidecar's flag. A looping clip that is already playing only has its speed
+   * updated; a one-shot restarts. `fromFrame` (30 fps) starts part-way in. Returns false if the model lacks the clip.
+   */
+  play(name: string, loop?: boolean, speed?: number, fromFrame?: number): boolean;
+  /** True while a one-shot started by play() has not reached its last frame. */
+  busy(): boolean;
   /** Meshes that can take a hit-flash overlay (instanced meshes can't). */
   flashMeshes: Mesh[];
 }
@@ -125,38 +149,46 @@ export class AssetLibrary {
       anims.set(g.name.replace(/^Clone of /, ''), g);
     }
     const flashMeshes = gltfRoot.getChildMeshes().filter((m): m is Mesh => m instanceof Mesh);
+    const clips = SIDECAR[name]?.clips ?? {};
+    let busyUntil = 0;
+    let looping = false;
     const mi: ModelInstance = {
       root: holder,
       anims,
       current: '',
+      scale,
       dispose() {
         inst.animationGroups.forEach((g) => g.dispose());
         inst.skeletons.forEach((s) => s.dispose());
         holder.dispose(false, false);
       },
       flashMeshes,
-      length(anim: string) {
+      has: (anim) => anims.has(anim),
+      info: (anim) => clips[anim],
+      duration(anim) {
+        const c = clips[anim];
+        if (c) return c.frames / 30;
         const g = anims.get(anim);
-        if (!g) return 0;
-        const fps = g.targetedAnimations[0]?.animation.framePerSecond ?? 30;
-        return (g.to - g.from) / fps;
+        return g ? (g.to - g.from) / 60 : 0; // the glTF loader keys at 60 frames per second
       },
-      setSpeed(speed: number) {
-        const g = anims.get(mi.current);
-        if (g) g.speedRatio = speed;
-      },
-      play(anim: string, loop: boolean, speed = 1) {
-        if (mi.current === anim && loop) {
-          const g = anims.get(anim);
-          if (g) g.speedRatio = speed;
-          return;
+      play(anim, loop, speed = 1, fromFrame = 0) {
+        const g = anims.get(anim);
+        if (!g) return false;
+        const lp = loop ?? clips[anim]?.loop ?? LOOPING.has(anim);
+        if (mi.current === anim && lp && looping && g.isPlaying) {
+          g.speedRatio = speed;
+          return true;
         }
-        const g = anims.get(anim);
-        if (!g) return;
         for (const other of anims.values()) if (other !== g) other.stop();
-        g.start(loop, speed, g.from, g.to, false);
+        const frames = clips[anim]?.frames;
+        const from = frames && fromFrame > 0 ? g.from + ((g.to - g.from) * Math.min(fromFrame, frames)) / frames : g.from;
+        g.start(lp, speed, from, g.to, false);
         mi.current = anim;
+        looping = lp;
+        busyUntil = lp ? 0 : performance.now() + ((mi.duration(anim) * (g.to - from)) / Math.max(1e-6, g.to - g.from) / speed) * 1000;
+        return true;
       },
+      busy: () => performance.now() < busyUntil,
     };
     return mi;
   }

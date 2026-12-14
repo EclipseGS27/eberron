@@ -56,7 +56,8 @@ def hero_build(name, pal, rue):
         sweep(R, [(14, 99, -7, 7, 7), (22, 85, -8, 8, 7), (26, 62, -11, 3, 5)][::-1], 8, s)
     sweep(G, [(0, 127, 20, 1, 2), (0, 139, 20, 8, 5), (0, 147, 15, 5, 4), (0, 151, 13, 8, 5)])
     disc(F, 0, 137, 25, 4, 6, 1, 4); disc(A, 0, 137, 27, 3, 4, 1, 4)
-    if not rue:  # Aaren's rear generator
+    if not rue:  # Aaren's rear generator, on B01's pack bone (it spins in cast_r)
+        st['B'] = 'pack'; bones_['pack'] = ((0, 126, -18), (0, 145, -18), 'spine')
         ringp(Lc, 106, 143, 20, 20, 10, 10, 0, -18, 8)
         for y in (109, 135):
             ringp(G, y, y + 4, 22, 22, 11, 11, 0, -18)
@@ -112,11 +113,14 @@ def hero_build(name, pal, rue):
             sweep(c, [(44, y, z, w, w), (43, y + 4, z - 1, w + 1, w + 1)], 8, s)
         if s == 1 and not rue:  # Aaren's arc gauntlet
             disc(K, 44, 97, 21, 10, 11); disc(G, 44, 97, 23, 9, 10); disc('048bac', 44, 97, 25, 7, 8); disc(A, 44, 98, 27, 5, 6, 1, 6)
+        st['B'] = 'hand.' + sd; HERO_PARENT['hand.' + sd] = f  # B01 wrist bone
+        bones_['hand.' + sd] = ((s * 45, 86, 12), (s * 46, 75, 16), f)
         sweep(pal['glove'], [(46, 69, 16, 6, 7), (47, 75, 16, 10, 10), (46, 86, 12, 9, 9)], 8, s)
         for i in range(3):
             sweep(Lc, [(41 + i * 5, 70, 21, 2, 3), (41 + i * 5, 78, 22, 3, 4), (41 + i * 5, 81, 22, 2, 3)], 5, s)
         sweep(T, [(37, 75, 19, 2, 3), (39, 82, 20, 4, 5), (41, 85, 16, 3, 4)], 6, s)
-        if rue and s < 0:  # Rue's spear, in the forearm's hand
+        if rue and s < 0:  # Rue's spear, rigid on B01's weapon.R bone in the right hand
+            st['B'] = 'weapon.R'; bones_['weapon.R'] = ((-46, 77, 20), (-46, 180, 20), 'hand.R')
             sweep('312b3a', [(s * 46, 8, 20, 2.5, 2.5), (s * 46, 84, 20, 2.5, 2.5), (s * 46, 180, 20, 2.5, 2.5)], 8)
             sweep(G, [(s * 46, 179, 20, 3, 3), (s * 46, 187, 20, 4, 4)], 8)
             sweep('719b9e', [(s * 46, 185, 20, 2, 1), (s * 46, 191, 20, 9, 2), (s * 46, 211, 20, 5, 2), (s * 46, 228, 20, .2, .15)], 4)
@@ -125,8 +129,10 @@ def hero_build(name, pal, rue):
             sweep(Lc, [(21, 78, 9, 8, 6), (21, 81, 9, 10, 8), (20, 98, 9, 9, 7)], 8, s)
             sweep(T, [(21, 88, 13, 8, 6), (20, 98, 12, 10, 7)], 8, s)
             disc(G, 21, 90, 19, 2.5, 2.5, s, 6)
+    def pt(a):  # (x, y) or (x, y, z) in A's cm profile space -> Blender metres
+        return (a[0] * .01, -(a[2] if len(a) > 2 else 0) * .01, a[1] * .01)
     for n, (a, z, p) in bones_.items():
-        M.bone(n, (a[0] * .01, 0, a[1] * .01), (z[0] * .01, 0, z[1] * .01), p, 1 if n.endswith('.L') else -1 if n.endswith('.R') else 0)
+        M.bone(n, pt(a), pt(z), p, 1 if n.endswith('.L') else -1 if n.endswith('.R') else 0)
     return st, sweep, disc
 
 
@@ -156,10 +162,10 @@ def aaren():  # Aaren, Karrnath's artificer-champion
     # C04 kit: arc coils on the generator, the power cable to the gauntlet, tool belt
     for s in (-1, 1):
         for k in range(3):
-            limb((s * .2, .21, 1.14 + k * .07), (s * .2, .21, 1.16 + k * .07), .075, .075, 'ffb336', 'spine', 10)
-        jewel(s * .21, .21, 1.56, .035, '44ffff', 'spine')
-        limb((s * .21, .21, 1.56), (s * .1, .25, 1.66), .006, .006, 'd8ffff', 'spine', 3)
-    limb((-.1, .25, 1.66), (.1, .25, 1.66), .006, .006, 'd8ffff', 'spine', 3)
+            limb((s * .2, .21, 1.14 + k * .07), (s * .2, .21, 1.16 + k * .07), .075, .075, 'ffb336', 'pack', 10)
+        jewel(s * .21, .21, 1.56, .035, '44ffff', 'pack')
+        limb((s * .21, .21, 1.56), (s * .1, .25, 1.66), .006, .006, 'd8ffff', 'pack', 3)
+    limb((-.1, .25, 1.66), (.1, .25, 1.66), .006, .006, 'd8ffff', 'pack', 3)
     M.tube([(.2, .12, 1.3), (.32, .04, 1.32), (.4, -.06, 1.12), (.44, -.16, .98)], [.018, .018, .018, .018], '29213a',
            ['spine', 'arm.L', 'forearm.L'], 6, 3, lambda p, n: '44ffff' if int(p.z * 30) % 3 == 0 else '29213a')
     for k, (x, c) in enumerate(((-.12, '71332a'), (.0, 'a84a28'), (.13, '71332a'))):
@@ -180,9 +186,9 @@ def ruehnar():  # Rue, Talenta's griffon-rider
     feather(.18, .05, 1.9, .1, .12, .22, 'e5d8b0', .045, 'head', tip='9a6339')
     feather(.2, .06, 1.88, .12, .16, .14, 'd0a66b', .04, 'head', tip='5b402f')
     for k in range(3):
-        limb((-.46, -.2, 1.74 + k * .03), (-.46, -.2, 1.755 + k * .03), .032, .032, 'c8b48a', 'forearm.R', 6)
+        limb((-.46, -.2, 1.74 + k * .03), (-.46, -.2, 1.755 + k * .03), .032, .032, 'c8b48a', 'weapon.R', 6)
     for k in range(2):
-        feather(-.46, -.21, 1.78, (k - .5) * .08, -.03, -.24, ('e5d8b0', 'b5453a')[k], .035, 'forearm.R', tip='5b402f')
+        feather(-.46, -.21, 1.78, (k - .5) * .08, -.03, -.24, ('e5d8b0', 'b5453a')[k], .035, 'weapon.R', tip='5b402f')  # on the spear
     for k in range(3):
         curve([(.42 + .03 * k, -.1, .98), (.44 + .03 * k, -.16, .95), (.43 + .03 * k, -.19, .9)], .014, .003, 'e5d8b0', 'forearm.L', 4)
     M.skin({'p': [(.2, -.18, .86, .055, .04), (.2, -.19, .8, .07, .05), (.2, -.18, .74, .03)]}, 'b36c35', None, 1, 'root')

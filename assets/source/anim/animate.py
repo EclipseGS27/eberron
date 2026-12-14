@@ -53,6 +53,13 @@ def smooth(obj, rig, weights):
             obj.vertex_groups[bone.parent.name].add([i], w, "REPLACE")
 
 
+def fcurves(act):
+    """F-curves of an action: Blender 4.3 lists them on the action, 5.x in the layered action's channel bags."""
+    if hasattr(act, "fcurves"):
+        return list(act.fcurves)
+    return [c for layer in act.layers for strip in layer.strips for bag in strip.channelbags for c in bag.fcurves]
+
+
 def bake(a, rig):
     if args.asset and args.asset != a:
         return
@@ -89,7 +96,7 @@ def bake(a, rig):
             if "size" in keys:
                 root.scale = (pose["size"][0],) * 3
                 root.keyframe_insert("scale", frame=f)
-        for curve in act.fcurves:
+        for curve in fcurves(act):
             for pt in curve.keyframe_points:
                 pt.handle_left_type = pt.handle_right_type = "AUTO_CLAMPED"
         if name in ("run", "charge", "sprint", "spear_run", "fly"):
@@ -111,7 +118,9 @@ def bake(a, rig):
         rig.animation_data.action = None
         track = rig.animation_data.nla_tracks.new()
         track.name = name
-        track.strips.new(name, 0, act)
+        strip = track.strips.new(name, 0, act)
+        if hasattr(strip, "action_slot") and act.slots:  # Blender 4.4+ slotted actions
+            strip.action_slot = act.slots[0]
         track.mute = True
         for b in bones:
             b.location = (0, 0, 0)
@@ -125,47 +134,23 @@ def bake(a, rig):
         filepath=str(path),
         export_animation_mode="NLA_TRACKS",
         export_optimize_animation_size=True,
-        export_optimize_animation_keep_anim_armature=False,
+        export_optimize_animation_keep_anim_armature=True,  # every bone in every clip: holds survive, no stale poses
+        export_vertex_color="ACTIVE",
+        export_all_vertex_colors=False,
     )
     compact(path)
     data["assets"][a] = {"clips": spec[a]}
 
 
 if __name__ == "__main__":
-    sys.modules["animate"] = sys.modules[__name__]
+    # The game ships Batch C04's rebuilds of the A02-A04 models. Its build script rigs them, calls bake() above and
+    # writes assets/animation/clips.json and Batch_C04/manifest.json. Running the old A-batch scripts would overwrite
+    # the C04 models, so this entry point only forwards to it:  python animate.py -- --all | --asset NAME
+    import subprocess
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--all", action="store_true")
     group.add_argument("--asset", choices=spec)
-    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :])
-    file = assets / "animation/clips.json"
-    data = (
-        json.loads(file.read_text())
-        if args.asset and file.exists()
-        else dict(
-            meta=dict(
-                fps=30,
-                worldScaleAssumed=1,
-                generator="assets/source/anim/animate.py",
-                version="B01",
-            ),
-            assets={},
-        )
-    )
-    for folder in sorted(here.parent.glob("Batch_A0[234]")):
-        manifest = folder / "manifest.json"
-        rows = json.loads(manifest.read_text())
-        entries = (
-            {Path(r["file"]).stem: r for r in rows} if isinstance(rows, list) else rows
-        )
-        if args.asset and args.asset not in entries:
-            continue
-        for script in sorted(folder.glob("build*.py")):
-            runpy.run_path(str(script))
-        for a, row in entries.items():
-            if args.asset and args.asset != a:
-                continue
-            row["animations"] = list(spec[a])
-            row["bytes"] = (assets / "models" / row["file"]).stat().st_size
-        manifest.write_text(json.dumps(rows, indent=2) + "\n")
-    file.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:])
+    build = here.parent / "Batch_C04" / "build.py"
+    sys.exit(subprocess.call([sys.executable, str(build)] + ([] if args.all else [args.asset])))
