@@ -2,17 +2,21 @@
 
 Holdfast is a second game mode for Eberron: The Fractured Age, in the lane-defense genre that Legion TD made popular. You place fighters on a grid in your lane. Scripted creature waves attack it, and you send raiders into your opponent's lane to grow your income. The research behind this design is in `reports/Legion TD 2 game design.md`. This document uses the genre's structure, not Legion TD 2's content: names, factions, units, waves, numbers and art are our own.
 
-Status: M0 (simulation core) and M1 (playable against the computer in the browser) are built. The simulation is in `src/sim/holdfast/` and `src/content/holdfast/`; the browser side (lane board, placement, HUD, end screen) is in `src/client/holdfast/`, reached from the main menu's "Holdfast vs Bot". Numbers marked *(tune)* are starting points to be set by self-play simulation.
+Status: M0 (simulation core), M1 (playable against the computer in the browser) and M2 (full ruleset: commanders and wave 10 boons on top of the raiders, Bastion, 21 waves and leak curve) are built. The simulation is in `src/sim/holdfast/` and `src/content/holdfast/`; the browser side (lane board, placement, HUD, end screen) is in `src/client/holdfast/`, reached from the main menu's "Holdfast vs Bot". Numbers marked *(tune)* are starting points to be set by self-play simulation.
 
-**Balance status (M0).** Over 40 normal-bot matches the factions split 20–20. Games end between waves 12 and 21 and average about 15 minutes. Simulation changed several numbers from the first draft:
+**Balance status (M2).** Normal bot against normal bot, with the default commanders (Aaren for Karrnath, Ruehnar for Talenta): matches end around wave 16 (about 16 minutes), and the factions split about 85–73 over 158 games, within noise of even. Swapping the commanders gives 79–78. Hard beats Normal about 3 to 2, and Normal beats Easy 3 to 1.
+
+What M2 found: by the end of M1 the waves had drifted about 20% too soft. Bots that build to the recommended value almost never leaked, nearly every match reached wave 21, and the winner came down to tie-breaks, so win rates measured nothing. The waves were recalibrated with `npm run holdfast-wavecheck` (§6.1), then eased 10% to leave the bots room to spend early gold on miners, then raised 6% to make up for the commanders. Once matches ended on a fallen Bastion again, Talenta turned out to be well behind (58–22 without commanders), so its fighters now get +14% HP and damage at tiers 1–3 and +26% at tiers 4–6.
+
+Earlier changes from the first draft:
 - Clanspears carry shields (heavy armor).
 - Horncrest horns deal siege damage, so Talenta has an answer to warded waves.
 - Raptors reach 4.5 and deal +20% to heavy armor.
 - Storm Riders reach 6.5.
 - Tyrants cleave like the Colossus.
-- Talenta gets +6% stats at tiers 1–3 and +18% at tiers 4–6.
+- Talenta's stat bonus (now +14% and +26%, see above).
 
-Run `npm run holdfast-sim -- 30 normal` after any balance change.
+Run `npm run holdfast-sim -- 60 normal` after any balance change, and `npm run holdfast-wavecheck` after changing waves or fighters. Batches of 40 games swing by ±6 wins, so compare at least 80 games.
 
 ## 1. Why a mode, not a new game
 
@@ -164,6 +168,36 @@ The 21 waves are the same every game, and each tests one thing. Creatures reuse 
 - **Creature stats:** each wave's HP and damage budget is `waveValue(n)` (150 + 85(n−1) + 5(n−1)², so 150 at wave 1, 1,320 at wave 10 and 3,570 at wave 20) times a per-wave tuning factor. `npm run holdfast-wavecheck` measures the smallest army that holds each wave, and the factors keep that within about 10% of `waveValue(n)`. Bosses carry their budget as more HP (×1.2) and less damage (×0.3).
 - The two bosses (waves 10 and 20) pay 80% of their bounty per damage dealt and 20% on the kill, so damaging a boss you can't kill is still worth something.
 
+### 6.1 Wave value table (M2)
+
+The smallest army value (gold in fighters, no commander) that held each wave in at least 3 of 4 seeds, against the recommended value `waveValue(n)`. From `npm run holdfast-wavecheck -- 1 21 4 none`. Values below the target leave room for the bots, which hire miners before fighters; a commander lowers them a further 10–15%.
+
+| Wave | Recommended | Karrnath held at | Talenta held at |
+|---|---|---|---|
+| 1 | 150 | 138 | 119 |
+| 2 | 240 | 197 | 177 |
+| 3 | 340 | 314 | 294 |
+| 4 | 450 | 470 | 372 |
+| 5 | 570 | 587 | 489 |
+| 6 | 700 | 665 | 645 |
+| 7 | 840 | 782 | 782 |
+| 8 | 990 | 918 | 821 |
+| 9 | 1,150 | 1,172 | 1,094 |
+| 10 | 1,320 | 1,289 | 1,446 |
+| 11 | 1,500 | 1,269 | 1,152 |
+| 12 | 1,690 | 1,582 | 1,563 |
+| 13 | 1,890 | 1,816 | 1,582 |
+| 14 | 2,100 | 2,070 | 2,050 |
+| 15 | 2,320 | 2,617 | 1,816 |
+| 16 | 2,550 | 2,148 | 2,167 |
+| 17 | 2,790 | 2,675 | 2,382 |
+| 18 | 3,040 | 3,104 | 2,656 |
+| 19 | 3,300 | 3,085 | 2,929 |
+| 20 | 3,570 | 4,177 | 3,280 |
+| 21 | 3,850 | 4,391 | 2,851 |
+
+The wave check builds each army from scratch with all the gold, so it flatters Talenta: in real matches, where armies grow wave by wave, Talenta needed the stat bonus described at the top of this document. Waves 15, 20 and 21 are harder for Karrnath and easier for Talenta here; watch them in playtests.
+
 ## 7. Raiders, the Bastion, commanders and boons
 
 ### 7.1 Raiders (sends)
@@ -184,31 +218,44 @@ Raiders are **hidden until the battle starts**: the opponent sees your saved sha
 ### 7.2 The Bastion
 
 - 3,000 HP, +150 per wave, and takes 70% damage from creatures. Its true-damage attack (80, +10 per wave) splashes. It regenerates 0.5% per second during the build phase.
-- Three upgrade tracks, 20 shards per level, 10 levels each: **Attack** (+8%), **Walls** (+6% HP and regeneration) and **Wardstone** (+9% to its area pulse).
+- Two upgrade tracks, 20 shards per level, 10 levels each: **Attack** (+8%) and **Walls** (+6% HP and regeneration). A third track, **Wardstone** (an area pulse), was in the first draft; it is not built, because the Bastion has no area attack to improve.
 - Every upgrade raises income like an income raider, so you can invest defensively instead of attacking.
 
 ### 7.3 Commanders
 
 Aaren and Ruehnar return as commanders rather than units on the field. Each gives a passive perk and one active ability usable once per wave:
 
-- **Aaren (artificer):** construct fighters get +10% HP. Active: **Arcbolt Turret**, a turret deployed on any free tile for one battle.
-- **Ruehnar (lore bard):** fighters within 2 tiles of the upgraded fighter with the highest cost gain +8% attack speed. Active: **Inspiring Ballad**, which heals your three lowest-HP fighters.
+- **Aaren (artificer):** construct fighters get +12% HP. Active (build or battle phase): **Arcbolt Turret**, deployed on a free tile for one battle. During a build phase the tile is reserved and the turret goes up when the battle starts. It has 150 + 75 per wave HP and 6 + 5 per wave DPS (arcane, range 6).
+- **Ruehnar (lore bard):** fighters within 3 tiles of your most valuable fighter attack 13% faster. Active (battle only): **Inspiring Ballad**, which heals your four most wounded fighters for 60% of their health and makes them attack 25% faster for 5 seconds.
+- A player can also play with no commander (`commander: 'none'`); the calibration tools use it.
+
+Measured with the wave check, each commander lowers the value needed to hold a wave by roughly 10–15%, for both factions. Aaren is a little stronger early and Ruehnar a little stronger late. Aaren's passive helps Karrnath more (Talenta has no constructs); his turret helps both.
 
 Later, commanders also carry the draft playstyles. For example, one could offer "+4 income, lock one fighter" and another "+7 income, no rerolls".
 
 ### 7.4 Wave 10 boon
 
-After wave 10 both players choose 1 of the **same 3 random boons** from a pool of about 15. Examples:
+When wave 10's battle ends, both players are offered the **same 3 boons**, drawn at random from a pool of 15, and keep one. A player who hasn't chosen when wave 11's battle starts gets the first offered boon that needs no target. The pool, in `src/content/holdfast/commanders.ts`:
 
-- **Treasury:** +100 gold.
-- **Patronage:** +30 income.
-- **Shard Rush:** +80 shards.
-- **Titan's Gift:** one fighter gets +1,500 HP.
-- **Overcharge:** one fighter gets +40% damage.
-- **Siegebreaker:** 25% of the enemy Bastion's current HP.
-- **Pawnbroker:** selling refunds 90%.
+| Boon | Effect |
+|---|---|
+| Treasury | +350 gold now |
+| Patronage | +28 income |
+| Shard Rush | +120 shards now |
+| Titan's Gift | one fighter: +2,500 HP for the rest of the match |
+| Overcharge | one fighter: +60% damage for the rest of the match |
+| Siegebreaker | the enemy Bastion loses 20% of its current health |
+| Pawnbroker | selling refunds 90% instead of 50% |
+| Miners' Guild | +4 miners (up to the cap) and +10 shards |
+| Bulwark | your Bastion: +25% maximum health, healed now |
+| Great Ballistae | your Bastion deals +60% damage |
+| War Cry | all your fighters deal +8% damage |
+| Ironhide | all your fighters get +8% HP |
+| Quickening | all your fighters attack 8% faster |
+| Bounty Hunter | creatures killed in your lane pay +25% gold |
+| Warlord's Levy | raiders you send give +50% more income |
 
-The rough exchange rate is 100 gold ≈ 80–100 shards ≈ 30 income ≈ 1,500 HP on one fighter.
+Values are scaled to the wave 10 economy, where the recommended value is about 1,300 and income is 40–70. In bot play Titan's Gift and Overcharge are the most picked; the bot prefers them by a fixed order, which is not evidence that they are the strongest.
 
 ## 8. UX and onboarding
 
@@ -235,7 +282,7 @@ The rough exchange rate is 100 gold ≈ 80–100 shards ≈ 30 income ≈ 1,500 
   9. win check
 
   Damage, statuses, shields, projectiles and troop abilities are reused from `combat.ts` and `units.ts`. Fighters need a new "hold and engage" behaviour: they leave their tile to chase targets within aggro and return when the battle resets. Creatures walk a straight lane path to the Bastion.
-- **Commands:** `hf_place`, `hf_upgrade`, `hf_sell`, `hf_miner`, `hf_raid`, `hf_bastion`, `hf_boon` and `hf_commander`. They travel through the existing lockstep unchanged.
+- **Commands:** `hf_place`, `hf_upgrade`, `hf_sell`, `hf_miner`, `hf_raid`, `hf_bastion`, `hf_ready`, `hf_boon` and `hf_commander`. They travel through the existing lockstep unchanged.
 - **Hidden raids:** in lockstep both machines hold every command, so a modified client could read queued raids. A commit-reveal scheme fixes this: during the build phase `hf_raid_commit` sends a hash of the raid list plus a salt, and at battle start `hf_raid_reveal` sends the list, which is rejected if the hash doesn't match. The slice applies raids in the clear, and commit-reveal follows before any ranked play.
 - **Determinism:** the existing determinism tests are extended to Holdfast. A full bot-versus-bot match must produce the same `stateHash` twice.
 - **Replays:** the seed, mode config and command log, saved as JSON and replayed through `stepHoldfast`.
@@ -250,9 +297,9 @@ The rough exchange rate is 100 gold ≈ 80–100 shards ≈ 30 income ≈ 1,500 
 
 | Milestone | Contents | Done when |
 |---|---|---|
-| **M0: simulation core** | Grid, placement, phases, waves 1–10, fighters for both factions, leaks, Bastion, gold, income, miners | A headless test plays 10 waves with a scripted build; determinism test passes |
-| **M1: playable vs bot** | Lane scene, placement UI, HUD (value bar, wave strip, opponent panel), Holdfast bot (one tier), menu entry | You can play a full match against the bot in the browser |
-| **M2: full ruleset** | Raiders, Bastion upgrades, waves 11–21 and bosses, wave 10 boons, leak curve, commanders | Bot-versus-bot sim runs 21 waves; first `waveValue` table |
+| **M0: simulation core** ✓ | Grid, placement, phases, waves 1–10, fighters for both factions, leaks, Bastion, gold, income, miners | A headless test plays 10 waves with a scripted build; determinism test passes |
+| **M1: playable vs bot** ✓ | Lane scene, placement UI, HUD (value bar, wave strip, opponent panel), Holdfast bot (one tier), menu entry | You can play a full match against the bot in the browser |
+| **M2: full ruleset** ✓ | Raiders, Bastion upgrades, waves 11–21 and bosses, wave 10 boons, leak curve, commanders | Bot-versus-bot sim runs 21 waves; first `waveValue` table (§6.1) |
 | **M3: online** | Holdfast over the existing lockstep, commit-reveal raids, disconnect takeover, replays | Two browsers finish a match with matching hashes |
 | **M4: onboarding** | Tutorial, coach, post-game graphs, bot ladder, upgrade models | A new player can learn without reading docs |
 | **M5: depth** | Warband draft, commander playstyles, balance pass from mass sims | 1,000-match sim with no dominant opener |

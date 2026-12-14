@@ -14,6 +14,7 @@ import { AssetLibrary } from './render/assets';
 import { HoldfastGame, type HoldfastSummary } from './holdfast/game';
 import { HF_FIGHTERS, HF_ROSTER } from '../content/holdfast/fighters';
 import { HF_WAVES } from '../content/holdfast/waves';
+import { BOON_WAVE, DEFAULT_COMMANDER, HF_BOON_BY_ID, HF_COMMANDERS, type HfCommanderId } from '../content/holdfast/commanders';
 import { HF } from '../sim/holdfast';
 import type { HfConfig } from '../sim/holdfast/types';
 import { World } from './render/world';
@@ -862,6 +863,7 @@ function endTips(s: MatchState, won: boolean, meIdx = 0): string {
 
 interface HfSelection {
   faction: FactionId;
+  commander?: HfCommanderId;
   enemyFaction: FactionId;
   difficulty: BotDifficulty;
   seed: number;
@@ -903,6 +905,13 @@ function showHoldfastSelection(): void {
       <div class="lobby">
         <div>
           <div class="wc-h">Your faction</div><div class="choiceRow">${(['karrnath', 'talenta'] as FactionId[]).map((f) => factionCard(f, hfSel.faction === f)).join('')}</div>
+          <div class="wc-h">Your commander <small class="muted">a lasting perk, and an ability once per wave (Q)</small></div>
+          <div class="choiceRow">${(['aaren', 'ruehnar'] as const).map((c) => {
+            const d = HF_COMMANDERS[c];
+            const on = (hfSel.commander ?? DEFAULT_COMMANDER[hfSel.faction]) === c;
+            return `<button class="choice ${on ? 'sel' : ''}" aria-pressed="${on}" data-hfcmd="${c}"><img src="${iconUrl(c)}" alt=""><span><strong>${d.name}</strong><em>${d.title}</em>
+              ${d.passive}<br><b>${d.active.name}</b>: ${d.active.description}</span></button>`;
+          }).join('')}</div>
           <div class="wc-h">Your fighters</div>
           <div class="hf-rosterpick">${roster.map((d) => `<div title="${d.description}"><img src="${iconUrl(d.base)}" alt=""><b>${d.name}</b><small>Tier ${d.tier} · ${d.cost} gold</small></div>`).join('')}</div>
         </div>
@@ -917,6 +926,7 @@ function showHoldfastSelection(): void {
             <li><b>Build phase</b> (${HF.BUILD_TICKS / C.TICK_RATE}s): place and upgrade fighters, hire miners, send raiders.</li>
             <li><b>Battle</b>: the wave walks down your lane. Leaks hurt your Bastion and pay your opponent.</li>
             <li><b>Income</b> is paid after each wave. Miners make shards; shards buy raiders, which raise income.</li>
+            <li>After wave ${BOON_WAVE} both players choose one of the same three <b>boons</b>.</li>
             <li>Bosses on waves ${HF_WAVES.filter((w) => w.boss).map((w) => w.wave).join(', ')}. Flyers on waves ${HF_WAVES.filter((w) => w.groups.some((g) => ['harpy', 'griffon', 'matriarch'].includes(g.creature))).map((w) => w.wave).join(', ')}.</li>
           </ul>
           <details><summary>Match settings</summary>
@@ -929,6 +939,11 @@ function showHoldfastSelection(): void {
     o.querySelectorAll<HTMLElement>('[data-faction]').forEach((el) => (el.onclick = () => {
       hfSel.faction = el.dataset.faction as FactionId;
       hfSel.enemyFaction = hfSel.faction === 'karrnath' ? 'talenta' : 'karrnath';
+      audio.ui('ui_select');
+      render();
+    }));
+    o.querySelectorAll<HTMLElement>('[data-hfcmd]').forEach((el) => (el.onclick = () => {
+      hfSel.commander = el.dataset.hfcmd as HfCommanderId;
       audio.ui('ui_select');
       render();
     }));
@@ -952,8 +967,8 @@ async function startHoldfast(): Promise<void> {
   const config: HfConfig = {
     seed: hfSel.seed || Math.floor(Math.random() * 1e9),
     players: [
-      { faction: hfSel.faction, isBot: false },
-      { faction: hfSel.enemyFaction, isBot: true, botDifficulty: hfSel.difficulty },
+      { faction: hfSel.faction, isBot: false, commander: hfSel.commander ?? DEFAULT_COMMANDER[hfSel.faction] },
+      { faction: hfSel.enemyFaction, isBot: true, botDifficulty: hfSel.difficulty, commander: DEFAULT_COMMANDER[hfSel.enemyFaction] },
     ],
   };
   const sub = `${FACTIONS[hfSel.faction].name} &nbsp;vs&nbsp; Computer (${hfSel.difficulty}) · ${FACTIONS[hfSel.enemyFaction].name}`;
@@ -989,6 +1004,11 @@ function showHoldfastEnd(summary: HoldfastSummary): void {
   o.innerHTML = `<div class="card wc-frame" style="max-width:700px">
     <div class="banner banner-${outcome}" style="color:${color}">${r.winner === -1 ? 'Draw' : won ? 'Victory!' : 'Defeat'}</div>
     <div class="subtitle">${reason} · wave ${hf.wave} · ${fmtTime(r.tick)} · seed ${s.seed}</div>
+    <div class="hf-endsides">${[me, 1 - me].map((i) => {
+      const p = hf.players[i];
+      const cmd = p.commander === 'none' ? 'No commander' : HF_COMMANDERS[p.commander].name;
+      return `<div><b>${i === me ? 'You' : 'Computer'}</b> · ${FACTIONS[s.players[i].faction].name} · ${cmd} · boon: ${p.boon ? HF_BOON_BY_ID[p.boon].name : '—'}</div>`;
+    }).join('')}</div>
     <div class="hf-endwrap"><table class="stats hf-endtable"><tr><th>Wave</th><th>Your value</th><th>Leaked</th><th>Income</th><th>Raids ◈</th><th>Bastion</th><th>Their value</th><th>Leaked</th><th>Income</th></tr>${rows.join('')}</table></div>
     <div class="startRow"><button class="wc-btn" id="again">Rematch</button><button class="wc-btn alt" id="menu">Main Menu</button></div></div>`;
   ui.appendChild(o);
