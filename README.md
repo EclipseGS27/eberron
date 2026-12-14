@@ -1,9 +1,128 @@
-# Eberron: Fractured Age
+# Eberron: The Fractured Age
 
-Browser RTS asset repository. Current focus: Cannith–Karrnath and Talenta.
+A browser game in the Castle Fight style: you build production, your armies march on their own, and you fight alongside them with one hero. The setting is the Eberron campaign. See `docs/GDD.md` for the full design.
 
-- `assets/models/`: 20 standalone runtime GLB models from batches A02–A04.
-- `assets/source/`: generation scripts, integration manifests and batch notes.
-- `assets/previews/`: rendered contact sheets.
+**Vertical slice:** two factions (**Karrnath — The Iron Legion** and **Talenta — Clans of Gatherhold**), each with 8 buildings and 6 troop types, and two champions (**Aaren**, artificer, and **Ruehnar**, lore bard). There is one map, a 1v1 skirmish against a bot, and three bot difficulties.
 
-GLB assets use Y-up and vertex colors; load the animation clips by name from each batch manifest. Models are prototypes, not final artwork. No browser gameplay implementation is included yet.
+## Running
+
+```bash
+npm install
+npm run dev        # http://localhost:5173 — pick faction/champion/opponent, press Start
+npm test           # Vitest: content validation, determinism, economy invariants, full bot match
+npm run build      # typecheck + production bundle in dist/
+npm run simulate -- 20 normal   # 20 headless bot-vs-bot matches with a per-match stats line
+```
+
+Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, and `npx vite-node tools/duel.ts` runs a building-vs-building matrix.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
+| Q W E R | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
+| S | Stop |
+| 1–8 | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base |
+| Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
+| Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
+| T | Buy the next tier (Tier II 450 gold, Tier III 800) |
+| A / D | Armory research: Weapons / Armor (army-wide, three levels each) |
+| 1 / 2 / 3 (popup open) | Pick a doctrine, talent or Anchor blessing (auto-picks after a timeout) |
+| G | Faction keystone power (the keystone's command-card slot turns into it once built) |
+| Space (tap / hold) / Y / F1 / F2 | Centre on hero / follow hero while held / lock camera to hero / base / last structure under attack |
+| Arrows, screen edge, middle-drag, mouse wheel, minimap | Camera: pans accelerate and glide, middle-drag grabs the ground, the wheel zooms toward the cursor (right-click the minimap to move the champion). Pan/zoom speed and edge scrolling are in Options |
+| P · F10 · F9 · Esc | Pause · game menu (Help, Options with volume sliders, Credits) · help · cancel / deselect |
+
+## The battlefield
+
+The Fractured Crossing is built in Blender (`assets/source/Batch_C05`). The play field is a flat valley, 160 × 64 units. In the Castle Fight style, the two sanctuaries are compact and most of the map is the contested field between the outer gates (84 units, about 30 seconds of marching):
+- two cobbled lanes that bow toward the centre in the open field, and a ruined rotunda in the middle;
+- rune circles at the Manifest Anchors, and a stone-ring shrine on each half of the field;
+- a Karrnath flagstone plaza in the west and a Talenta camp in the east, with gate walls, towers and faction dressing.
+
+Forested plateaus rise behind cliffs to the north, west and east. To the south the field drops into a river ravine, where a spring spills over the edge as a waterfall. The ground is a hand-painted texture (the minimap shows the same picture), and about 4,800 props are drawn with thin instances.
+
+## Interface and sound
+
+The HUD follows Warcraft III: a bottom console with the minimap, a portrait and info panel, and a 4×3 command card
+(buildings 1–8 on the top two rows, Q W E R on the bottom row, with hotkey letters, costs, and clock-wipe cooldowns);
+tooltips in a fixed box above the command card; a top bar with gold, income, army and tier; a wave dial with both
+Nexus bars and gate pips; a Castle Fight-style multiboard; a hero icon; and WC3-style text messages. The console is
+themed per faction (iron and rivets for Karrnath, wood for Talenta). Portraits and building icons are rendered from
+the game's models (`tools/render-icons.cjs`); other icons come from game-icons.net.
+
+Sound is recorded effects and orchestral music from free packs (CC0, plus one CC-BY track), credited in
+`assets/audio/CREDITS.md` and rebuilt by `assets/source/audio/build_audio.py`. `src/client/audio.ts` mixes them on
+master/music/effects/interface buses with saved volumes, random variations and pitch, per-sound voice limits, and
+camera-based falloff and panning; `src/client/sounds.ts` maps game events to sounds (weapon swings and impacts per
+unit, deaths, spawns of big creatures, abilities, keystones, gates, anchors, level-ups, victory and defeat), and plays
+a gong with a minimap ping when an off-screen structure of yours is attacked.
+
+## Architecture
+
+```
+src/sim/       Deterministic simulation (no Babylon, no DOM). 20 Hz fixed tick, seeded RNG kept in state,
+               validated command queue + command log, FNV state hash. Bots emit ordinary commands.
+src/content/   Data: units, buildings, keystones, champions, factions (+ validateContent()).
+src/client/    Babylon.js renderer (interpolated), WC3-style DOM HUD, minimap, input, menus, audio.
+tools/         Headless balance tools.
+tests/         Vitest.
+```
+
+Each tick runs in this order: commands → income/construction → pulse spawns → statuses/zones → actors → separation → gate blocking → projectiles/worms/delayed effects → cleanup → anchors and time cap. Online play will need the same commands sent in lockstep. The sim already treats humans and bots the same way.
+
+### What's in
+
+- **Economy:** gold income, free building anywhere on your base plaza, Castle Fight style, snapped to 1.5-unit cells and kept clear of the Nexus (structures in the northern half feed the north lane, the southern half the south lane, L switches), tiers bought with gold whenever you can afford them (Tier II 450, Tier III 800: teching early means fewer structures now), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
+- **Manifest Zones (optional rule, main menu):** at 3:00, 7:00, 11:00 and 15:00 a plane opens a zone mid-field for 2 minutes. Eight planes, each with one or two rules that apply to both armies inside it (Fernia burns and boosts damage, Risia slows, Mabar shortens range and grants lifesteal, and so on). Design and differences in `docs/MANIFEST_ZONES.md`.
+- **Champion retinue:** each champion is escorted by faction troops that follow it, regroup when it moves on, and join its fights: a bodyguard from the start (Augmented Death Knight / Clanspear), a support troop from Tier II (Harmony Technician / Tribal Mender, both of which heal the champion), and both promoted to level 2 at Tier III. They cost no population, take Armory research, return at the shrine 30s after falling, and wear a gold ring.
+- **Armory:** army-wide Weapons (+8% damage) and Armor (+10% HP) research, three levels each (300 / 550 / 850 gold, level n needs Tier n). This is the late-game gold sink.
+- **Map:** two lanes, two gates per lane per side (the inner gate is only exposed once the outer one falls), one defensive tower behind each gate, and the Nexus. Every gate that falls knocks 8% off its Nexus, every tower 5%, so the Nexus bar tracks the whole match.
+- **Combat:** damage types × armor, shields, slows, stuns, splash, chain lightning, delayed artillery shells with telegraphs, and flankers that dive the backline.
+- **Doctrines:** at 2:30, 5:30 and 8:30 each player chooses one of three faction doctrines. Most give one troop type a new ability rather than more stats:
+  - **Karrnath.** Tier 1: Undying Oath (a Legionary rises once at 30% HP), Arc Capacitors (every third Drone shot chains) or Soul Tithe (+4 gold per troop death). Tier 2: Bulwark Protocol (a Death Knight's shield also covers nearby allies), Field Repairs (Technicians repair twice as often and add a shield) or Breaching Drill (Legionaries and Death Knights deal +40% to structures). Tier 3: Concussive Shells (wider, slowing artillery splash), Seismic Stomp (Colossi stomp and stun) or Overclock Protocol (a longer, faster, more frequent keystone).
+  - **Talenta.** Tier 1: Pounce (a Raptor's first hit on each target deals double), Spear Wall (Clanspears hit and slow heavy units) or Trade Caravans (more income and one extra income building). Tier 2: Stampede (Horncrest charges stun), Spirit Wards (Mender heals add damage reduction) or Wild Hunt (Pack Momentum primes twice as fast and hits harder). Tier 3: Thunderhead (Storm Rider lightning jumps further), Apex Predator (Tyrant Beasts heal off damage and roar) or Call of the Deep (a stronger, more frequent Sandworm).
+  - The scoreboard shows both players' doctrines, so the opponent's choices can be scouted.
+- **Faction passives:** Karrnath's Soul Recycling (troop deaths charge a shield) and Harmony Lattice. Talenta's Pack Momentum.
+- **Keystones:** Karrnath's Overclock zone and Talenta's Sandworm Emergence.
+- **Champions:** four abilities each plus a passive, leveling to 10, the ultimate at 1:45, talent picks at 3:30 and 7:00, and a respawn timer. Talents change how an ability works: Twin Turrets, Pulse Emitter, Storm Lattice and Drone Swarm for Aaren; Echoing Verse, Rallying Ballad, Unbroken Resolve and Talon Strike for Ruehnar.
+- **Manifest Anchors:** rotating capture points that pay 100 gold and a blessing: Fury (+20% attack speed for 30s) or War-horn (one extra troop per structure on the next wave).
+- **Match end:** sudden death from 10:00 (structures take +25% damage per minute, up to ×2), a 16-minute cap with tiebreaks, and an end screen with stats and tips.
+- **Readability:** lane-strength bars with the enemy's main troop types per lane, matchup percentages in every troop tooltip, a damage table on the Help page, placement reasons, build nudges, champion low-health and tower warnings.
+
+## Deviations from the GDD
+
+The deviations were made during implementation and balancing. Each one is open for discussion.
+
+- **The HUD is plain DOM, not React.** It keeps the build simple. Moving to React later is easy.
+- **Pacing is 10–15 minutes** (the GDD aimed at 30–40): 600 starting gold, 6.5 gold/s, 15-second waves, tiers bought with gold rather than unlocked on a timer, and sudden death from 10:00. All values are in `src/sim/constants.ts`.
+- **Towers:** I added one defensive tower behind each gate, and both towers and the Nexus deal splash damage. Without them, the first army advantage snowballed.
+- **Harmony Lattice** is capped at a 10% bonus, and **Pack Momentum** is a 35% first-hit bonus.
+- **Unit stats and the damage table** were tuned after two playtests (a Castle Fight veteran and a game designer): damage-type spreads widened to 0.6–1.5×, artillery splash cut, Colossus, Drone and Horncrest buffed, Aaren's turret buffed and Ruehnar's Refrain trimmed. All values are in `src/content/units.ts` and `src/sim/constants.ts`.
+- **Not implemented yet:** army policy (balanced/protect/frontline/aggressive), relics/ascension, 2v2 and networking.
+- **Model substitutions while assets are missing:**
+  - Obsidian Foundry uses `bone_bastion`.
+  - Relay Lab uses `ledger_annex`.
+  - Harmony Technician uses `repair_drone`.
+  - Storm Rider uses `griffon`.
+
+## Balance status
+
+After the second playtest round (headless sims, `tools/simulate.ts` plus scripted strategy duels):
+
+- **Faction balance:** with doctrines, the last 144 bot-vs-bot matches on Normal went Karrnath 74, Talenta 70 (single 48-game seed sets swing between about 40% and 65%). Each doctrine wins between about 35% and 65% of the games it is picked in.
+- **Length:** bot matches average 12.3–13.3 minutes; about 6% reach the 16:00 limit.
+- **Counters:** no single build wins everything any more. Artillery beats Storm Riders and mixed Talenta, but Tyrant Beasts beat artillery. Colossus armies hold well but mostly win at the time limit.
+- **Champions:** Aaren and Ruehnar win about evenly (Aaren 14 of 24).
+
+## Assets
+
+- `assets/source/Batch_C01`: 17 models (T3/income/keystone buildings, both Nexus, gates, towers, Manifest Anchor, Obsidian Artillery, Tribal Mender), generated by a numpy port of the A-batch kit.
+- `assets/source/Batch_C03`: the same 17 C01 models rebuilt in Blender, with sliced masonry and shingles, sculpted ground, skin-chain skulls and bodies, and a swept-tube sandworm. These replace the C01 GLBs.
+- `assets/source/Batch_C02`: Tyrant Beast and Rhodar Colossus, built in Blender (bpy) with skin-chain bodies and smooth-weighted rigs.
+- `assets/source/Batch_C06`: the six Droaam troops (Goblin Raider, Screech Harpy, Ogre Bruiser, Hag Adept, Colosseum Engine, Chimera), built in Blender in the C04 style. They're ready for the Droaam faction (Codex task 3); its structures aren't built yet.
+- `assets/source/Batch_C04`: the 20 ChatGPT models (heroes, soldiers, creatures, gadgets and A-batch buildings) rebuilt in Blender in the C03 style. These replace the A02–A04 GLBs.
+
+
+`assets/models/` holds 20 GLB prototypes (Y-up, vertex colors, named animation clips). `assets/source/` holds the generation scripts and manifests, and `assets/previews/` holds contact sheets. The client gives every model a shared vertex-color material because the PBR materials render nearly black without an environment map.

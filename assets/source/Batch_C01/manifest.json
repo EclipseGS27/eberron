@@ -1,0 +1,140 @@
+[
+  {
+    "file": "siege_laboratory.glb",
+    "triangles": 1300,
+    "animations": [],
+    "materials": 1,
+    "bytes": 141328
+  },
+  {
+    "file": "prototype_vault.glb",
+    "triangles": 1220,
+    "animations": [],
+    "materials": 1,
+    "bytes": 132684
+  },
+  {
+    "file": "ashen_refinery.glb",
+    "triangles": 916,
+    "animations": [],
+    "materials": 1,
+    "bytes": 99852
+  },
+  {
+    "file": "nexus_core.glb",
+    "triangles": 1056,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 179972
+  },
+  {
+    "file": "thunder_roost.glb",
+    "triangles": 1156,
+    "animations": [],
+    "materials": 1,
+    "bytes": 125772
+  },
+  {
+    "file": "great_beast_reserve.glb",
+    "triangles": 2036,
+    "animations": [],
+    "materials": 1,
+    "bytes": 220820
+  },
+  {
+    "file": "trade_encampment.glb",
+    "triangles": 1992,
+    "animations": [],
+    "materials": 1,
+    "bytes": 216064
+  },
+  {
+    "file": "worm_shrine.glb",
+    "triangles": 1412,
+    "animations": [],
+    "materials": 1,
+    "bytes": 153416
+  },
+  {
+    "file": "nexus_karrnath.glb",
+    "triangles": 1352,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 229712
+  },
+  {
+    "file": "nexus_talenta.glb",
+    "triangles": 2094,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 354372
+  },
+  {
+    "file": "gate_karrnath.glb",
+    "triangles": 924,
+    "animations": [],
+    "materials": 1,
+    "bytes": 100712
+  },
+  {
+    "file": "gate_talenta.glb",
+    "triangles": 2856,
+    "animations": [],
+    "materials": 1,
+    "bytes": 309372
+  },
+  {
+    "file": "tower_karrnath.glb",
+    "triangles": 520,
+    "animations": [
+      "idle",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 90876
+  },
+  {
+    "file": "tower_talenta.glb",
+    "triangles": 972,
+    "animations": [],
+    "materials": 1,
+    "bytes": 105896
+  },
+  {
+    "file": "manifest_anchor.glb",
+    "triangles": 576,
+    "animations": [
+      "idle"
+    ],
+    "materials": 1,
+    "bytes": 99336
+  },
+  {
+    "file": "obsidian_artillery.glb",
+    "triangles": 1332,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 233068
+  },
+  {
+    "file": "tribal_mender.glb",
+    "triangles": 944,
+    "animations": [
+      "idle",
+      "run",
+      "attack"
+    ],
+    "materials": 1,
+    "bytes": 173988
+  }
+]

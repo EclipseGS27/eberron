@@ -1,0 +1,28 @@
+[
+  {
+    "file": "tyrant_beast.glb",
+    "triangles": 3032,
+    "animations": [
+      "idle",
+      "run",
+      "attack",
+      "roar"
+    ],
+    "bones": 17,
+    "materials": 1,
+    "bytes": 416332
+  },
+  {
+    "file": "rhodar_colossus.glb",
+    "triangles": 3933,
+    "animations": [
+      "idle",
+      "run",
+      "attack",
+      "cleave"
+    ],
+    "bones": 13,
+    "materials": 1,
+    "bytes": 504800
+  }
+]
