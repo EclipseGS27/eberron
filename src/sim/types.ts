@@ -39,7 +39,7 @@ export interface ChampionState {
   defId: ChampionId;
   player: number;
   level: number;
-  cooldowns: [number, number, number, number]; // ticks remaining for Q W E R
+  cooldowns: [number, number, number, number]; // ticks remaining for abilities 1-4
   order: ChampionOrder;
   queue: Vec2[];
   idleX: number; // leash point for idle auto-attacks

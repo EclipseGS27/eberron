@@ -18,10 +18,10 @@ const UNIT: Record<string, Voice> = {
   obsidian_artillery: { attack: ['cannon'], death: ['construct_die', 'metal_break'] },
   rhodar_colossus: { attack: ['swing'], impact: 'heavy_hit', death: ['collapse', 'metal_break'], spawn: 'giant' },
   clanspear: { attack: ['swing'], impact: 'flesh', death: ['hurt'] },
-  raptor_scout: { attack: ['dart'], death: ['raptor_die'], spawn: 'raptor' },
+  raptor_scout: { attack: ['dart'], death: ['raptor_die', 'bones'], vol: 0.8 },
   horncrest_charger: { attack: ['beast_grunt'], impact: 'heavy_hit', death: ['beast_grunt'], spawn: 'beast_grunt' },
   tribal_mender: { attack: ['spirit'], death: ['hurt'], vol: 0.7 },
-  storm_rider: { attack: ['lightning'], death: ['raptor_die'], vol: 0.8 },
+  storm_rider: { attack: ['lightning'], death: ['beast_grunt'], vol: 0.8 },
   tyrant_beast: { attack: ['bite'], impact: 'heavy_hit', death: ['roar_big'], spawn: 'roar_big' },
   aaren_turret: { attack: ['arcbolt'], death: ['construct_die'], vol: 0.6 },
 };
@@ -113,7 +113,8 @@ export class SoundDirector {
         return;
       case 'heal': {
         const t = s.entityById.get(ev.id);
-        if (t && ev.amount >= 40) audio.playAt('heal', t.x, t.y, 0.35);
+        // Only the big champion heals chime; troop healers fire every few seconds and the bright chime grated.
+        if (t && ev.amount >= 100) audio.playAt('heal', t.x, t.y, 0.3);
         return;
       }
       case 'gate_down':

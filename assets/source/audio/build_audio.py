@@ -78,12 +78,12 @@ SFX = {
     # Voices
     'roar_big': ([CR + 'roar_01.ogg', CR + 'roar_02.ogg', CR + 'roar_03.ogg', R80 + 'creature_roar_01.ogg', R80 + 'creature_roar_02.ogg', R80 + 'creature_roar_03.ogg'], -1),
     'beast_grunt': (rng(RP + 'NPC/gutteral beast/mnstr%d.wav', [1, 2, 3, 4, 5, 6, 7, 8]), -3),
-    'raptor': (rng(CR + 'monster_%02d.ogg', [1, 2, 3, 4, 5]), -4),
-    'raptor_die': ([R80 + 'creature_die_01.ogg', CR + 'scream_01.ogg', CR + 'scream_02.ogg'], -3),
+    'raptor': (rng(CR + 'monster_%02d.ogg', [3, 4]), -4),  # 1, 2 and 5 are shrill screeches
+    'raptor_die': ([R80 + 'creature_die_01.ogg'], -3),  # no screams: they played on every raptor death
     'giant': (rng(RP + 'NPC/giant/giant%d.wav', [1, 2, 3, 4, 5]), -2),
     'undead': (rng(RP + 'NPC/shade/shade%d.wav', [1, 3, 5, 7, 9, 11]), -4),
     'grunt': (rng(CR + 'grunt_%02d.ogg', [1, 2, 3, 4, 5]), -4),
-    'hurt': (rng(CR + 'hurt_%02d.ogg', [1, 2, 3, 4, 5]), -4),
+    'hurt': (rng(CR + 'hurt_%02d.ogg', [3, 4, 5]), -4),  # 1 and 2 are high-pitched cries
     'troll': (rng(CR + 'troll_%02d.ogg', [1, 2, 3]), -4),
     # Deaths and destruction
     'bones': ([R80 + 'stones_01.ogg', R80 + 'stones_02.ogg', R80 + 'stones_03.ogg', R80 + 'chain_01.ogg', R80 + 'chain_02.ogg'], -3),

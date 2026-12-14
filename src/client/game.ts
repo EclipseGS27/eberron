@@ -27,6 +27,8 @@ export interface MatchSummary {
   config: MatchConfig;
 }
 
+const CAMERA_KEYS = new Set(['w', 'a', 's', 'd']);
+
 export class Game {
   readonly state: MatchState;
   private bots: Bot[] = [];
@@ -208,10 +210,10 @@ export class Game {
         this.lastNag = t;
         this.hud.message(
           prodCount === 0
-            ? 'Build a troop structure: press 1, then click anywhere on your base plaza.'
+            ? 'Build a troop structure: press 5, then click anywhere on your base plaza.'
             : popUsed(this.state, this.me) >= C.POP_CAP - 6
               ? `${Math.floor(me.gold)} gold unspent: research Weapons (A) or Armor (D), or upgrade structures (U).`
-              : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 1–8).`,
+              : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 5–0).`,
           'gold',
         );
         audio.ui('ui_open', 0.5);
@@ -443,10 +445,10 @@ export class Game {
     } else {
       let dx = 0;
       let dz = 0;
-      if (this.keys.has('ArrowLeft')) dx -= 1;
-      if (this.keys.has('ArrowRight')) dx += 1;
-      if (this.keys.has('ArrowUp')) dz += 1;
-      if (this.keys.has('ArrowDown')) dz -= 1;
+      if (this.keys.has('ArrowLeft') || this.keys.has('a')) dx -= 1;
+      if (this.keys.has('ArrowRight') || this.keys.has('d')) dx += 1;
+      if (this.keys.has('ArrowUp') || this.keys.has('w')) dz += 1;
+      if (this.keys.has('ArrowDown') || this.keys.has('s')) dz -= 1;
       if (cs.edgePan && this.mouse.inside && document.hasFocus()) {
         const zone = 18;
         const ramp = (d: number) => (d < zone ? 0.45 + 0.55 * (1 - Math.max(0, d) / zone) : 0);
@@ -549,7 +551,11 @@ export class Game {
       this.world.updateCamera();
     });
     on(window, 'keydown', (e) => this.keyDown(e));
-    on(window, 'keyup', (e) => this.keys.delete(e.key));
+    on(window, 'keyup', (e) => {
+      this.keys.delete(e.key);
+      this.keys.delete(e.key.toLowerCase());
+      this.keys.delete(e.key.toUpperCase());
+    });
     on(window, 'blur', () => {
       this.keys.clear();
       this.drag = null;
@@ -558,30 +564,29 @@ export class Game {
 
   private keyDown(e: KeyboardEvent): void {
     if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
-    this.keys.add(e.key);
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    this.keys.add(k);
     const me = this.state.players[this.me];
     if (k === 'F10' || k === 'F9' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
-    // While a talent / blessing choice is open, 1 and 2 pick it (it's on screen and labelled).
-    if ((k === '1' || k === '2' || k === '3') && this.hud.popupOpen && this.mode.type !== 'build') {
-      if (this.hud.choosePopup(Number(k) - 1)) return;
+    // While a talent / doctrine / blessing choice is open, Shift+1/2/3 pick it (1–4 stay the abilities).
+    if (e.shiftKey && /^Digit[123]$/.test(e.code) && this.hud.popupOpen) {
+      if (this.hud.choosePopup(Number(e.code.slice(5)) - 1)) return;
     }
+    if (CAMERA_KEYS.has(k)) return; // WASD pans the camera (read every frame in panCamera)
     switch (k) {
-      case 'q':
-        return this.beginCast(0);
-      case 'w':
-        return this.beginCast(1);
-      case 'e':
-        return this.beginCast(2);
-      case 'r':
-        return this.beginCast(3);
-      case 's':
+      case '1':
+      case '2':
+      case '3':
+      case '4':
+        return this.beginCast(Number(k) - 1);
+      case 'h':
         return this.issue({ type: 'stop', player: this.me });
       case 't':
         return this.tierUnlock();
-      case 'a':
+      case 'f':
         return this.research('weapons');
-      case 'd':
+      case 'v':
         return this.research('armor');
       case 'z':
         if (this.hud.selectedBuilding >= 0) {
@@ -609,11 +614,15 @@ export class Game {
         if (gate) this.centerOn(gate.x, gate.y);
         return;
       }
-      case 'g':
+      case 'g': {
+        // G builds the keystone structure; once it stands, G fires its power.
+        const ks = factionBuildings(me.faction).find((b) => b.kind === 'keystone');
+        if (ks && !me.buildings.some((b) => b.defId === ks.id && b.completed)) return this.toggleBlueprint(ks.id);
         return this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' });
+      }
       case 'b':
         if (this.mode.type === 'build') this.setMode({ type: 'none' });
-        else this.hud.message('Build: press 1–8 or click a structure in the panel.');
+        else this.hud.message('Build: press 5–0, C or G, or click a structure on the command card.');
         return;
       case 'u':
         if (this.hud.selectedBuilding >= 0) this.upgrade(this.hud.selectedBuilding);

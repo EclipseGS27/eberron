@@ -93,11 +93,17 @@ export class AssetLibrary {
   instantiate(name: string, size: number, byWidth = false): ModelInstance | null {
     const info = this.models.get(name);
     if (!info) return null;
+    return this.instantiateScaled(name, size / Math.max(0.001, byWidth ? info.width : info.height));
+  }
+
+  /** Instantiate a model at `scale` world units per model unit (keeps the authored relative sizes). */
+  instantiateScaled(name: string, scale: number): ModelInstance | null {
+    const info = this.models.get(name);
+    if (!info) return null;
     const inst = info.container.instantiateModelsToScene((n) => n, false);
     const gltfRoot = inst.rootNodes[0] as TransformNode;
     const holder = new TransformNode(`${name}_holder`, this.scene);
     gltfRoot.parent = holder;
-    const scale = size / Math.max(0.001, byWidth ? info.width : info.height);
     gltfRoot.scaling.scaleInPlace(scale);
     gltfRoot.position = new Vector3(0, -info.minY * scale, 0);
     for (const m of gltfRoot.getChildMeshes()) {

@@ -9,9 +9,10 @@ import { totalShield } from '../../sim/combat';
 import type { AssetLibrary, ModelInstance } from './assets';
 import { DECALS, anchorMesh, decal, gateMesh, gateRubble, mat, nexusMesh, placeholderBuilding, placeholderUnit, towerMesh } from './placeholders';
 import { toWorld, yawFor, type World } from './world';
+import { BUILDING_FOOTPRINT, CHAMPION_HEIGHT, GRIFFON_COMPANION_SCALE, HOVER, MODEL_SCALE, REPAIR_DRONE_SCALE, STRUCTURE_SIZE, unitScale } from './sizes';
 
 const ROLE_HEIGHT: Record<string, number> = {
-  infantry: 1.5, skirmisher: 1.25, vanguard: 1.9, artillery: 1.4, caster: 1.6, support: 1.3, monster: 1.7, champion: 2.1,
+  infantry: 2, skirmisher: 1.4, vanguard: 2.1, artillery: 1.6, caster: 1.8, support: 1.6, monster: 3,
 };
 
 export const TEAM_COLORS: [string, string] = ['#3fa9ff', '#ff5a4a'];
@@ -29,6 +30,7 @@ interface Visual {
   height: number;
   kind: Entity['kind'];
   griffon?: ModelInstance | null;
+  hover: number;
   wasAlive: boolean;
 }
 
@@ -126,10 +128,10 @@ export class EntityView {
       const kind = e.structureType === 'nexus' ? 'nexus' : e.structureType === 'gate' ? 'gate' : 'tower';
       const inner = e.gateOrder === 1;
       model =
-        kind === 'nexus' ? this.assets.instantiate(`nexus_${faction}`, 9.4, true)
-        : kind === 'gate' ? this.assets.instantiate(`gate_${faction}`, inner ? 9.4 : 8.8, true)
-        : this.assets.instantiate(`tower_${faction}`, 6.9);
-      height = kind === 'nexus' ? 10.6 : kind === 'gate' ? (inner ? 5 : 4.7) : 6.9;
+        kind === 'nexus' ? this.assets.instantiate(`nexus_${faction}`, STRUCTURE_SIZE.nexus, true)
+        : kind === 'gate' ? this.assets.instantiate(`gate_${faction}`, inner ? STRUCTURE_SIZE.gateInner : STRUCTURE_SIZE.gateOuter, true)
+        : this.assets.instantiate(`tower_${faction}`, STRUCTURE_SIZE.tower);
+      height = kind === 'nexus' ? 9.4 : kind === 'gate' ? (inner ? 5 : 4.7) : STRUCTURE_SIZE.tower;
       if (model) {
         root = model.root;
         model.play('idle', true);
@@ -147,16 +149,23 @@ export class EntityView {
     } else {
       const unitDef = e.kind === 'unit' ? UNITS[e.defId] : null;
       const modelName = e.kind === 'champion' ? CHAMPIONS[e.champ!.defId].model : unitDef?.model;
-      height = (e.kind === 'champion' ? ROLE_HEIGHT.champion : ROLE_HEIGHT[e.role] ?? 1.5) * (unitDef?.modelScale ?? 1);
-      // Troops read small next to the structures and the map: draw them 2.4× (champions 1.7×).
-      height *= e.kind === 'champion' ? 1.7 : 2.4;
-      if (e.defId === 'aaren_turret') height = 2.2;
-      model = modelName ? this.assets.instantiate(modelName, height) : null;
+      height = 2;
+      if (modelName && this.assets.has(modelName)) {
+        if (e.kind === 'champion') {
+          model = this.assets.instantiate(modelName, CHAMPION_HEIGHT);
+          height = CHAMPION_HEIGHT;
+        } else {
+          const sc = unitScale(e.defId);
+          model = this.assets.instantiateScaled(modelName, sc);
+          height = this.assets.models.get(modelName)!.height * sc;
+        }
+      }
       if (model) {
         root = model.root;
         model.play('idle', true);
       } else {
         root = placeholderUnit(scene, e.defId, faction);
+        height = (ROLE_HEIGHT[e.role] ?? 1.5) * MODEL_SCALE;
         root.scaling.setAll(height / 1.6);
       }
       root.getChildMeshes().forEach((m) => this.world.addShadow(m));
@@ -198,9 +207,10 @@ export class EntityView {
     const v: Visual = {
       id: e.id, root, model, ring, bar: { node, fill, shield, width: barWidth }, yaw: yawFor(e.facing),
       lastAttackSeen: e.lastAttackTick, lastCastSeen: -1, lastAbilitySeen: e.abilityReadyAt, height, kind: e.kind, wasAlive: true,
+      hover: e.kind === 'unit' ? HOVER[e.defId] ?? 0 : 0,
     };
     if (e.kind === 'champion' && e.champ!.defId === 'ruehnar') {
-      v.griffon = this.assets.instantiate('griffon', 1.95);
+      v.griffon = this.assets.instantiateScaled('griffon', GRIFFON_COMPANION_SCALE);
       v.griffon?.play('fly', true);
       v.griffon?.root.getChildMeshes().forEach((m) => this.world.addShadow(m));
     }
@@ -275,6 +285,7 @@ export class EntityView {
     const pos = toWorld(x, y);
     v.root.position.x = pos.x;
     v.root.position.z = pos.z;
+    if (v.hover) v.root.position.y = v.hover + Math.sin(performance.now() / 420 + e.id * 1.7) * 0.12;
     if (v.ring) {
       v.ring.position.x = pos.x;
       v.ring.position.z = pos.z;
@@ -310,7 +321,7 @@ export class EntityView {
     const showBar = e.kind !== 'unit' || e.hp < e.maxHp || shield > 0 || e.id === hoverId;
     bar.node.setEnabled(showBar);
     if (showBar) {
-      bar.node.position.set(pos.x, v.height + 0.6, pos.z);
+      bar.node.position.set(pos.x, v.height + v.hover + 0.6, pos.z);
       const r = Math.max(0, Math.min(1, e.hp / e.maxHp));
       bar.fill.scaling.x = Math.max(0.001, bar.width * r);
       bar.fill.position.x = -(bar.width * (1 - r)) / 2;
@@ -457,7 +468,7 @@ export class EntityView {
   private createBuilding(p: Player, id: number, defId: string, cx: number, cy: number) {
     const scene = this.scene();
     const def = BUILDINGS[defId];
-    const footprint = def.size * 1.8;
+    const footprint = def.size * BUILDING_FOOTPRINT;
     const inst = def.model ? this.assets.instantiate(def.model, footprint, true) : null;
     const root = new TransformNode(`bld${id}`, scene);
     const visual = inst ? inst.root : placeholderBuilding(scene, defId, p.faction);
@@ -503,7 +514,7 @@ export class EntityView {
       live.add(e.id);
       let d = this.drones.get(e.id);
       if (!d) {
-        d = this.assets.instantiate('repair_drone', 0.9) ?? MeshBuilder.CreateSphere('drone', { diameter: 0.5 }, this.scene());
+        d = this.assets.instantiateScaled('repair_drone', REPAIR_DRONE_SCALE) ?? MeshBuilder.CreateSphere('drone', { diameter: 0.5 }, this.scene());
         if ('play' in d) d.play('repair', true);
         this.drones.set(e.id, d);
       }
@@ -540,7 +551,7 @@ export class EntityView {
         ring.material = mat(scene, color, 1);
         ring.parent = node;
         if (z.kind === 'shield_projector') {
-          const m = this.assets.instantiate('shield_projector', 1.8);
+          const m = this.assets.instantiate('shield_projector', STRUCTURE_SIZE.shieldProjector);
           if (m) {
             m.root.parent = node;
             m.play('idle', true);
@@ -649,7 +660,7 @@ export class EntityView {
       return;
     }
     if (!this.anchorVisual) {
-      const model = this.assets.instantiate('manifest_anchor', 5.3, true);
+      const model = this.assets.instantiate('manifest_anchor', STRUCTURE_SIZE.anchor, true);
       if (model) {
         const holder = new TransformNode('anchor', this.scene());
         model.root.parent = holder;

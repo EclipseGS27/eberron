@@ -72,7 +72,7 @@ export function validateContent(): string[] {
     if (hotkeys.size !== Object.values(BUILDINGS).filter((b) => b.faction === f).length) errors.push(`faction ${f} has duplicate hotkeys`);
   }
   for (const c of Object.values(CHAMPIONS)) {
-    if (c.abilities.map((a) => a.key).join('') !== 'QWER') errors.push(`champion ${c.id} ability keys must be QWER`);
+    if (c.abilities.map((a) => a.key).join('') !== '1234') errors.push(`champion ${c.id} ability keys must be 1234`);
   }
   return errors;
 }
