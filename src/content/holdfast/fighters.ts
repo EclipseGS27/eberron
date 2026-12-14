@@ -5,6 +5,8 @@ import { UNITS, type UnitAbility, type UnitDef } from '../units';
 import type { ArmorType, DamageType, FactionId } from '../../sim/types';
 
 export interface HfFighterDef extends UnitDef {
+  /** The Castle Fight troop it is drawn and voiced as. */
+  base: string;
   tier: number;
   /** Gold to place it, or to upgrade into it. */
   cost: number;
@@ -45,6 +47,7 @@ function fighter(s: Spec): HfFighterDef {
     ...b,
     id: s.id,
     name: s.name,
+    base: s.base,
     tier: s.tier,
     cost: s.cost,
     hp: s.hp,
@@ -58,7 +61,7 @@ function fighter(s: Spec): HfFighterDef {
     strong: s.strong,
     weak: s.weak,
     description: s.description,
-    modelScale: (b.modelScale ?? 1) * (upgraded ? 1.15 : 1),
+    modelScale: upgraded ? 1.15 : 1, // relative to the base troop's drawn size
     upgradeOf: s.upgradeOf,
     tint: upgraded ? (b.faction === 'karrnath' ? '#c04040' : '#40a0c0') : undefined,
   };
