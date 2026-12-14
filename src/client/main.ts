@@ -15,6 +15,14 @@ import { World } from './render/world';
 
 const crestUrl = (f: string): string => iconUrl('crest_' + f);
 
+// No browser context menu anywhere in the game UI. Text fields keep it so a room code or name can still be pasted.
+document.addEventListener('contextmenu', (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t instanceof HTMLTextAreaElement) return;
+  if (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(t.type)) return;
+  e.preventDefault();
+});
+
 const ui = document.getElementById('ui')!;
 let canvas = document.getElementById('game') as HTMLCanvasElement;
 
