@@ -24,6 +24,8 @@ import { modelExt } from './assets';
 import layoutJson from '../../../assets/env/layout.json';
 import coreTexUrl from '../../../assets/env/dusk.webp?url';
 import outerTexUrl from '../../../assets/env/terrain_outer.webp?url';
+import canopyUrl from '../../../assets/env/canopy.webp?url';
+import masonryUrl from '../../../assets/env/masonry.webp?url';
 import detailUrl from '../../../assets/env/detail.png?url';
 
 const glbs = import.meta.glob('../../../assets/env/*.glb', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -60,6 +62,27 @@ function gammaVertexColors(m: AbstractMesh): void {
     out[i] = size === 4 && i % 4 === 3 ? c : Math.pow(c, 1 / 2.2);
   }
   m.setVerticesData(VertexBuffer.ColorKind, out, false, size);
+}
+
+// Project in local space before creating instance buffers. Keep vertex tint
+// so the same painted value texture works for both amber and green trees.
+function propUV(mesh: Mesh, tree: boolean): void {
+  const pos = mesh.getVerticesData(VertexBuffer.PositionKind)!;
+  const normals = mesh.getVerticesData(VertexBuffer.NormalKind)!;
+  const uv = new Float32Array(pos.length / 3 * 2);
+  for (let i = 0, j = 0; i < pos.length; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+    if (tree) {
+      uv[j++] = .5 + (x + y * .18) / 4.8;
+      uv[j++] = .5 + (z - y * .42) / 4.8;
+    } else {
+      const top = Math.abs(normals[i + 1]) > .72;
+      const side = Math.abs(normals[i]) > Math.abs(normals[i + 2]);
+      uv[j++] = (side && !top ? z : x) / 4;
+      uv[j++] = (top ? z : y) / 3.5;
+    }
+  }
+  mesh.setVerticesData(VertexBuffer.UVKind, uv, false, 2);
 }
 
 /** Planar UVs from world positions: u along x, v along sim y, over the sim rectangle `r`. */
@@ -125,6 +148,8 @@ export function dotTexture(scene: Scene): DynamicTexture {
 }
 
 export class Battlefield {
+  private leaves?: Texture;
+  private masonry?: Texture;
   private waterMats: { mat: StandardMaterial; du: number; dv: number }[] = [];
   private glowMats: { mat: StandardMaterial; base: number; phase: number }[] = [];
   private t = 0;
@@ -263,6 +288,15 @@ export class Battlefield {
         (m as Mesh & { _glowColor?: Color3 })._glowColor = gc;
       } else {
         mat.diffuseColor = /^(tree|pine|bush|tuft)/.test(name) ? new Color3(.76,.70,.83) : Color3.White();
+        if (/^(tree_|bush_)/.test(name)) {
+          propUV(m, true);
+          mat.diffuseTexture = this.leaves ??= new Texture(canopyUrl, s);
+          mat.diffuseColor = new Color3(1.65, 1.48, 1.8);
+        } else if (/^(kwall|ktower|ruin_)/.test(name)) {
+          propUV(m, false);
+          mat.diffuseTexture = this.masonry ??= new Texture(masonryUrl, s);
+          mat.diffuseColor = new Color3(1.42, 1.38, 1.34);
+        }
         mat.specularColor = new Color3(0.04, 0.04, 0.04);
         mat.emissiveColor = new Color3(.055,.065,.105);
       }
