@@ -24,7 +24,7 @@ interface Visual {
   root: TransformNode;
   model: ModelInstance | null;
   ring: InstancedMesh | null;
-  bar: { node: TransformNode; fill: Mesh; shield: Mesh; width: number } | null;
+  bar: { node: TransformNode; fill: InstancedMesh; kill: InstancedMesh; shield: InstancedMesh; width: number; killable: boolean } | null;
   yaw: number;
   lastAttackSeen: number;
   lastCastSeen: number;
@@ -82,6 +82,7 @@ export class EntityView {
   private barBg: Mesh;
   private barFill: Mesh[];
   private barShield: Mesh;
+  private barKill: Mesh;
   private buildingVisuals = new Map<number, { root: TransformNode; model: ModelInstance | null; spawnSeen: number; level: number; completed: boolean; lane: number; laneMarker: Mesh; pips: Mesh[] }>();
   private drones = new Map<number, ModelInstance | TransformNode>();
   private zoneVisuals = new Map<number, TransformNode>();
@@ -93,6 +94,8 @@ export class EntityView {
   selectedBuilding = -1;
   /** Any entity being inspected (WC3 selection circle: green ally, red enemy). */
   selectedEntity = -1;
+  /** Your champion's next hit (alive and near): enemy troops at or below it get a gold bar, the last-hit cue. */
+  lastHit: { x: number; y: number; damage: number } | null = null;
   private selectRing: Mesh;
   private unitRing: Mesh[];
   /** Gold outline under the champion's retinue troops. */
@@ -137,6 +140,7 @@ export class EntityView {
     this.barBg = plane('barbg', '#111111');
     this.barFill = [plane('barf0', '#43d16b'), plane('barf1', '#e64a3c')];
     this.barShield = plane('barsh', '#cfe8ff');
+    this.barKill = plane('barkill', '#ffd34a');
     this.selectRing = decal(scene, 'sel', DECALS.selectionRing, '#ffe36b', 3.8);
     this.unitRing = ['#5cff6e', '#ff4a3a'].map((c, i) => {
       const r = MeshBuilder.CreateTorus('usel' + i, { diameter: 1, thickness: 0.06, tessellation: 40 }, scene);
@@ -157,9 +161,13 @@ export class EntityView {
     let root: TransformNode;
     let height = 2;
     const owner = e.owner >= 0 ? state.players[e.owner] : null;
-    const faction = owner ? owner.faction : state.players[e.team].faction;
+    const faction = e.kind === 'structure' && e.faction !== 'neutral' ? e.faction : owner ? owner.faction : state.players[e.team].faction;
 
-    if (e.kind === 'structure') {
+    if (e.kind === 'structure' && e.structureType === 'building') {
+      // A player building's hit points: the building itself is drawn by syncBuildings; this carries its bar.
+      root = new TransformNode(`bent${e.id}`, scene);
+      height = 3.2;
+    } else if (e.kind === 'structure') {
       // Batch C01 models (nexus_/gate_/tower_<faction>), with the procedural meshes as a fallback.
       const kind = e.structureType === 'nexus' ? 'nexus' : e.structureType === 'gate' ? 'gate' : 'tower';
       const inner = e.gateOrder === 1;
@@ -208,7 +216,7 @@ export class EntityView {
     }
 
     let ring: InstancedMesh | null = null;
-    if (e.kind !== 'structure' || e.structureType !== 'gate') {
+    if (e.kind !== 'structure' || (e.structureType !== 'gate' && e.structureType !== 'building')) {
       ring = this.ringBase[e.team].createInstance(`r${e.id}`);
       const d = e.kind === 'structure' ? e.radius * 2.3 : Math.max(1.1, e.radius * 2.6);
       ring.scaling.set(d, 1, d);
@@ -222,26 +230,30 @@ export class EntityView {
       }
     }
 
-    const barWidth = e.kind === 'structure' ? (e.structureType === 'nexus' ? 6 : 3.4) : e.kind === 'champion' ? 2.2 : Math.max(1, e.radius * 2.2);
+    const barWidth = e.kind === 'structure' ? (e.structureType === 'nexus' ? 6 : e.structureType === 'building' ? 2.6 : 3.4) : e.kind === 'champion' ? 2.2 : Math.max(1, e.radius * 2.2);
     const node = new TransformNode(`bar${e.id}`, scene);
     node.billboardMode = TransformNode.BILLBOARDMODE_ALL;
     const bg = this.barBg.createInstance(`bb${e.id}`);
     bg.parent = node;
     bg.scaling.set(barWidth + 0.12, e.kind === 'champion' ? 0.32 : 0.22, 1);
     bg.position.z = 0.01;
-    const fill = this.barFill[e.team === this.localTeam ? 0 : 1].clone(`bf${e.id}`);
-    fill.isVisible = true;
+    // Instances, not clones: every bar in the scene draws in a handful of batched calls.
+    const fill = this.barFill[e.team === this.localTeam ? 0 : 1].createInstance(`bf${e.id}`);
     fill.parent = node;
     fill.scaling.set(barWidth, e.kind === 'champion' ? 0.22 : 0.14, 1);
-    const shield = this.barShield.clone(`bs${e.id}`);
-    shield.isVisible = false;
+    const kill = this.barKill.createInstance(`bk${e.id}`);
+    kill.parent = node;
+    kill.scaling.copyFrom(fill.scaling);
+    kill.setEnabled(false);
+    const shield = this.barShield.createInstance(`bs${e.id}`);
+    shield.setEnabled(false);
     shield.parent = node;
     shield.scaling.set(barWidth, 0.08, 1);
     shield.position.y = e.kind === 'champion' ? 0.22 : 0.15;
     node.setEnabled(false);
 
     const v: Visual = {
-      id: e.id, root, model, ring, bar: { node, fill, shield, width: barWidth }, yaw: yawFor(e.facing),
+      id: e.id, root, model, ring, bar: { node, fill, kill, shield, width: barWidth, killable: false }, yaw: yawFor(e.facing),
       lastAttackSeen: e.lastAttackTick, lastCastSeen: -1, lastAbilitySeen: e.abilityReadyAt, height, kind: e.kind, wasAlive: true,
       hover: e.kind === 'unit' ? HOVER[e.defId] ?? 0 : 0,
       flashUntil: 0,
@@ -406,19 +418,27 @@ export class EntityView {
     // Bars: always for champions/structures, on damage or hover for troops.
     const bar = v.bar!;
     const shield = totalShield(e);
-    const showBar = e.kind !== 'unit' || e.hp < e.maxHp || shield > 0 || e.id === hoverId;
+    const quiet = e.kind === 'unit' || e.structureType === 'building'; // bars on damage or hover only
+    const showBar = !quiet || e.hp < e.maxHp || shield > 0 || e.id === hoverId;
     bar.node.setEnabled(showBar);
     if (showBar) {
       bar.node.position.set(pos.x, v.height + v.hover + 0.6, pos.z);
       const r = Math.max(0, Math.min(1, e.hp / e.maxHp));
-      bar.fill.scaling.x = Math.max(0.001, bar.width * r);
-      bar.fill.position.x = -(bar.width * (1 - r)) / 2;
+      bar.fill.scaling.x = bar.kill.scaling.x = Math.max(0.001, bar.width * r);
+      const lh = this.lastHit;
+      const killable = !!lh && e.kind === 'unit' && e.team !== this.localTeam && e.hp + shield <= lh.damage && Math.hypot(e.x - lh.x, e.y - lh.y) < 12;
+      if (killable !== bar.killable) {
+        bar.killable = killable;
+        bar.kill.setEnabled(killable);
+        bar.fill.setEnabled(!killable);
+      }
+      bar.fill.position.x = bar.kill.position.x = -(bar.width * (1 - r)) / 2;
       if (shield > 0) {
         const sr = Math.min(1, shield / e.maxHp);
-        bar.shield.isVisible = true;
+        bar.shield.setEnabled(true);
         bar.shield.scaling.x = Math.max(0.001, bar.width * sr);
         bar.shield.position.x = -(bar.width * (1 - sr)) / 2;
-      } else bar.shield.isVisible = false;
+      } else bar.shield.setEnabled(false);
     }
   }
 
@@ -542,7 +562,9 @@ export class EntityView {
     v.bar?.node.setEnabled(false);
     v.ring?.dispose();
     v.ring = null;
-    if (e.structureType === 'gate') {
+    if (e.structureType === 'building') {
+      v.root.dispose(false, false);
+    } else if (e.structureType === 'gate') {
       v.root.dispose(false, false);
       const r = gateRubble(this.scene(), LANE_HALF_WIDTH);
       r.position = toWorld(e.x, e.y);
@@ -586,6 +608,7 @@ export class EntityView {
     const live = new Set<number>();
     for (const p of state.players) {
       for (const b of p.buildings) {
+        if (b.queued && p.team !== this.localTeam) continue; // the enemy's plans stay hidden
         live.add(b.id);
         let bv = this.buildingVisuals.get(b.id);
         if (!bv) {
@@ -599,7 +622,11 @@ export class EntityView {
             bv.model.play('produce');
           } else if (!bv.model.busy()) bv.model.play('idle');
         }
-        if (!b.completed) {
+        if (b.queued) {
+          // Waiting for gold: a faint full-size ghost on its plot.
+          bv.root.scaling.y = 1;
+          bv.root.getChildMeshes().forEach((m) => (m.visibility = 0.22));
+        } else if (!b.completed) {
           const k = Math.max(0.05, Math.min(1, (state.tick - b.startTick) / Math.max(1, b.doneTick - b.startTick)));
           bv.root.scaling.y = k;
           bv.root.getChildMeshes().forEach((m) => (m.visibility = 0.55));

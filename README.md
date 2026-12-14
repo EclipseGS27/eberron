@@ -31,7 +31,7 @@ The skirmish clock waits for your first order. Choose North or South above the c
 | Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
 | 1 2 3 4 | Abilities. Point skills show their area and Lore's Refrain shows its cone; press an ally skill twice to self-cast |
 | H | Stop |
-| 5–0, C, G | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base in the selected lane |
+| 5–0, C, R, G | Building blueprint (troops, income, house, keystone); click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base in the selected lane. Short of gold, it is placed anyway and queued (up to 6): it starts once paid for, in order |
 | Tab | Toggle the scoreboard |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
@@ -41,7 +41,9 @@ The skirmish clock waits for your first order. Choose North or South above the c
 | Ctrl+1 / 2 / 3 / 4 | Spend a skill point to rank up an ability (or click the + above it) |
 | N, or click your Nexus | Open the Nexus doctrine shop |
 | G | Faction keystone power (the keystone's command-card slot turns into it once built) |
-| Space (tap / hold) / Y / F1 / F2 | Centre on hero / follow hero while held / lock camera to hero / base / last structure under attack |
+| Space (tap / hold) / Y / B or F1 / F2 | Centre on hero / follow hero while held / lock camera to hero / your base / last structure under attack |
+| Shift+B | Recall: the champion stands still 3s, then returns to base (damage, moving or casting cancels it). Also a button above the minimap |
+| E | Commander mode: summon your commander (also a button above the minimap) |
 | WASD, arrows, screen edge, middle-drag, mouse wheel, minimap | Camera: pans accelerate and glide, middle-drag grabs the ground, the wheel zooms toward the cursor (right-click the minimap to move the champion). Pan/zoom speed and edge scrolling are in Options |
 | P · F10 · F9 · Esc | Pause · game menu (Help, Options with volume sliders, Credits) · help · cancel / deselect |
 
@@ -92,7 +94,8 @@ How it works:
 - **Versions.** Both players must run the same build. A mismatched build is refused in the lobby with a message to reload.
 
 Limits:
-- 1v1 only.
+- 1v1 Classic only (Commander and Duo are against the computer).
+- Input delay is 200 ms (4 ticks): enough for an ordinary internet round trip with jitter.
 - No pausing or 2× speed online.
 - A player who switches to another browser tab stalls the match until they come back, because browsers stop drawing frames in background tabs.
 - `tests/lockstep.test.ts` plays two machines over a fake laggy connection and checks that they stay identical.
@@ -118,7 +121,7 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 
 ### What's in
 
-- **Economy:** gold income, free building anywhere on your base plaza, Castle Fight style, snapped to 1.5-unit cells and kept clear of the Nexus (structures in the northern half feed the north lane, the southern half the south lane, L switches), tiers bought with gold whenever you can afford them (Tier II 450, Tier III 800: teching early means fewer structures now), income buildings (no limit), two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
+- **Economy:** gold income, free building anywhere on your base plaza, Castle Fight style, snapped to 1.5-unit cells and kept clear of the Nexus (structures in the northern half feed the north lane, the southern half the south lane, L switches), tiers bought with gold whenever you can afford them (Tier II 450, Tier III 800: teching early means fewer structures now), income buildings (no limit), two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a build queue (place a structure you can't afford yet: it waits on its plot and starts when paid for, up to 6, in order), a 50 army cap raised by houses (Legion Barracks / Clan Longhouse, 110 gold, +10 each, up to 100), and 15-second reinforcement pulses. Player buildings can be destroyed: they have hit points (450 + 2.2 × cost), become attackable once one of the owner's inner gates falls (like the Nexus), and pay 30% of their cost to the side that breaks them.
 - **Manifest Zones (optional rule, match settings):** at 3:00, 7:00, 11:00 and 15:00 a plane opens a zone mid-field for 2 minutes. Eight planes, each with one or two rules that apply to both armies inside it (Fernia burns and boosts damage, Risia slows, Mabar shortens range and grants lifesteal, and so on). Design and differences in `docs/MANIFEST_ZONES.md`.
 - **Champion retinue:** each champion is escorted by faction troops that follow it, regroup when it moves on, and join its fights: a bodyguard from the start (Augmented Death Knight / Clanspear), a support troop from Tier II (Harmony Technician / Tribal Mender, both of which heal the champion), and both promoted to level 2 at Tier III. They cost no population, take Armory research, return at the shrine 30s after falling, and wear a gold ring.
 - **Armory:** army-wide Weapons (+8% damage) and Armor (+10% HP) research, three levels each (300 / 550 / 850 gold, level n needs Tier n). This is the late-game gold sink.
@@ -129,8 +132,10 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
   - **Talenta.** Tier 1: Pounce (a Raptor's first hit on each target deals double), Spear Wall (Clanspears hit and slow heavy units) or Trade Caravans (more income per income building). Tier 2: Stampede (Horncrest charges stun), Spirit Wards (Mender heals add damage reduction) or Wild Hunt (Pack Momentum primes twice as fast and hits harder). Tier 3: Thunderhead (Storm Rider lightning jumps further), Apex Predator (Tyrant Beasts heal off damage and roar) or Call of the Deep (a stronger, more frequent Sandworm).
   - The scoreboard shows both players' doctrines, so the opponent's choices can be scouted.
 - **Faction passives:** Karrnath's Soul Recycling (troop deaths charge a shield) and Harmony Lattice. Talenta's Pack Momentum.
-- **Keystones:** Karrnath's Overclock zone and Talenta's Sandworm Emergence.
-- **Champions:** four abilities each plus a passive and a respawn timer. Champions level MOBA style, up to 12: experience comes from enemy troops, champions, gates and towers falling within 10 paces, and a champion's own last hit also pays gold. Each level adds HP and damage and a skill point that ranks up an ability (more power, shorter cooldown); the ultimate is learned at 4, 8 and 12. Talents, at levels 3, 6, 9 and 12, change how an ability works: Twin Turrets, Pulse Emitter, Storm Lattice, Drone Swarm, Overcharged Coils, Hardlight Barrier, Grand Tapestry and Master Artificer for Aaren; Echoing Verse, Rallying Ballad, Unbroken Resolve, Talon Strike, Skald's Cadence, Sky Hunter, Legend of the Spear and Anthem of Heroes for Ruehnar.
+- **Keystones:** Karrnath's Overclock zone (+45% attack speed, +25% damage, +20% speed and a 120 shield for 10s) and Talenta's Sandworm Emergence (420 damage, 1.5s stun and knock-back along a 16-unit line). 60s cooldown, radius 8.
+- **Modes:** *Classic*. *Commander*: your champion is not steered; you summon it for gold (300 + 25 per level) and it fights on its own, 70% stronger, in the lane you pick under Quick build; you still choose its talents; if it falls you summon it again once its timer runs out. *Duo*: one side is shared by a hero player and a base player, and champions are 80% stronger. Against the computer you pick the half you play (Duo: hero, or Duo: base) and the computer plays the other half. Online play is Classic only for now; a four-person online Duo needs the lockstep to carry two people per side and is not built yet.
+- **Graphics quality:** Options › Graphics. Auto starts on High and switches to Low after four seconds under ~35 fps; Low renders at a lower resolution without MSAA, sharpening or shadows. Health bars are GPU instances.
+- **Champions:** four abilities each plus a passive and a respawn timer. Champions level MOBA style, up to 12: experience comes from enemy troops, champions, gates and towers falling within 10 paces, the last hit pays full gold, and every other enemy champion within those 10 paces gets half of it, so being near the fight is enough. Each level adds HP and damage and a skill point that ranks up an ability (more power, shorter cooldown); the ultimate is learned at 4, 8 and 12. Talents, at levels 3, 6, 9 and 12, change how an ability works: Twin Turrets, Pulse Emitter, Storm Lattice, Drone Swarm, Overcharged Coils, Hardlight Barrier, Grand Tapestry and Master Artificer for Aaren; Echoing Verse, Rallying Ballad, Unbroken Resolve, Talon Strike, Skald's Cadence, Sky Hunter, Legend of the Spear and Anthem of Heroes for Ruehnar.
 - **Manifest Anchors:** rotating capture points that pay 100 gold and a blessing: Fury (+20% attack speed for 30s) or War-horn (one extra troop per structure on the next wave).
 - **Match end:** sudden death from 10:00 (structures take +25% damage per minute, up to ×2), a 16-minute cap with tiebreaks, and an end screen with stats and tips.
 - **Readability:** lane-strength bars with the enemy's main troop types per lane, matchup percentages in every troop tooltip, a damage table on the Help page, placement reasons, build nudges, champion low-health and tower warnings.
@@ -150,6 +155,14 @@ The deviations were made during implementation and balancing. Each one is open f
   - Relay Lab uses `ledger_annex`.
   - Harmony Technician uses `repair_drone`.
   - Storm Rider uses `griffon`.
+
+## Playtest round 3 changes
+
+- **Faction sides:** Karrnath always plays from the west stone plaza and Talenta from the east camp, whichever faction you pick (mirror matches keep the old order).
+- **Troops walking backwards:** troops that chased an enemy past a lane waypoint used to walk back to it. Waypoints now advance once passed, and a chase is dropped (and the target ignored for 4s) when it would drag a troop more than 4 paces back or 9 from its lane. `tools/retreat-probe.ts` measures it: backward marching ticks fell from 1.4% to 0.03%.
+- **Readability:** shorter tooltips and help, the produced troop right under each building's name, stats as icons, role badges on the command card (gold, house, crown), a label over the Manifest Anchor that says how to capture it and shows capture progress, enemy health bars that turn gold when your champion's next hit kills.
+- **No more jumping UI:** hidden console parts keep their space; the command card has ten fixed slots.
+- After these changes, `npm run simulate -- 8 normal` ends every match by Nexus destruction (average 11:12).
 
 ## Balance status
 

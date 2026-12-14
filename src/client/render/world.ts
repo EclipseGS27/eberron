@@ -95,6 +95,7 @@ export class World {
   /** Colour grade: filmic tone mapping, a little more contrast and saturation, a soft vignette, light sharpening, MSAA. */
   private grade(cam: Camera): void {
     const p = new DefaultRenderingPipeline('post', false, this.scene, [cam]);
+    this.pipeline = p;
     p.samples = 4;
     p.fxaaEnabled = false;
     p.sharpenEnabled = true;
@@ -212,6 +213,21 @@ export class World {
     const d = ray.intersectsPlane(this.groundPlane);
     if (d === null) return null;
     return ray.origin.add(ray.direction.scale(d));
+  }
+
+  private pipeline: DefaultRenderingPipeline | null = null;
+  lowQuality = false;
+
+  /** Low: render at CSS-pixel resolution or a bit under, no MSAA, sharpening or shadows. */
+  setLowQuality(low: boolean): void {
+    this.lowQuality = low;
+    const dpr = window.devicePixelRatio || 1;
+    this.engine.setHardwareScalingLevel(low ? 1.25 : 1 / dpr);
+    if (this.pipeline) {
+      this.pipeline.samples = low ? 1 : 4;
+      this.pipeline.sharpenEnabled = !low;
+    }
+    for (const l of this.scene.lights) l.shadowEnabled = !low;
   }
 
   addShadow(m: AbstractMesh): void {

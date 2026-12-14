@@ -1,23 +1,23 @@
 // Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
-import { refrainCone, skillUpError } from '../sim/champions';
+import { commanderCost, refrainCone, skillUpError, summonError } from '../sim/champions';
 import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, factionBuildings } from '../content';
 import * as C from '../sim/constants';
 import { canTarget } from '../sim/combat';
-import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane, doctrineCost, doctrineError, tierUnlockCost, upgradeError } from '../sim/economy';
+import { armoryCost, armoryError, buildError, queueError, buildingAt, canPlace, defaultLane, doctrineCost, doctrineError, tierUnlockCost, upgradeError } from '../sim/economy';
 import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MANIFEST_SITES, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
 import type { Link } from './net/link';
 import { escapeHtml } from './net/protocol';
 import { NetSession, restore } from './net/session';
-import { createMatch, popUsed } from '../sim/state';
+import { createMatch, popCap, popUsed } from '../sim/state';
 import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '../sim/types';
 import { audio } from './audio';
 import { BATTLE_TRACKS, battlePlaylist } from './music';
-import { Hud, fmtTime } from './hud';
+import { Hud, fmtTime, CARD } from './hud';
 import { SoundDirector } from './sounds';
-import { cameraSettings } from './settings';
+import { cameraSettings, qualitySetting } from './settings';
 import { Minimap } from './minimap';
 import type { AssetLibrary } from './render/assets';
 import { EntityView, cellWorld } from './render/entities';
@@ -83,6 +83,14 @@ export class Game {
   private lastLowHp = -1e9;
   private lastTowerWarn = -1e9;
   private lastShakeSound = 0;
+  /** Commander and duo: the computer plays the half of your side you don't (the champion, or the base). */
+  private partner: Bot | null = null;
+  /** What you steer yourself: the champion's orders, its talents and skill points, and the base. */
+  readonly control = { hero: true, progress: true, economy: true };
+  private lastNoControl = -1e9;
+  private anchorLabel: HTMLElement;
+  /** Auto quality: slow frames counted over a sliding few seconds. */
+  private perf = { t: 0, frames: 0, slow: 0 };
 
   constructor(
     private world: World,
@@ -104,6 +112,21 @@ export class Game {
       if (p.isBot) this.bots.push(new Bot(i, config.seed, p.botDifficulty ?? 'normal'));
     });
     const me = this.state.players[this.me];
+    const duo = this.state.mode === 'duo' ? config.duoRole ?? 'hero' : null;
+    if (this.state.mode === 'commander') {
+      this.control.hero = false; // the commander fights on its own; you summon it and pick its talents
+      this.partner = new Bot(this.me, config.seed + 11, 'hard', { economy: false, champion: true, talents: false });
+    } else if (duo === 'hero') {
+      this.control.economy = false;
+      this.partner = new Bot(this.me, config.seed + 11, 'hard', { economy: true, champion: false, talents: false });
+    } else if (duo === 'base') {
+      this.control.hero = this.control.progress = false;
+      this.partner = new Bot(this.me, config.seed + 11, 'hard', { economy: false, champion: true, talents: true });
+    }
+    world.setLowQuality(qualitySetting() === 'low');
+    this.anchorLabel = document.createElement('div');
+    this.anchorLabel.className = 'anchor-label';
+    ui.appendChild(this.anchorLabel);
     this.entities = new EntityView(world, assets, me.team);
     this.fx = new FxView(world.scene, this.entities);
     this.hud = new Hud(ui, me, {
@@ -117,10 +140,10 @@ export class Game {
       toggleLane: (id) => this.toggleLane(id),
       togglePause: (id) => {
         const b = me.buildings.find((x) => x.id === id);
-        if (b) this.issue({ type: 'pause_building', player: this.me, buildingId: id, paused: !b.paused });
+        if (b && !this.notMine('economy')) this.issue({ type: 'pause_building', player: this.me, buildingId: id, paused: !b.paused });
       },
-      keystone: () => this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' }),
-      talent: (c) => this.issue({ type: 'talent_pick', player: this.me, choice: c }),
+      keystone: () => this.notMine('economy') || this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' }),
+      talent: (c) => this.notMine('progress') || this.issue({ type: 'talent_pick', player: this.me, choice: c }),
       doctrine: (id) => this.buyDoctrine(id),
       anchorBuff: (c) => this.issue({ type: 'anchor_buff', player: this.me, choice: c }),
       setSpeed: (s) => {
@@ -135,7 +158,11 @@ export class Game {
         this.inspect(-1);
       },
       deselect: () => this.selectBuilding(-1),
+      baseView: () => this.baseView(),
+      recall: () => this.recall(),
+      summon: () => this.summon(),
     });
+    this.hud.setControl(this.control, this.state.mode, duo);
     this.sounds = new SoundDirector(me.team, (x, y) => {
       this.minimap.ping(x, y);
       this.hud.message('Your base is under attack!', 'bad');
@@ -143,7 +170,9 @@ export class Game {
     // Same order for both players (from the shared seed); online, the match clock also picks the track and second.
     audio.setPlaylist(battlePlaylist(config.seed), online ? BATTLE_TRACKS : null);
     this.minimap = new Minimap(this.hud.minimapSlot, me.team, (x, y, button) => {
-      if (button === 2) this.issue({ type: 'move', player: this.me, x, y, queue: false });
+      if (button === 2) {
+        if (!this.notMine('hero')) this.issue({ type: 'move', player: this.me, x, y, queue: false });
+      }
       else this.centerOn(x, y);
     });
 
@@ -232,8 +261,10 @@ export class Game {
         this.hud.message(
           prodCount === 0
             ? 'Build a troop structure: press 5, then click anywhere on your base plaza.'
-            : popUsed(this.state, this.me) >= C.POP_CAP - 6
-              ? `${Math.floor(me.gold)} gold unspent: research Weapons (F) or Armor (V), or upgrade structures (U).`
+            : popUsed(this.state, this.me) >= popCap(me) - 6
+              ? popCap(me) < C.POP_MAX
+                ? `Army nearly full: build a house (R) for +${C.POP_PER_HOUSE} army cap.`
+                : `${Math.floor(me.gold)} gold unspent: research Weapons (F) or Armor (V), or upgrade structures (U).`
               : `${Math.floor(me.gold)} gold unspent: more structures mean bigger waves (keys 5–0).`,
           'gold',
         );
@@ -259,7 +290,9 @@ export class Game {
   }
 
   private frame(): void {
-    const dt = Math.min(0.1, this.world.engine.getDeltaTime() / 1000);
+    const raw = this.world.engine.getDeltaTime() / 1000;
+    const dt = Math.min(0.1, raw);
+    this.watchPerf(raw);
     if (this.net && !this.ended) {
       this.netFrame(dt);
       if (this.net && !this.state.result) audio.syncMusic(this.state.tick * C.DT);
@@ -269,6 +302,7 @@ export class Game {
       let steps = 0;
       while (this.acc >= C.DT && steps < 8) {
         for (const bot of this.bots) for (const cmd of bot.think(this.state)) queueCommand(this.state, cmd);
+        this.partnerThink();
         step(this.state);
         for (const ev of this.state.events) this.onEvent(ev);
         this.waveCue();
@@ -285,6 +319,8 @@ export class Game {
     this.updateHover();
     this.entities.selectedBuilding = this.hud.selectedBuilding;
     this.entities.selectedEntity = this.hud.selectedBuilding >= 0 ? -1 : this.hud.inspected >= 0 ? this.hud.inspected : this.state.players[this.me].championEntity;
+    const champ = this.state.entityById.get(this.state.players[this.me].championEntity);
+    this.entities.lastHit = champ?.alive ? { x: champ.x, y: champ.y, damage: champ.damage * 0.9 } : null; // a little margin for armor
     this.entities.sync(this.state, alpha, this.paused ? 0 : dt, this.hoverEntity);
     this.fx.update(this.state, alpha, this.paused ? 0 : dt);
     this.updateIndicators();
@@ -293,9 +329,26 @@ export class Game {
     this.minimap.draw(this.state, vr);
     audio.listener = { x: (vr.x0 + vr.x1) / 2, y: (vr.y0 + vr.y1) / 2, hw: Math.abs(vr.x1 - vr.x0) / 2, hh: Math.abs(vr.y1 - vr.y0) / 2 };
     this.updateFloaters();
+    this.updateAnchorLabel();
     if (this.state.result && !this.ended) {
       this.ended = true;
       setTimeout(() => this.onEnd({ state: this.state, config: this.config }), 1800);
+    }
+  }
+
+  /** Auto quality: after four poor seconds in a row (under ~35 fps) switch to Low once and say so. */
+  private watchPerf(raw: number): void {
+    if (qualitySetting() !== 'auto' || this.world.lowQuality || this.paused || this.awaitingOrder || document.hidden) return;
+    const p = this.perf;
+    p.t += raw;
+    p.frames++;
+    if (p.t < 1) return;
+    const fps = p.frames / p.t;
+    p.t = p.frames = 0;
+    p.slow = fps < 35 ? p.slow + 1 : 0;
+    if (p.slow >= 4) {
+      this.world.setLowQuality(true);
+      this.hud.message('Frame rate was low: switched to Low graphics (F10 › Options to change).', 'gold', 8000);
     }
   }
 
@@ -387,7 +440,7 @@ export class Game {
         break;
       case 'level_up': {
         const e = this.state.entityById.get(ev.id);
-        if (e && e.owner === this.me) {
+        if (e && e.owner === this.me && this.control.progress) {
           const ult = C.ULT_RANK_LEVELS.includes(ev.level) ? ' Your ultimate can rank up.' : '';
           const tal = C.TALENT_LEVELS.includes(ev.level) ? ' Choose a talent.' : '';
           this.hud.message(`Level ${ev.level}! Spend your skill point: click + over an ability, or Ctrl+1–4.${ult}${tal}`, 'good');
@@ -397,6 +450,26 @@ export class Game {
       case 'bounty':
         if (ev.player === this.me) this.floatText(ev.x, ev.y, `+${ev.gold}`, 'gold');
         break;
+      case 'building_lost': {
+        const mine = ev.player === this.me;
+        const name = BUILDINGS[ev.defId].name;
+        this.world.shake(0.4);
+        if (mine) {
+          this.minimap.ping(ev.x, ev.y);
+          this.hud.message(`Your ${name} was destroyed!`, 'bad');
+        } else {
+          if (ev.bounty > 0) this.floatText(ev.x, ev.y, `+${ev.bounty}`, 'gold');
+          this.hud.message(`Enemy ${name} destroyed! +${ev.bounty} gold`, 'good');
+        }
+        break;
+      }
+      case 'commander': {
+        const mine = ev.player === this.me;
+        this.minimap.ping(ev.x, ev.y, mine ? '#ffe36b' : '#ff6a5a');
+        this.hud.announce(mine ? 'Commander summoned' : 'Enemy commander!', mine ? 'good' : 'bad');
+        audio.ui('horn', 0.6);
+        break;
+      }
       default:
         break;
     }
@@ -408,11 +481,36 @@ export class Game {
     for (let i = 0; i < ticks && !this.state.result; i++) {
       for (const bot of this.bots) for (const cmd of bot.think(this.state)) queueCommand(this.state, cmd);
       if (pilot) for (const cmd of pilot.think(this.state)) queueCommand(this.state, cmd);
+      this.partnerThink();
       step(this.state);
       for (const ev of this.state.events) if (ev.t !== 'attack' && ev.t !== 'hit') this.onEvent(ev);
       this.waveCue();
       this.coach();
     }
+  }
+
+  /** The computer half of your side (commander and duo): it follows the lane you pick under Quick build. */
+  private partnerThink(): void {
+    if (!this.partner) return;
+    if (this.state.mode === 'commander') this.partner.laneHint = this.hud.quickLane;
+    const cmds = this.partner.think(this.state);
+    for (const cmd of cmds) queueCommand(this.state, cmd);
+  }
+
+  /** Why you can't do that yourself in this mode (shown at most every few seconds), or false when you can. */
+  private notMine(what: 'hero' | 'progress' | 'economy'): boolean {
+    if (this.control[what]) return false;
+    const now = performance.now();
+    if (now - this.lastNoControl > 2500) {
+      this.lastNoControl = now;
+      this.hud.message(
+        what === 'economy' ? 'Your partner runs the base: you steer the champion.'
+          : this.state.mode === 'commander' ? 'Your commander fights on its own. Pick its lane under Quick build.'
+            : 'Your partner steers the champion: you run the base.',
+        'gold',
+      );
+    }
+    return true;
   }
 
   issue(cmd: Command): void {
@@ -705,6 +803,7 @@ export class Game {
       case '4':
         return this.beginCast(Number(k) - 1);
       case 'h':
+        if (this.notMine('hero')) return;
         return this.issue({ type: 'stop', player: this.me });
       case 't':
         return this.tierUnlock();
@@ -713,7 +812,7 @@ export class Game {
       case 'v':
         return this.research('armor');
       case 'z':
-        if (this.hud.selectedBuilding >= 0) {
+        if (this.hud.selectedBuilding >= 0 && !this.notMine('economy')) {
           const b = me.buildings.find((x) => x.id === this.hud.selectedBuilding);
           if (b) this.issue({ type: 'pause_building', player: this.me, buildingId: b.id, paused: !b.paused });
         }
@@ -732,7 +831,7 @@ export class Game {
         this.camLocked = !this.camLocked;
         return this.hud.message(this.camLocked ? 'Camera locked to your champion (Y to unlock).' : 'Camera unlocked.');
       case 'F1':
-        return this.centerOn(me.team === 0 ? 16 : MAP_W - 16, 32);
+        return this.baseView();
       case 'F2': {
         const gate = this.state.entities
           .filter((g) => g.alive && g.team === me.team && g.kind === 'structure' && g.hp < g.maxHp)
@@ -741,15 +840,19 @@ export class Game {
         return;
       }
       case 'g': {
+        if (this.notMine('economy')) return;
         // G builds the keystone structure; once it stands, G fires its power.
         const ks = factionBuildings(me.faction).find((b) => b.kind === 'keystone');
         if (ks && !me.buildings.some((b) => b.defId === ks.id && b.completed)) return this.toggleBlueprint(ks.id);
         return this.setMode(this.mode.type === 'keystone' ? { type: 'none' } : { type: 'keystone' });
       }
       case 'b':
-        if (this.mode.type === 'build') this.setMode({ type: 'none' });
-        else this.hud.message('Build: press 5–0, C or G, or click a structure on the command card.');
-        return;
+        // B: look at your base (as Space looks at your champion). Shift+B: your champion walks home by recall.
+        if (this.mode.type !== 'none') this.setMode({ type: 'none' });
+        if (e.shiftKey) return this.recall();
+        return this.baseView();
+      case 'e':
+        return this.summon();
       case 'u':
         if (this.hud.selectedBuilding >= 0) this.upgrade(this.hud.selectedBuilding);
         return;
@@ -788,6 +891,7 @@ export class Game {
   }
 
   private toggleBlueprint(defId: string): void {
+    if (this.notMine('economy')) return;
     const me = this.state.players[this.me];
     // Second press of the same hotkey: quick-build in the next free slot, so you never have to leave your champion.
     if (this.mode.type === 'build' && this.mode.defId === defId) {
@@ -795,8 +899,9 @@ export class Game {
       return this.quickBuild(defId);
     }
     const err = buildError(this.state, me, defId, -1, -1);
-    if (err && err !== 'invalid placement') {
-      this.error(`${BUILDINGS[defId].name}: ${err}`);
+    const queueFull = me.buildings.filter((b) => b.queued).length >= C.BUILD_QUEUE_MAX;
+    if (err && err !== 'invalid placement' && (err !== 'not enough gold' || queueFull)) {
+      this.error(`${BUILDINGS[defId].name}: ${queueFull && err === 'not enough gold' ? 'build queue full' : err}`);
       return;
     }
     audio.ui('ui_select', 0.7);
@@ -822,19 +927,21 @@ export class Game {
     spots.sort((a, b) => a.d - b.d);
     for (const { cx, cy } of spots) {
       {
-        if (buildError(this.state, me, defId, cx, cy)) continue;
+        if (queueError(this.state, me, defId, cx, cy)) continue;
+        const short = me.gold < def.cost || me.buildings.some((b) => b.queued);
         this.issue({ type: 'build', player: this.me, defId, cellX: cx, cellY: cy, lane });
         audio.play('build_start', { vol: 0.9, bus: 'ui' });
         const c = cellWorld(me.team, cx, cy, def.size);
-        this.floatText(c.x, MAP_H - c.z, def.name, 'good');
+        this.floatText(c.x, MAP_H - c.z, short ? `${def.name} queued` : def.name, short ? 'gold' : 'good');
         return;
       }
     }
-    const err = buildError(this.state, me, defId, -1, -1);
+    const err = queueError(this.state, me, defId, -1, -1);
     this.error(err && err !== 'invalid placement' ? this.placementReason(defId, -1, -1, err) : 'Your grid is full: sell a structure (X) to make room.');
   }
 
   private buyDoctrine(id: string): void {
+    if (this.notMine('economy')) return;
     const me = this.state.players[this.me];
     const err = doctrineError(me, id);
     if (err === 'already known') return;
@@ -845,6 +952,7 @@ export class Game {
   }
 
   skillUp(slot: number): void {
+    if (this.notMine('progress')) return;
     const me = this.state.players[this.me];
     const champ = this.state.entityById.get(me.championEntity)!;
     const err = skillUpError(champ, slot);
@@ -857,6 +965,7 @@ export class Game {
   }
 
   private beginCast(slot: number): void {
+    if (this.notMine('hero')) return;
     const me = this.state.players[this.me];
     const champ = this.state.entityById.get(me.championEntity)!;
     const ab = CHAMPIONS[me.champion].abilities[slot];
@@ -867,7 +976,7 @@ export class Game {
     }
     if (champ.champ!.cooldowns[slot] > 0) {
       // No chat line: the button already shows the countdown. Shake it with a soft tick.
-      this.hud.shakeSlot(8 + slot);
+      this.hud.shakeSlot(CARD + slot);
       const now = performance.now();
       if (now - this.lastShakeSound > 400) audio.ui('ui_error', 0.3);
       this.lastShakeSound = now;
@@ -899,10 +1008,15 @@ export class Game {
       case 'build': {
         const def = BUILDINGS[this.mode.defId];
         const { cx, cy } = this.hoverCell(def.size);
-        const err = buildError(this.state, me, def.id, cx, cy);
+        const err = queueError(this.state, me, def.id, cx, cy);
         if (err) {
           this.error(this.placementReason(def.id, cx, cy, err));
           return;
+        }
+        // Short of gold (or behind other queued work): it waits on its plot and starts once paid for.
+        if (me.gold < def.cost || me.buildings.some((b) => b.queued)) {
+          const c = cellWorld(me.team, cx, cy, def.size);
+          this.floatText(c.x, MAP_H - c.z, 'Queued', 'gold');
         }
         this.issue({ type: 'build', player: this.me, defId: def.id, cellX: cx, cellY: cy, lane: defaultLane(me, cy, def.size) });
         audio.play('build_start', { vol: 0.9, bus: 'ui' });
@@ -946,6 +1060,7 @@ export class Game {
 
   private rightClick(shift: boolean): void {
     if (this.mode.type !== 'none') return this.setMode({ type: 'none' });
+    if (this.notMine('hero')) return;
     const p = this.simPoint();
     if (!p) return;
     const me = this.state.players[this.me];
@@ -974,6 +1089,7 @@ export class Game {
     const def = BUILDINGS[defId];
     const me = this.state.players[this.me];
     if (err === 'not enough gold') return `Not enough gold: ${def.name} costs ${def.cost} (you have ${Math.floor(me.gold)}).`;
+    if (err === 'build queue full') return `Build queue full (${C.BUILD_QUEUE_MAX}): wait for gold, or cancel one (X).`;
     if (err !== 'invalid placement') return err[0].toUpperCase() + err.slice(1) + '.';
     let open = true;
     for (let y = cy; y < cy + def.size; y++) for (let x = cx; x < cx + def.size; x++) if (!isBuildable(me.team, x, y)) open = false;
@@ -987,6 +1103,7 @@ export class Game {
   }
 
   private tierUnlock(): void {
+    if (this.notMine('economy')) return;
     const me = this.state.players[this.me];
     if (me.tier >= 3) return this.error('All tiers are unlocked.');
     if (me.gold < tierUnlockCost(me)) return this.error(`Not enough gold: Tier ${['', 'I', 'II', 'III'][me.tier + 1]} costs ${tierUnlockCost(me)}.`);
@@ -996,6 +1113,7 @@ export class Game {
   }
 
   private research(kind: 'weapons' | 'armor'): void {
+    if (this.notMine('economy')) return;
     const me = this.state.players[this.me];
     const err = armoryError(me, kind);
     const name = kind === 'weapons' ? 'Weapons' : 'Armor';
@@ -1006,6 +1124,7 @@ export class Game {
   }
 
   private upgrade(id: number): void {
+    if (this.notMine('economy')) return;
     const me = this.state.players[this.me];
     const b = me.buildings.find((x) => x.id === id);
     if (!b) return;
@@ -1016,6 +1135,7 @@ export class Game {
   }
 
   private sell(id: number): void {
+    if (this.notMine('economy')) return;
     const me = this.state.players[this.me];
     const b = me.buildings.find((x) => x.id === id);
     if (!b) return;
@@ -1025,6 +1145,39 @@ export class Game {
     audio.play('ui_sell', { vol: 0.9, bus: 'ui' });
     this.floatText(c.x, MAP_H - c.z, `+${refund}`, 'gold');
     this.selectBuilding(-1);
+  }
+
+  /** Camera to your own Nexus (B), the way Space jumps to your champion. */
+  private baseView(): void {
+    const me = this.state.players[this.me];
+    const nexus = this.state.entities.find((e) => e.structureType === 'nexus' && e.team === me.team);
+    if (nexus) this.centerOn(nexus.x + (me.team === 0 ? 6 : -6), nexus.y);
+    this.camLocked = false;
+  }
+
+  /** Shift+B: the champion stands still for a few seconds, then returns to the base (taking damage stops it). */
+  private recall(): void {
+    if (this.notMine('hero')) return;
+    const me = this.state.players[this.me];
+    const champ = this.state.entityById.get(me.championEntity)!;
+    if (!champ.alive) return this.error('Your champion is down.');
+    if (champ.champ!.recallStart >= 0) return;
+    this.issue({ type: 'recall', player: this.me });
+    this.hud.message(`Recalling: ${C.RECALL_TICKS / C.TICK_RATE}s, stand still. Taking damage cancels it.`, 'gold', 3500);
+  }
+
+  /** Commander mode (E): pay to bring your commander onto the field. */
+  private summon(): void {
+    if (this.state.mode !== 'commander') return;
+    if (this.notMine('economy')) return;
+    const me = this.state.players[this.me];
+    const champ = this.state.entityById.get(me.championEntity)!;
+    const err = summonError(this.state, me, champ);
+    if (err === 'already in the field') return this.hud.message('Your commander is already fighting.', 'gold');
+    if (err === 'regrouping') return this.error(`Your commander regroups: ready in ${Math.ceil((me.commanderReadyAt - this.state.tick) / C.TICK_RATE)}s.`);
+    if (err === 'not enough gold') return this.error(`Not enough gold: summoning costs ${commanderCost(champ)}.`);
+    if (err) return this.error(err);
+    this.issue({ type: 'summon_commander', player: this.me });
   }
 
   /** WC3-style floating combat text at a map position (e.g. gold bounties). */
@@ -1058,7 +1211,40 @@ export class Game {
     });
   }
 
+  /** A label over the live Manifest Anchor saying how to take it, and the capture progress while channelled. */
+  private updateAnchorLabel(): void {
+    const el = this.anchorLabel;
+    const a = this.state.anchors.find((x) => x.active);
+    if (!a || this.state.result) {
+      el.style.display = 'none';
+      return;
+    }
+    const myTeam = this.state.players[this.me].team;
+    const left = Math.max(0, Math.ceil((a.despawnTick - this.state.tick) / C.TICK_RATE));
+    let html: string;
+    if (a.channelTeam >= 0) {
+      const k = Math.min(1, (this.state.tick - a.channelStart) / C.ANCHOR_CHANNEL);
+      const ours = a.channelTeam === myTeam;
+      html = `<b class="${ours ? 'goodtxt' : 'bad'}">${ours ? 'Capturing' : 'Enemy capturing!'}</b><div class="abar2 ${ours ? '' : 'foe'}"><i style="width:${k * 100}%"></i></div>`;
+    } else {
+      const commander = this.state.mode === 'commander' || !this.control.hero;
+      html = `<b>Manifest Anchor</b><span>${commander ? 'Your champion' : 'Stand your champion here'} ${C.ANCHOR_CHANNEL / C.TICK_RATE}s → <b class="goldtxt">+${C.ANCHOR_GOLD}</b></span><small>${left}s left</small>`;
+    }
+    if (el.innerHTML !== html) el.innerHTML = html;
+    const eng = this.world.engine;
+    const w = eng.getRenderWidth();
+    const hgt = eng.getRenderHeight();
+    const vp = this.world.camera.viewport.toGlobal(w, hgt);
+    const pt = Vector3.Project(toWorld(a.x, a.y, 3.2), Matrix.Identity(), this.world.scene.getTransformMatrix(), vp);
+    const x = (pt.x * window.innerWidth) / w;
+    const y = (pt.y * window.innerHeight) / hgt;
+    const onScreen = pt.z > 0 && pt.z < 1 && x > -100 && x < window.innerWidth + 100 && y > 0 && y < window.innerHeight - 200;
+    el.style.display = onScreen ? 'flex' : 'none';
+    el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+  }
+
   private toggleLane(id: number): void {
+    if (this.notMine('economy')) return;
     const b = this.state.players[this.me].buildings.find((x) => x.id === id);
     if (b) this.issue({ type: 'set_lane', player: this.me, buildingId: id, lane: (1 - b.lane) as Lane });
   }
@@ -1109,9 +1295,17 @@ export class Game {
     if (this.mode.type === 'build') {
       const def = BUILDINGS[this.mode.defId];
       const { cx, cy } = this.hoverCell(def.size);
-      const err = buildError(this.state, me, def.id, cx, cy);
+      const err = queueError(this.state, me, def.id, cx, cy);
       const ok = !err;
+      const queued = ok && (me.gold < def.cost || me.buildings.some((b) => b.queued));
       this.placeOk = ok;
+      if (queued) {
+        const t = `Queue: starts at ${def.cost} gold`;
+        if (this.ghostTip.textContent !== t) this.ghostTip.textContent = t;
+        this.ghostTip.style.left = `${this.mouse.x}px`;
+        this.ghostTip.style.top = `${this.mouse.y}px`;
+        this.ghostTip.style.display = 'block';
+      }
       if (err) {
         const t = this.placementReason(def.id, cx, cy, err);
         if (this.ghostTip.textContent !== t) this.ghostTip.textContent = t;
@@ -1126,7 +1320,7 @@ export class Game {
       } else {
         this.ghost.position.copyFrom(toWorld(p.x, p.y, 0.3));
       }
-      this.ghost.material = mat(this.world.scene, ok ? '#43d16b' : '#e64a3c', 0.6, 0.45);
+      this.ghost.material = mat(this.world.scene, !ok ? '#e64a3c' : queued ? '#f2c14e' : '#43d16b', 0.6, 0.45);
       this.ghost.isVisible = true;
     } else if (this.mode.type === 'cast' && champ.alive) {
       const ab = CHAMPIONS[me.champion].abilities[this.mode.slot];
@@ -1187,6 +1381,7 @@ export class Game {
     this.disposers.forEach((d) => d());
     this.entities.dispose();
     this.floaters.forEach((f) => f.el.remove());
+    this.anchorLabel.remove();
     this.hud.dispose();
     this.minimap.dispose();
     this.ghost.dispose();

@@ -364,6 +364,8 @@ export interface MatchConfig {
   /** Classic (you steer your champion), Commander (your champion fights on its own and is summoned with gold),
    * or Duo (two people share a side: one steers the champion, one builds; champions are much stronger). */
   mode?: GameMode;
+  /** Duo against the computer: which half of your side you play (the computer plays the other). Client only. */
+  duoRole?: 'hero' | 'base';
 }
 
 export type GameMode = 'classic' | 'commander' | 'duo';

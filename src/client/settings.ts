@@ -32,3 +32,20 @@ export function setCameraSetting<K extends keyof CameraSettings>(k: K, v: Camera
     /* private mode: keep it for this session */
   }
 }
+
+/** Graphics quality. Auto starts on High and drops to Low by itself if the frame rate stays poor. */
+export type Quality = 'auto' | 'high' | 'low';
+const QKEY = 'fa_quality';
+
+export function qualitySetting(): Quality {
+  const q = localStorage.getItem(QKEY);
+  return q === 'high' || q === 'low' ? q : 'auto';
+}
+
+export function setQualitySetting(q: Quality): void {
+  try {
+    localStorage.setItem(QKEY, q);
+  } catch {
+    /* private mode */
+  }
+}

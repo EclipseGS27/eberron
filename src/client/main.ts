@@ -1,6 +1,6 @@
 // Entry point: lobby → loading screen → match → victory/defeat and score screen. WC3-style menus.
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, PLANES, validateContent } from '../content';
-import { cameraSettings, setCameraSetting } from './settings';
+import { cameraSettings, qualitySetting, setCameraSetting, setQualitySetting, type Quality } from './settings';
 import { BUILD_COLS, BUILD_ROWS, GRID_ORIGIN, CELL, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } from '../sim/types';
 import * as C from '../sim/constants';
@@ -48,6 +48,8 @@ interface Selection {
   seed: number;
   /** Optional rule: Manifest Zones (off by default). */
   zones?: boolean;
+  /** Classic, Commander, or Duo with the half you play. */
+  mode?: 'classic' | 'commander' | 'duo-hero' | 'duo-base';
 }
 
 const saved = (() => {
@@ -68,33 +70,28 @@ let online: { me: number; names: [string, string] } | null = null;
 let lobbyCleanup: (() => void) | null = null;
 
 const HELP = `
-  <b>Goal</b>: destroy the enemy Nexus. Break an outer gate, then the inner gate, to expose it.<br>
-  <b>Build</b>: 5–0 for troops, C for income, G for the keystone, or click a structure on the command card, then click anywhere on your base plaza (not right next to the Nexus). Structures in the northern half of your base feed the north lane, those in the southern half the south lane; change a structure's lane any time with L. Hold Shift to place several. Press the hotkey twice to quick-build near the front of your base in the selected lane. Click North or South above the command card to choose it. The clock starts on your first order. The first wave marches faster for eight seconds. Tab toggles the scoreboard.<br>
-  <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
-  <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
-  <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, H stop. Abilities 1 2 3 4; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
-  <b>Levels</b>: your champion gains experience whenever enemy troops, champions or structures fall near it (within ${C.XP_RADIUS} paces), MOBA style, up to level ${C.CHAMPION_MAX_LEVEL}. Landing the killing blow yourself (a <i>last hit</i>) also pays gold. Every level adds health and damage and gives a skill point: click the + over an ability, or press Ctrl+1 / 2 / 3 / 4, to rank it up (more power, shorter cooldown). Your ultimate is learned at level ${C.ULT_RANK_LEVELS.join(', ')}. At levels ${C.TALENT_LEVELS.join(', ')} you choose a talent.<br>
-  <b>Objectives panel</b> (top left, O to fold it): your next tier, the Manifest Anchor, the enemy gates and the next match milestone. Hover a row for the full rules.<br>
-  <b>Tiers</b>: T buys the next tier (Tier II ${C.TIER2_COST} gold, Tier III ${C.TIER3_COST}) whenever you can afford it: new structures, stronger troops and a bigger retinue. Teching early means fewer structures now. Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
-  <b>Retinue</b>: your champion is escorted by faction troops that follow it and join its fights: a bodyguard from the start, a support troop from Tier II (it heals or shields), both promoted at Tier III. They cost no population and return at your shrine ${C.RETINUE_RESPAWN / C.TICK_RATE}s after falling.<br>
-  <b>Doctrines</b>: bought at your Nexus: click it, press N or use the Doctrines button at the top right. Tier I doctrines cost ${C.DOCTRINE_COST[0]} gold, Tier II ${C.DOCTRINE_COST[1]}, Tier III ${C.DOCTRINE_COST[2]}, and each needs that army tier; buy as many as you can afford. Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: press Tab to see them.<br>
-  <b>Armory</b>: F researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), V researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your army is near the population cap.<br>
-  <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
-  <b>Manifest Zones</b> (optional rule, ticked on the main menu): every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes from ${fmtTime(C.ZONE_FIRST)} a plane opens a zone mid-field for ${C.ZONE_DURATION / C.TICK_RATE}s (${C.ZONE_WARNING / C.TICK_RATE}s warning). Its rules apply to both armies inside it, never to structures, and it surges for the last ${C.ZONE_SURGE / C.TICK_RATE}s: ${Object.values(PLANES).map((d) => `<i>${d.plane}</i> (${d.effect})`).join(', ')}.<br>
-  <b>Gates &amp; Nexus</b>: each gate you break knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus, each tower ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%.<br>
-  <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
-  <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
-  <b>Counters</b> (damage dealt, %):<table class="dmgtab"><tr><th></th><th>Light</th><th>Heavy</th><th>Buildings</th><th>Champion</th></tr>${(['kinetic', 'arcane', 'siege'] as const).map((d) => `<tr><td>${{ kinetic: 'Normal', arcane: 'Magic', siege: 'Siege' }[d]}</td>${(['light', 'heavy', 'structure', 'hero'] as const).map((a) => `<td class="${C.DAMAGE_MULT[d][a] >= 1.1 ? 'hi' : C.DAMAGE_MULT[d][a] <= 0.85 ? 'lo' : ''}">${Math.round(C.DAMAGE_MULT[d][a] * 100)}</td>`).join('')}</tr>`).join('')}</table>Troop tooltips show each unit's matchups, including bonuses like the Clanspear's +30% against heavy armor.<br>
-  <b>Camera</b>: WASD, arrows or screen edges to pan (speed and edge scrolling in Options), hold the middle mouse button and drag to grab the map, wheel to zoom toward the cursor, tap Space to centre on your champion or hold it to follow them, Y to lock the camera to your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
-  <b>Online</b>: Play Online with a Friend on the main menu. One player creates a game and sends the 5-letter code (or the invite link); the other joins with it. You each control one side; Enter opens chat. Online matches can't be paused or sped up, and if a player leaves, the computer takes over their side.<br>
-  <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left). Talent and blessing choices: click, or Shift+1 / 2 / 3.`;
+  <b>Goal</b>: destroy the enemy Nexus. Outer gate → inner gate → Nexus.<br>
+  <b>Build</b>: 5–0 troops · C income · R house (+${C.POP_PER_HOUSE} army cap) · G keystone. Click your base plaza to place; hotkey twice = quick-build. Short of gold? Place it anyway: it queues and starts when paid for (up to ${C.BUILD_QUEUE_MAX}).<br>
+  <b>Structures</b>: click one: U upgrade · L lane · Z hold · X sell/cancel. Enemies can destroy them once a lane's inner gate falls (+${Math.round(C.BUILDING_BOUNTY * 100)}% of cost to the killer's side).<br>
+  <b>Champion</b>: right-click move/attack · H stop · 1–4 abilities · Shift+B recall home (${C.RECALL_TICKS / C.TICK_RATE}s, damage cancels).<br>
+  <b>Levels &amp; gold</b>: enemies dying near your champion give XP and a share of gold; the killing blow pays full gold. Ctrl+1–4 or + ranks up an ability.<br>
+  <b>Tiers</b>: T (${C.TIER2_COST} / ${C.TIER3_COST}). <b>Armory</b>: F weapons, V armor. <b>Doctrines</b>: N.<br>
+  <b>Manifest Anchor</b>: from ${fmtTime(C.ANCHOR_FIRST)}. Stand your champion in the circle ${C.ANCHOR_CHANNEL / C.TICK_RATE}s: +${C.ANCHOR_GOLD} gold and a blessing.<br>
+  <b>Keystones</b>: from ${fmtTime(C.KEYSTONE_TIME)} (Tier III). Once built, G fires it.<br>
+  <b>Modes</b>: <i>Classic</i>, you do both. <i>Commander</i>: your champion fights on its own; summon it with gold (E), pick its lane (North/South) and talents. <i>Duo</i>: you play the champion or the base, the computer plays the other half; champions are much stronger.<br>
+  <b>Manifest Zones</b> (optional): ${Object.values(PLANES).map((d) => `<i>${d.plane}</i> (${d.effect})`).join(', ')}.<br>
+  <b>Pace</b>: sudden death at ${fmtTime(C.OVERTIME_START)}; time limit ${fmtTime(C.MATCH_CAP_TICKS)} (more Nexus health wins).<br>
+  <b>Counters</b> (damage dealt, %):<table class="dmgtab"><tr><th></th><th>Light</th><th>Heavy</th><th>Buildings</th><th>Champion</th></tr>${(['kinetic', 'arcane', 'siege'] as const).map((d) => `<tr><td>${{ kinetic: 'Normal', arcane: 'Magic', siege: 'Siege' }[d]}</td>${(['light', 'heavy', 'structure', 'hero'] as const).map((a) => `<td class="${C.DAMAGE_MULT[d][a] >= 1.1 ? 'hi' : C.DAMAGE_MULT[d][a] <= 0.85 ? 'lo' : ''}">${Math.round(C.DAMAGE_MULT[d][a] * 100)}</td>`).join('')}</tr>`).join('')}</table>
+  <b>Camera</b>: WASD / edges pan · wheel zoom · Space champion · B base · Y lock · F2 last damaged structure.<br>
+  <b>Online</b>: Play Online with a Friend (Classic). Enter chats.<br>
+  <b>Game</b>: P pause · F10 menu · Esc cancel · F9 help · Tab scoreboard · Shift+1/2/3 pick talents and blessings.`;
 
 const TIPS = [
   'Income structures pay for themselves in under two and a half minutes. Build one early.',
-  'Your army has a cap. When it is full, waves are skipped: upgrade instead of building more.',
+  'Your army has a cap. Houses (R) raise it; when it is full, waves are skipped.',
   'Gates pay a bounty when they fall. Push one lane hard rather than both a little.',
   'Siege troops wreck gates; heavy troops hold the line. Mix them.',
-  'Your champion levels up from enemy troops dying nearby, and last hits pay gold. Fight beside your waves; do not dive alone.',
+  'Enemies dying near your champion give XP and a share of gold. Fight beside your waves.',
   'Manifest Anchors give gold and a 20-second blessing for your whole army.',
   'Switch a structure to the other lane (L) to answer where the enemy is pushing.',
   'Holding production (Z) frees army space for stronger troops later.',
@@ -213,6 +210,7 @@ function showSelection(): void {
           <div class="opponent">
             <label>Faction<select id="ef">${(['karrnath','talenta'] as FactionId[]).map((d) => `<option value="${d}" ${sel.enemyFaction === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
             <label>Hero<select id="ec">${(['aaren','ruehnar'] as ChampionId[]).map((d) => `<option value="${d}" ${sel.enemyChampion === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
+            <label>Mode<select id="mode">${([['classic', 'Classic'], ['commander', 'Commander'], ['duo-hero', 'Duo: you are the hero'], ['duo-base', 'Duo: you run the base']] as const).map(([v, n]) => `<option value="${v}" ${(sel.mode ?? 'classic') === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
             <label>Difficulty<select id="diff">${(['easy','normal','hard'] as BotDifficulty[]).map((d) => `<option value="${d}" ${sel.difficulty === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
           </div>
           <details><summary>Match settings</summary>
@@ -232,6 +230,7 @@ function showSelection(): void {
     (o.querySelector('#ef') as HTMLSelectElement).onchange = (e) => (sel.enemyFaction = (e.target as HTMLSelectElement).value as FactionId);
     (o.querySelector('#ec') as HTMLSelectElement).onchange = (e) => (sel.enemyChampion = (e.target as HTMLSelectElement).value as ChampionId);
     (o.querySelector('#diff') as HTMLSelectElement).onchange = (e) => (sel.difficulty = (e.target as HTMLSelectElement).value as BotDifficulty);
+    (o.querySelector('#mode') as HTMLSelectElement).onchange = (e) => (sel.mode = (e.target as HTMLSelectElement).value as Selection['mode']);
     (o.querySelector('#zones') as HTMLInputElement).onchange = (e) => (sel.zones = (e.target as HTMLInputElement).checked);
     (o.querySelector('#seed') as HTMLInputElement).onchange = (e) => (sel.seed = Number((e.target as HTMLInputElement).value) || 0);
     (o.querySelector('#start') as HTMLButtonElement).onclick = () => {
@@ -252,6 +251,8 @@ async function startMatch(): Promise<void> {
   const config: MatchConfig = {
     seed: sel.seed || Math.floor(Math.random() * 1e9),
     manifestZones: !!sel.zones,
+    mode: sel.mode === 'commander' ? 'commander' : sel.mode?.startsWith('duo') ? 'duo' : 'classic',
+    duoRole: sel.mode === 'duo-base' ? 'base' : 'hero',
     players: [
       { faction: sel.faction, champion: sel.champion, isBot: false },
       { faction: sel.enemyFaction, champion: sel.enemyChampion, isBot: true, botDifficulty: sel.difficulty },
@@ -626,7 +627,9 @@ function optionsHtml(): string {
     <div class="wc-h">Camera</div>
     <div class="opt"><span>Pan speed</span><input type="range" min="40" max="250" value="${Math.round(cam.panSpeed * 100)}" data-cam="panSpeed"><span data-cv="panSpeed">${Math.round(cam.panSpeed * 100)}</span></div>
     <div class="opt"><span>Zoom speed</span><input type="range" min="40" max="250" value="${Math.round(cam.zoomSpeed * 100)}" data-cam="zoomSpeed"><span data-cv="zoomSpeed">${Math.round(cam.zoomSpeed * 100)}</span></div>
-    <div class="opt"><span>Screen-edge scrolling</span><input type="checkbox" id="edgePan" ${cam.edgePan ? 'checked' : ''} style="justify-self:start"><span></span></div>`;
+    <div class="opt"><span>Screen-edge scrolling</span><input type="checkbox" id="edgePan" ${cam.edgePan ? 'checked' : ''} style="justify-self:start"><span></span></div>
+    <div class="wc-h">Graphics</div>
+    <div class="opt"><span>Quality</span><select id="quality">${(['auto', 'high', 'low'] as Quality[]).map((q) => `<option value="${q}" ${qualitySetting() === q ? 'selected' : ''}>${{ auto: 'Auto (drops to Low if slow)', high: 'High', low: 'Low (faster)' }[q]}</option>`).join('')}</select><span></span></div>`;
 }
 
 function bindOptions(root: HTMLElement): void {
@@ -637,6 +640,11 @@ function bindOptions(root: HTMLElement): void {
       (root.querySelector(`[data-cv="${k}"]`) as HTMLElement).textContent = inp.value;
     };
   });
+  const quality = root.querySelector('#quality') as HTMLSelectElement | null;
+  if (quality) quality.onchange = () => {
+    setQualitySetting(quality.value as Quality);
+    world?.setLowQuality(quality.value === 'low');
+  };
   const edge = root.querySelector('#edgePan') as HTMLInputElement | null;
   if (edge) edge.onchange = () => setCameraSetting('edgePan', edge.checked);
   root.querySelectorAll<HTMLInputElement>('input[type=range][data-k]').forEach((inp) => {
