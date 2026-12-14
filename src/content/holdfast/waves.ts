@@ -103,8 +103,8 @@ const DPS_PER_VALUE = 0.4;
 /** Per-wave fine tuning of the budget, set from tools/holdfast-wavecheck.ts. (tune) */
 export const WAVE_TUNING: number[] = [
   1, // index 0 unused
-  0.95, 1.02, 1.18, 1.0, 0.86, 0.97, 0.48, 0.95, 1.33, 0.93, // waves 1–10
-  0.98, 1.1, 1.2, 1.0, 1.33, 0.73, 1.02, 0.93, 1.24, 0.64, 1.03, // waves 11–21
+  0.9, 0.98, 1.36, 0.98, 1.0, 1.0, 0.88, 1.19, 1.45, 1.08, // waves 1–10
+  1.27, 1.23, 1.53, 1.33, 1.55, 0.72, 1.13, 1.02, 1.41, 0.84, 1.19, // waves 11–21
 ];
 /** Bosses carry their wave's budget as HP more than damage: a long fight, not a one-shot. */
 const BOSS_HP = 1.2;

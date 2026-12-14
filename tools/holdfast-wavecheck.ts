@@ -1,19 +1,22 @@
 // Holdfast wave calibration: for each wave, the smallest fighter value (built by the bot's planner, gold only)
 // that holds the wave without a leak in most seeds, per faction. Compare with waveValue(n) to tune the waves.
-//   npx vite-node tools/holdfast-wavecheck.ts -- [fromWave=1] [toWave=21] [seeds=4]
+//   npx vite-node tools/holdfast-wavecheck.ts -- [fromWave=1] [toWave=21] [seeds=4] [commander=none|aaren|ruehnar]
+// With a commander, the fighters get its passive and the bot uses its active ability (the waves are tuned without).
 import { HoldfastBot, createHoldfast, stepHoldfast } from '../src/sim/holdfast';
 import { HF } from '../src/sim/holdfast';
 import { queueCommand } from '../src/sim/sim';
 import type { FactionId } from '../src/sim/types';
+import type { HfCommanderId } from '../src/content/holdfast/commanders';
 
 const args = process.argv.slice(2).filter((a) => a !== '--');
 const from = Number(args[0] ?? 1);
 const to = Number(args[1] ?? HF.WAVE_COUNT);
 const seeds = Number(args[2] ?? 4);
+const commander = (args[3] ?? 'none') as HfCommanderId;
 
 /** Leaks when `faction` (player 0) has `value` gold of fighters against wave `wave`. */
 function leaksAt(faction: FactionId, wave: number, value: number, seed: number): number {
-  const s = createHoldfast({ seed, players: [{ faction, isBot: true }, { faction, isBot: true }] });
+  const s = createHoldfast({ seed, players: [{ faction, isBot: true, commander }, { faction, isBot: true, commander: 'none' as HfCommanderId }] });
   const hf = s.hf!;
   hf.wave = wave;
   s.players[0].gold = value;
@@ -27,7 +30,10 @@ function leaksAt(faction: FactionId, wave: number, value: number, seed: number):
   stepHoldfast(s);
   hf.phaseEnd = s.tick; // start the battle now
   const startWave = hf.wave;
-  while (hf.wave === startWave && !s.result && s.tick < 200000) stepHoldfast(s);
+  while (hf.wave === startWave && !s.result && s.tick < 200000) {
+    for (const c of bot.think(s)) queueCommand(s, c); // commander abilities during the battle
+    stepHoldfast(s);
+  }
   return hf.players[0].waveStats.at(-1)?.leaked ?? 99;
 }
 
