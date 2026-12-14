@@ -6,6 +6,8 @@ import type { BotDifficulty, ChampionId, FactionId, MatchConfig, MatchState } fr
 import * as C from '../sim/constants';
 import { audio, type AudioSettings } from './audio';
 import { Game, type MatchSummary } from './game';
+import { cleanCode, hostRoom, joinRoom, type Link, type Room } from './net/link';
+import { BUILD, PROTOCOL, cleanName, escapeHtml, type NetMsg, type Seat } from './net/protocol';
 import { emblemUrl, fmtTime, iconUrl } from './hud';
 
 const crestUrl = (f: string): string => emblemUrl('crest_' + f);
@@ -42,6 +44,10 @@ const sel: Selection = saved ?? { faction: 'karrnath', champion: 'aaren', enemyF
 
 let world: World | null = null;
 let game: Game | null = null;
+/** Set while an online match runs: which player this machine is and both names. */
+let online: { me: number; names: [string, string] } | null = null;
+/** Closes whatever the online lobby has open (a room waiting for a guest, or a connection). */
+let lobbyCleanup: (() => void) | null = null;
 
 const HELP = `
   <b>Goal</b>: destroy the enemy Nexus. Break an outer gate, then the inner gate, to expose it.<br>
@@ -61,6 +67,7 @@ const HELP = `
   <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
   <b>Counters</b> (damage dealt, %):<table class="dmgtab"><tr><th></th><th>Light</th><th>Heavy</th><th>Buildings</th><th>Champion</th></tr>${(['kinetic', 'arcane', 'siege'] as const).map((d) => `<tr><td>${{ kinetic: 'Normal', arcane: 'Magic', siege: 'Siege' }[d]}</td>${(['light', 'heavy', 'structure', 'hero'] as const).map((a) => `<td class="${C.DAMAGE_MULT[d][a] >= 1.1 ? 'hi' : C.DAMAGE_MULT[d][a] <= 0.85 ? 'lo' : ''}">${Math.round(C.DAMAGE_MULT[d][a] * 100)}</td>`).join('')}</tr>`).join('')}</table>Troop tooltips show each unit's matchups, including bonuses like the Clanspear's +30% against heavy armor.<br>
   <b>Camera</b>: WASD, arrows or screen edges to pan (speed and edge scrolling in Options), hold the middle mouse button and drag to grab the map, wheel to zoom toward the cursor, tap Space to centre on your champion or hold it to follow them, Y to lock the camera to your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
+  <b>Online</b>: Play Online with a Friend on the main menu. One player creates a game and sends the 5-letter code (or the invite link); the other joins with it. You each control one side; Enter opens chat. Online matches can't be paused or sped up, and if a player leaves, the computer takes over their side.<br>
   <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left). Talent and blessing choices: click, or Shift+1 / 2 / 3.`;
 
 const TIPS = [
@@ -75,6 +82,8 @@ const TIPS = [
 ];
 
 function teardown(): void {
+  lobbyCleanup?.();
+  lobbyCleanup = null;
   game?.dispose();
   game = null;
   world?.engine.dispose();
@@ -157,7 +166,8 @@ function showMenu(): void {
             Seed <input id="seed" type="number" value="${sel.seed || ''}" placeholder="random" style="width:100px"></div>
           <div class="wc-h">Optional rules</div>
           <label class="ruleOpt" title="From ${fmtTime(C.ZONE_FIRST)}, every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes a plane grows coterminous and a zone opens on the field for ${C.ZONE_DURATION / C.TICK_RATE}s. Its rules apply to both armies inside it."><input type="checkbox" id="zones" ${sel.zones ? 'checked' : ''}> <b>Manifest Zones</b><small>Planar zones open mid-field every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes and change the rules of the fight inside them.</small></label>
-          <div class="startRow"><button class="wc-btn" id="start">Start Game</button></div>
+          <div class="startRow"><button class="wc-btn" id="start">Play vs Computer</button></div>
+          <div class="startRow"><button class="wc-btn online" id="online">Play Online with a Friend</button></div>
           <div class="startRow"><button class="wc-btn alt" id="opts">Options</button><button class="wc-btn alt" id="how">How to Play</button></div>
         </div>
       </div>
@@ -176,6 +186,11 @@ function showMenu(): void {
       audio.ui('ui_confirm');
       void startMatch();
     };
+    (o.querySelector('#online') as HTMLButtonElement).onclick = () => {
+      localStorage.setItem('fa_selection', JSON.stringify(sel));
+      audio.ui('ui_confirm');
+      showOnline();
+    };
     (o.querySelector('#opts') as HTMLButtonElement).onclick = () => showDialog('options');
     (o.querySelector('#how') as HTMLButtonElement).onclick = () => showDialog('help');
     o.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', () => audio.ui('ui_click')));
@@ -185,27 +200,7 @@ function showMenu(): void {
 }
 
 async function startMatch(): Promise<void> {
-  ui.innerHTML = '';
-  const loading = document.createElement('div');
-  loading.className = `overlay bg-loading-${sel.faction}`;
-  const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
-  loading.innerHTML = `<div class="loading"><img class="loadcrest" src="${crestUrl(sel.faction)}" alt=""><div class="title">The Fractured Crossing</div>
-    <div class="subtitle">${FACTIONS[sel.faction].name} · ${CHAMPIONS[sel.champion].name} &nbsp;vs&nbsp; ${FACTIONS[sel.enemyFaction].name} · ${CHAMPIONS[sel.enemyChampion].name}</div>
-    <div class="muted" id="ltext">Loading models…</div><div id="loadingBar"><div></div></div><div class="tip tipplate"><b class="gold">Tip:</b> ${tip}</div></div>`;
-  ui.appendChild(loading);
-
-  teardown();
-  world = new World(canvas);
-  const assets = new AssetLibrary(world.scene);
-  const bar = loading.querySelector('#loadingBar > div') as HTMLElement;
-  await Promise.all([
-    assets.loadAll((done, total, name) => {
-      bar.style.width = `${(100 * done) / total}%`;
-      (loading.querySelector('#ltext') as HTMLElement).textContent = `Loading ${name} (${done}/${total})`;
-    }),
-    audio.load(),
-    world.loadBattlefield(),
-  ]);
+  online = null;
   const config: MatchConfig = {
     seed: sel.seed || Math.floor(Math.random() * 1e9),
     manifestZones: !!sel.zones,
@@ -214,13 +209,362 @@ async function startMatch(): Promise<void> {
       { faction: sel.enemyFaction, champion: sel.enemyChampion, isBot: true, botDifficulty: sel.difficulty },
     ],
   };
-  loading.remove();
-  const w = world;
-  game = new Game(w, assets, ui, config, showEnd, showPauseMenu);
+  const loaded = await loadMatch(config, 0);
+  loaded.loading.remove();
+  launch(loaded.world, loaded.assets, config);
+}
+
+/** Loading screen: build the world and load models and sounds for `config`, seen from player `me`. */
+async function loadMatch(config: MatchConfig, me: number, vsLabel?: string) {
+  ui.innerHTML = '';
+  const mine = config.players[me];
+  const theirs = config.players[1 - me];
+  const loading = document.createElement('div');
+  loading.className = `overlay bg-loading-${mine.faction}`;
+  const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
+  loading.innerHTML = `<div class="loading"><img class="loadcrest" src="${crestUrl(mine.faction)}" alt=""><div class="title">The Fractured Crossing</div>
+    <div class="subtitle">${FACTIONS[mine.faction].name} · ${CHAMPIONS[mine.champion].name} &nbsp;vs&nbsp; ${vsLabel ? escapeHtml(vsLabel) + ' · ' : ''}${FACTIONS[theirs.faction].name} · ${CHAMPIONS[theirs.champion].name}</div>
+    <div class="muted" id="ltext">Loading models…</div><div id="loadingBar"><div></div></div><div class="tip tipplate"><b class="gold">Tip:</b> ${tip}</div></div>`;
+  ui.appendChild(loading);
+
+  teardown();
+  const w = (world = new World(canvas));
+  const assets = new AssetLibrary(w.scene);
+  const bar = loading.querySelector('#loadingBar > div') as HTMLElement;
+  await Promise.all([
+    assets.loadAll((done, total, name) => {
+      bar.style.width = `${(100 * done) / total}%`;
+      (loading.querySelector('#ltext') as HTMLElement).textContent = `Loading ${name} (${done}/${total})`;
+    }),
+    audio.load(),
+    w.loadBattlefield(),
+  ]);
+  return { world: w, assets, loading };
+}
+
+function launch(w: World, assets: AssetLibrary, config: MatchConfig, net?: { link: Link; me: number; names: [string, string] }): Game {
+  const g = (game = new Game(w, assets, ui, config, showEnd, showPauseMenu, net));
   w.engine.runRenderLoop(() => w.scene.render());
   canvas.focus();
-  (window as unknown as { __game: Game; __audio: typeof audio }).__game = game;
+  (window as unknown as { __game: Game; __audio: typeof audio }).__game = g;
   (window as unknown as { __audio: typeof audio }).__audio = audio;
+  return g;
+}
+
+// ── Online lobby ────────────────────────────────────────────────────────────
+
+const myName = (): string => {
+  try {
+    return localStorage.getItem('fa_name') ?? '';
+  } catch {
+    return '';
+  }
+};
+
+/** The public website (GitHub Pages); online play needs a normal browser tab, not an embedded preview. */
+const SITE = 'https://eclipsegs27.github.io/eberron/';
+const embedded = (() => {
+  try {
+    return window.top !== window.self;
+  } catch {
+    return true;
+  }
+})();
+
+function inviteLink(code: string): string {
+  return `${location.origin}${location.pathname}#join-${code}`;
+}
+
+function seatRow(seat: Seat | null, label: string, color: string): string {
+  if (!seat) return `<tr><td><i class="dot" style="background:${color}"></i><span class="muted">${label}</span></td><td class="muted">waiting…</td><td></td></tr>`;
+  return `<tr><td><i class="dot" style="background:${color}"></i><b>${escapeHtml(seat.name)}</b> <span class="muted">${label}</span></td><td>${FACTIONS[seat.faction].name}</td><td>${CHAMPIONS[seat.champion].name}</td></tr>`;
+}
+
+/**
+ * Play with a friend: one player creates a game and sends the code (or invite link), the other joins with it.
+ * The browsers then connect directly (see net/link.ts); the host starts the match.
+ */
+function showOnline(joinCode = ''): void {
+  lobbyCleanup?.();
+  lobbyCleanup = null;
+  ui.innerHTML = '';
+  audio.setPlaylist(['menu']);
+  type Phase = 'choose' | 'creating' | 'hosting' | 'joining' | 'room';
+  let phase: Phase = 'choose';
+  let role: 'host' | 'guest' | null = null;
+  let code = cleanCode(joinCode);
+  let status = '';
+  let statusBad = false;
+  let room: Room | null = null;
+  let link: Link | null = null;
+  let other: Seat | null = null;
+  let zones = !!sel.zones;
+  let name = myName();
+  const seat = (): Seat => ({ name: cleanName(name), faction: sel.faction, champion: sel.champion });
+  const say = (text: string, bad = false) => {
+    status = text;
+    statusBad = bad;
+  };
+
+  const closeAll = () => {
+    if (link?.open) {
+      link.send({ k: 'leave' });
+      const l = link;
+      setTimeout(() => l.close('closed'), 150);
+    }
+    room?.close();
+    link = null;
+    room = null;
+    other = null;
+  };
+  lobbyCleanup = closeAll;
+
+  const backToChoose = (msg: string, bad = true) => {
+    closeAll();
+    phase = 'choose';
+    role = null;
+    say(msg, bad);
+    render();
+  };
+
+  const listen = (l: Link) => {
+    l.onClose = () => {
+      if (link !== l) return;
+      link = null;
+      backToChoose(role === 'host' ? `${other ? escapeHtml(other.name) : 'Your friend'} left the game.` : 'The host closed the game.');
+    };
+    l.onMessage = (m: NetMsg) => {
+      if (link !== l) return;
+      switch (m.k) {
+        case 'hello':
+          if (role !== 'host') return;
+          if (m.protocol !== PROTOCOL || m.build !== BUILD) {
+            l.send({ k: 'reject', reason: 'You are running a different version of the game. Both players should reload the page (Ctrl+F5) and try again.' });
+            setTimeout(() => l.close('closed'), 300);
+            return;
+          }
+          other = { ...m.seat, name: cleanName(m.seat?.name) };
+          phase = 'room';
+          say(`${escapeHtml(other.name)} joined. Press Start Match when you are both ready.`, false);
+          audio.ui('level_up', 0.6);
+          l.send({ k: 'room', host: seat(), zones });
+          render();
+          break;
+        case 'seat':
+          other = { ...m.seat, name: cleanName(m.seat?.name) };
+          render();
+          break;
+        case 'room':
+          if (role !== 'guest') return;
+          other = { ...m.host, name: cleanName(m.host?.name) };
+          zones = !!m.zones;
+          if (phase !== 'room') audio.ui('level_up', 0.6);
+          phase = 'room';
+          say(`Connected to ${escapeHtml(other.name)}. Waiting for them to start the match…`, false);
+          render();
+          break;
+        case 'reject':
+          backToChoose(escapeHtml(String(m.reason)));
+          break;
+        case 'start':
+          if (role !== 'guest' || !other) return;
+          lobbyCleanup = null;
+          void startOnline(m.config, l, 1, [cleanName(m.names[0]), cleanName(m.names[1])]);
+          break;
+        default:
+          break;
+      }
+    };
+  };
+
+  const create = async () => {
+    name = (o.querySelector('#oname') as HTMLInputElement).value;
+    phase = 'creating';
+    role = 'host';
+    say('Creating a game…', false);
+    render();
+    try {
+      const r = await hostRoom();
+      if (phase !== 'creating') return r.close();
+      room = r;
+      code = r.code;
+      phase = 'hosting';
+      say('Send the code or the invite link to your friend. This page must stay open.', false);
+      render();
+      const l = await r.guest;
+      if (room !== r) return l.close('closed');
+      link = l;
+      listen(l);
+    } catch (err) {
+      backToChoose((err as Error).message);
+    }
+  };
+
+  const join = async () => {
+    name = (o.querySelector('#oname') as HTMLInputElement).value;
+    code = cleanCode((o.querySelector('#ocode') as HTMLInputElement).value);
+    if (code.length !== 5) {
+      say('Enter the 5-character code your friend sent you.', true);
+      return render();
+    }
+    phase = 'joining';
+    role = 'guest';
+    say(`Connecting to game ${code}…`, false);
+    render();
+    try {
+      const l = await joinRoom(code);
+      if (phase !== 'joining') return l.close('closed');
+      link = l;
+      listen(l);
+      l.send({ k: 'hello', protocol: PROTOCOL, build: BUILD, seat: seat() });
+    } catch (err) {
+      backToChoose((err as Error).message);
+    }
+  };
+
+  const start = () => {
+    if (role !== 'host' || !link || !other) return;
+    const names: [string, string] = [seat().name, other.name];
+    const config: MatchConfig = {
+      seed: Math.floor(Math.random() * 1e9),
+      manifestZones: zones,
+      players: [
+        { faction: sel.faction, champion: sel.champion, isBot: false },
+        { faction: other.faction, champion: other.champion, isBot: false },
+      ],
+    };
+    link.send({ k: 'start', config, names });
+    lobbyCleanup = null;
+    void startOnline(config, link, 0, names);
+  };
+
+  /** Name, faction or champion changed: tell the other player. */
+  const seatChanged = () => {
+    try {
+      localStorage.setItem('fa_name', name);
+      localStorage.setItem('fa_selection', JSON.stringify(sel));
+    } catch {
+      /* private mode */
+    }
+    if (!link) return;
+    if (role === 'host') link.send({ k: 'room', host: seat(), zones });
+    else link.send({ k: 'seat', seat: seat() });
+  };
+
+  const o = document.createElement('div');
+  o.className = 'overlay bg-menu';
+  const render = () => {
+    const busy = phase === 'creating' || phase === 'joining';
+    const right =
+      phase === 'choose' || busy
+        ? `<div class="wc-h">Create a game</div>
+           <p class="muted">You get a code to send to your friend.</p>
+           <div class="startRow"><button class="wc-btn" id="create" ${busy ? 'disabled' : ''}>Create Game</button></div>
+           <div class="wc-h" style="margin-top:18px">Join a friend's game</div>
+           <div class="joinRow"><input id="ocode" maxlength="5" placeholder="CODE" value="${code}" autocomplete="off" spellcheck="false"><button class="wc-btn" id="join" ${busy ? 'disabled' : ''}>Join</button></div>`
+        : phase === 'hosting'
+          ? `<div class="wc-h">Your game code</div>
+             <div class="roomcode" id="roomcode">${code}</div>
+             <div class="startRow"><button class="wc-btn alt" id="copy">Copy Invite Link</button></div>
+             <p class="muted waitline">Waiting for your friend to join…</p>`
+          : `<div class="wc-h">Players</div>
+             <table class="slots"><tr><th>Player</th><th>Faction</th><th>Champion</th></tr>
+               ${role === 'host' ? seatRow(seat(), '(you, host)', 'var(--ally)') + seatRow(other, '', 'var(--enemy)') : seatRow(other, '(host)', 'var(--enemy)') + seatRow(seat(), '(you)', 'var(--ally)')}
+             </table>
+             <label class="ruleOpt"><input type="checkbox" id="ozones" ${zones ? 'checked' : ''} ${role === 'host' ? '' : 'disabled'}> <b>Manifest Zones</b><small>${role === 'host' ? 'Optional rule: planar zones open mid-field.' : 'The host chooses the rules.'}</small></label>
+             ${role === 'host' ? '<div class="startRow"><button class="wc-btn" id="ostart">Start Match</button></div>' : '<p class="muted waitline">Waiting for the host to start…</p>'}`;
+    o.innerHTML = `<div class="card wc-frame">
+      <div class="title">Play with a Friend</div>
+      <div class="subtitle">Your browsers connect directly to each other. You play one side each; the host starts the match.</div>
+      ${embedded ? `<p class="netstatus bad">Online play may not work inside an embedded preview, which blocks direct browser connections. If it fails, open the game at <a href="${SITE}" target="_blank" rel="noopener">${SITE}</a>.</p>` : ''}
+      <div class="lobby">
+        <div>
+          <div class="wc-h">Your name</div>
+          <input id="oname" class="nameInput" maxlength="18" placeholder="Your name" value="${escapeHtml(name)}" autocomplete="off">
+          <div class="wc-h">Your faction</div><div class="choiceRow">${(['karrnath', 'talenta'] as FactionId[]).map((f) => factionCard(f, sel.faction === f)).join('')}</div>
+          <div class="wc-h">Your champion</div><div class="choiceRow">${(['aaren', 'ruehnar'] as ChampionId[]).map((c) => championCard(c, sel.champion === c)).join('')}</div>
+        </div>
+        <div class="mapcard">
+          ${right}
+          ${status ? `<p class="netstatus ${statusBad ? 'bad' : ''}">${status}</p>` : ''}
+          <div class="startRow"><button class="wc-btn alt" id="oback">${phase === 'choose' ? 'Back' : 'Leave'}</button></div>
+        </div>
+      </div>
+    </div>`;
+    const nameIn = o.querySelector('#oname') as HTMLInputElement;
+    nameIn.oninput = () => (name = nameIn.value);
+    nameIn.onchange = seatChanged;
+    o.querySelectorAll<HTMLElement>('[data-faction]').forEach((el) => (el.onclick = () => { sel.faction = el.dataset.faction as FactionId; audio.ui('ui_select'); seatChanged(); render(); }));
+    o.querySelectorAll<HTMLElement>('[data-champion]').forEach((el) => (el.onclick = () => { sel.champion = el.dataset.champion as ChampionId; audio.ui('ui_select'); seatChanged(); render(); }));
+    (o.querySelector('#create') as HTMLButtonElement | null)?.addEventListener('click', () => void create());
+    (o.querySelector('#join') as HTMLButtonElement | null)?.addEventListener('click', () => void join());
+    const codeIn = o.querySelector('#ocode') as HTMLInputElement | null;
+    if (codeIn) {
+      codeIn.oninput = () => (codeIn.value = cleanCode(codeIn.value));
+      codeIn.onkeydown = (e) => {
+        if (e.key === 'Enter') void join();
+      };
+    }
+    (o.querySelector('#copy') as HTMLButtonElement | null)?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
+      try {
+        await navigator.clipboard.writeText(inviteLink(code));
+        btn.textContent = 'Link Copied!';
+      } catch {
+        btn.textContent = inviteLink(code);
+      }
+    });
+    (o.querySelector('#ozones') as HTMLInputElement | null)?.addEventListener('change', (e) => {
+      zones = (e.target as HTMLInputElement).checked;
+      sel.zones = zones;
+      seatChanged();
+    });
+    (o.querySelector('#ostart') as HTMLButtonElement | null)?.addEventListener('click', () => {
+      audio.ui('ui_confirm');
+      start();
+    });
+    (o.querySelector('#oback') as HTMLButtonElement).onclick = () => {
+      if (phase === 'choose') {
+        lobbyCleanup = null;
+        closeAll();
+        history.replaceState(null, '', location.pathname + location.search);
+        showMenu();
+      } else backToChoose('', false);
+    };
+    o.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', () => audio.ui('ui_click')));
+  };
+  render();
+  ui.appendChild(o);
+  if (code.length === 5) setTimeout(() => (o.querySelector('#join') as HTMLButtonElement | null)?.focus(), 50);
+}
+
+/** Load the match, wait until the other player has loaded too, then play. */
+async function startOnline(config: MatchConfig, link: Link, me: number, names: [string, string]): Promise<void> {
+  let theyLoaded = false;
+  let gone = false;
+  const early: NetMsg[] = []; // turns that arrive before our Game exists
+  link.onMessage = (m) => {
+    if (m.k === 'loaded') theyLoaded = true;
+    else if (m.k === 'leave') link.close('leave');
+    else early.push(m);
+  };
+  link.onClose = () => (gone = true);
+  const loaded = await loadMatch(config, me, names[1 - me]);
+  const text = loaded.loading.querySelector('#ltext') as HTMLElement;
+  link.send({ k: 'loaded' });
+  while (!theyLoaded && !gone) {
+    text.textContent = `Waiting for ${names[1 - me]} to finish loading…`;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (gone) {
+    teardown();
+    showOnline();
+    return;
+  }
+  loaded.loading.remove();
+  online = { me, names };
+  launch(loaded.world, loaded.assets, config, { link, me, names });
+  for (const m of early) link.onMessage(m);
 }
 
 function optionsHtml(): string {
@@ -317,13 +661,13 @@ function showPauseMenu(tab: 'menu' | 'help' = 'menu'): void {
   const render = () => {
     const body =
       cur === 'menu'
-        ? `<div class="menu-col"><button class="wc-btn" id="resume">Return to Game</button><button class="wc-btn alt" data-tab="help">Help</button><button class="wc-btn alt" data-tab="options">Options</button><button class="wc-btn alt" id="restart">Restart</button><button class="wc-btn alt" id="quit">End Game</button></div>`
+        ? `<div class="menu-col"><button class="wc-btn" id="resume">Return to Game</button><button class="wc-btn alt" data-tab="help">Help</button><button class="wc-btn alt" data-tab="options">Options</button>${online ? '' : '<button class="wc-btn alt" id="restart">Restart</button>'}<button class="wc-btn alt" id="quit">${online ? 'Leave Match' : 'End Game'}</button></div>`
         : cur === 'help'
           ? `<div class="help">${HELP}</div>`
           : cur === 'options'
             ? optionsHtml()
             : CREDITS;
-    o.innerHTML = `<div class="card wc-frame" style="max-width:${cur === 'menu' ? 420 : 760}px"><div class="title" style="font-size:28px">Game Paused</div>
+    o.innerHTML = `<div class="card wc-frame" style="max-width:${cur === 'menu' ? 420 : 760}px"><div class="title" style="font-size:28px">${online ? 'Game Menu' : 'Game Paused'}</div>${online ? '<div class="subtitle">Online match: the game keeps running while this menu is open.</div>' : ''}
       <div class="tabs">${(['menu', 'help', 'options', 'credits'] as const).map((t) => `<button data-tab="${t}" class="${cur === t ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
       <div style="margin:10px 0">${body}</div>
       ${cur !== 'menu' ? '<div class="startRow"><button class="wc-btn" id="resume">Return to Game</button></div>' : ''}</div>`;
@@ -336,6 +680,7 @@ function showPauseMenu(tab: 'menu' | 'help' = 'menu'): void {
     (o.querySelector('#quit') as HTMLButtonElement | null)?.addEventListener('click', () => {
       window.removeEventListener('keydown', onKey, true);
       teardown();
+      online = null;
       showMenu();
     });
     bindOptions(o);
@@ -348,7 +693,8 @@ function showPauseMenu(tab: 'menu' | 'help' = 'menu'): void {
 function showEnd(summary: MatchSummary): void {
   const s = summary.state;
   const r = s.result!;
-  const won = r.winner === s.players[0].team;
+  const me = online?.me ?? 0;
+  const won = r.winner === s.players[me].team;
   const reasons: Record<string, string> = {
     nexus_destroyed: 'Nexus destroyed',
     time_nexus_hp: 'Time limit: higher Nexus HP',
@@ -385,21 +731,28 @@ function showEnd(summary: MatchSummary): void {
   o.innerHTML = `<div class="card wc-frame" style="max-width:660px">
     <div class="banner banner-${outcome}" style="color:${color}">${r.winner === -1 ? 'Draw' : won ? 'Victory!' : 'Defeat'}</div>
     <div class="subtitle">${reasons[r.reason] ?? r.reason} · ${fmtTime(r.tick)} · seed ${s.seed}</div>
-    ${endTips(s, won)}
-    <table class="stats"><tr><th></th><th>You</th><th>Computer</th></tr>${rows.map(([n, f, hi]) => `<tr><td>${n}</td>${cell(f, 0, hi)}${cell(f, 1, hi)}</tr>`).join('')}</table>
-    <div class="startRow"><button class="wc-btn" id="again">Rematch</button><button class="wc-btn alt" id="menu">Main Menu</button></div></div>`;
+    ${endTips(s, won, me)}
+    <table class="stats"><tr><th></th><th>You</th><th>${online ? escapeHtml(online.names[1 - me]) : 'Computer'}</th></tr>${rows.map(([n, f, hi]) => `<tr><td>${n}</td>${cell(f, me, hi)}${cell(f, 1 - me, hi)}</tr>`).join('')}</table>
+    <div class="startRow">${online ? '<button class="wc-btn" id="again">Play Online Again</button>' : '<button class="wc-btn" id="again">Rematch</button>'}<button class="wc-btn alt" id="menu">Main Menu</button></div></div>`;
   ui.appendChild(o);
-  (o.querySelector('#again') as HTMLButtonElement).onclick = () => void startMatch();
+  (o.querySelector('#again') as HTMLButtonElement).onclick = () => {
+    if (online) {
+      teardown();
+      online = null;
+      showOnline();
+    } else void startMatch();
+  };
   (o.querySelector('#menu') as HTMLButtonElement).onclick = () => {
     teardown();
+    online = null;
     showMenu();
   };
 }
 
 /** Two or three plain-language pointers drawn from the player's match stats (shown mostly after a loss). */
-function endTips(s: MatchState, won: boolean): string {
-  const me = s.players[0];
-  const foe = s.players[1];
+function endTips(s: MatchState, won: boolean, meIdx = 0): string {
+  const me = s.players[meIdx];
+  const foe = s.players[1 - meIdx];
   const st = me.stats;
   const tips: string[] = [];
   const unspent = st.goldEarned - st.goldSpent;
@@ -407,9 +760,9 @@ function endTips(s: MatchState, won: boolean): string {
   const income = me.buildings.filter((b) => BUILDINGS[b.defId].kind === 'income').length;
   const deaths = s.entityById.get(me.championEntity)!.champ!.deaths;
   if (prod < 3) tips.push('Build more troop structures early: every one adds soldiers to <i>every</i> wave.');
-  if (unspent > 600) tips.push(`You finished with ${Math.round(unspent)} gold unspent. Gold in the bank does nothing: spend it as it arrives (Armory research A / D once your army is near the population cap).`);
-  if (s.tick > C.sec(420) && me.armory.weapons + me.armory.armor === 0) tips.push('Research Weapons (A) and Armor (D): every level makes your whole army stronger.');
-  if (st.unitsSpawned < foe.stats.unitsSpawned * 0.75) tips.push(`The computer sent ${foe.stats.unitsSpawned} troops to your ${st.unitsSpawned}. Out-produce it with more buildings and upgrades.`);
+  if (unspent > 600) tips.push(`You finished with ${Math.round(unspent)} gold unspent. Gold in the bank does nothing: spend it as it arrives (Armory research F / V once your army is near the population cap).`);
+  if (s.tick > C.sec(420) && me.armory.weapons + me.armory.armor === 0) tips.push('Research Weapons (F) and Armor (V): every level makes your whole army stronger.');
+  if (st.unitsSpawned < foe.stats.unitsSpawned * 0.75) tips.push(`${online ? 'Your opponent' : 'The computer'} sent ${foe.stats.unitsSpawned} troops to your ${st.unitsSpawned}. Out-produce them with more buildings and upgrades.`);
   if (me.tier < 3 && s.tick > C.sec(480)) tips.push('Unlock higher tiers (T) for stronger troops; Tier III also opens your Keystone.');
   if (income === 0 && s.tick > C.sec(180)) tips.push('An income structure pays for itself in a few minutes when built early.');
   if (deaths >= 4) tips.push(`Your champion fell ${deaths} times. Retreat when low on health, and stay out of tower range.`);
@@ -418,4 +771,6 @@ function endTips(s: MatchState, won: boolean): string {
   return `<div class="endtips"><div class="wc-h">${won ? 'To win faster' : 'Next time'}</div><ul>${tips.slice(0, 3).map((t) => `<li>${t}</li>`).join('')}</ul></div>`;
 }
 
-showMenu();
+const invite = /^#join-([A-Za-z0-9]{5})$/.exec(location.hash);
+if (invite) showOnline(invite[1]);
+else showMenu();

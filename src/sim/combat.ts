@@ -4,6 +4,7 @@ import * as C from './constants';
 import { planeMod } from './manifest';
 import { LANE_HALF_WIDTH } from './map';
 import type { DamageType, Entity, MatchState, Status, Team } from './types';
+import * as D from './dmath';
 
 // ── Statuses ────────────────────────────────────────────────────────────────
 
@@ -99,9 +100,9 @@ export function edgeDistance(a: Entity, b: Entity): number {
   if (b.structureType === 'gate') {
     const dy = Math.max(0, Math.abs(a.y - b.y) - LANE_HALF_WIDTH);
     const dx = Math.abs(a.x - b.x);
-    return Math.hypot(dx, dy) - 0.7 - a.radius;
+    return D.hypot(dx, dy) - 0.7 - a.radius;
   }
-  return Math.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
+  return D.hypot(a.x - b.x, a.y - b.y) - a.radius - b.radius;
 }
 
 export function isGateUp(state: MatchState, team: Team, lane: number, order: number): boolean {

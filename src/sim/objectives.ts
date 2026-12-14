@@ -2,6 +2,7 @@
 import * as C from './constants';
 import { ANCHOR_POS } from './map';
 import type { AnchorChoice, Entity, MatchState, Team } from './types';
+import * as D from './dmath';
 
 export function updateAnchors(state: MatchState): void {
   if (state.tick >= state.nextAnchorTick) {
@@ -27,7 +28,7 @@ export function updateAnchors(state: MatchState): void {
     const present: [Entity[], Entity[]] = [[], []];
     for (const p of state.players) {
       const e = state.entityById.get(p.championEntity);
-      if (e && e.alive && Math.hypot(e.x - a.x, e.y - a.y) <= a.radius) present[e.team].push(e);
+      if (e && e.alive && D.hypot(e.x - a.x, e.y - a.y) <= a.radius) present[e.team].push(e);
     }
     const teams = ([0, 1] as Team[]).filter((t) => present[t].length > 0);
     if (teams.length !== 1) {

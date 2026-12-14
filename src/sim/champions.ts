@@ -7,6 +7,7 @@ import { BASE_LINE, CHAMPION_SPAWN, LANE_Y, clampToMap, inBase } from './map';
 import type { SpatialHash } from './spatial';
 import { spawnUnit } from './state';
 import type { Entity, Lane, MatchState, Team, Vec2 } from './types';
+import * as D from './dmath';
 
 export function abilityPower(e: Entity): number {
   return 1 + 0.03 * (e.champ!.level - 1);
@@ -53,12 +54,12 @@ function clampChampion(state: MatchState, e: Entity): void {
 function moveChampion(state: MatchState, e: Entity, gx: number, gy: number): boolean {
   const dx = gx - e.x;
   const dy = gy - e.y;
-  const dist = Math.hypot(dx, dy);
+  const dist = D.hypot(dx, dy);
   if (dist < 0.1) return true;
   const step = Math.min(dist, e.speed * moveSpeedMult(state, e) * C.DT);
   e.x += (dx / dist) * step;
   e.y += (dy / dist) * step;
-  e.facing = Math.atan2(dy, dx);
+  e.facing = D.atan2(dy, dx);
   e.moving = true;
   return dist - step < 0.1;
 }
@@ -69,7 +70,7 @@ function nearestEnemy(state: MatchState, hash: SpatialHash, e: Entity, x: number
   hash.query(x, y, r, (o) => {
     if (o.team === e.team || !canTarget(state, e, o)) return;
     if (o.kind === 'structure' && !allowStructures) return;
-    const d = Math.hypot(o.x - x, o.y - y) - o.radius + (o.kind === 'structure' ? 3 : 0);
+    const d = D.hypot(o.x - x, o.y - y) - o.radius + (o.kind === 'structure' ? 3 : 0);
     if (d < bestD) {
       bestD = d;
       best = o;
@@ -132,14 +133,14 @@ export function updateChampion(state: MatchState, hash: SpatialHash, e: Entity):
     // Idle: auto-attack nearby enemies, leashed to where the champion stopped.
     const reach = Math.max(e.range, 3) + 1.5;
     let t = state.entityById.get(e.targetId);
-    if (!t || !canTarget(state, e, t) || Math.hypot(t.x - ch.idleX, t.y - ch.idleY) > reach + 2) {
+    if (!t || !canTarget(state, e, t) || D.hypot(t.x - ch.idleX, t.y - ch.idleY) > reach + 2) {
       t = nearestEnemy(state, hash, e, e.x, e.y, reach, true) ?? undefined;
       e.targetId = t ? t.id : -1;
     }
     if (t) {
       if (edgeDistance(e, t) <= e.range) basicAttack(state, hash, e, t);
       else moveChampion(state, e, t.x, t.y);
-    } else if (Math.hypot(e.x - ch.idleX, e.y - ch.idleY) > 0.5) {
+    } else if (D.hypot(e.x - ch.idleX, e.y - ch.idleY) > 0.5) {
       moveChampion(state, e, ch.idleX, ch.idleY);
     }
   }
@@ -172,7 +173,7 @@ function respawn(state: MatchState, e: Entity): void {
 }
 
 function basicAttack(state: MatchState, hash: SpatialHash, e: Entity, t: Entity): void {
-  e.facing = Math.atan2(t.y - e.y, t.x - e.x);
+  e.facing = D.atan2(t.y - e.y, t.x - e.x);
   if (e.attackCd > 0) return;
   const ch = e.champ!;
   const def = CHAMPIONS[ch.defId];
@@ -214,13 +215,13 @@ function updateGriffon(state: MatchState, e: Entity): void {
     ty = g.diveY;
     speed = 22;
   } else {
-    tx = e.x - Math.cos(e.facing) * 1.4 + Math.sin(e.facing) * 0.9;
-    ty = e.y - Math.sin(e.facing) * 1.4 - Math.cos(e.facing) * 0.9;
-    speed = Math.max(6, Math.hypot(tx - g.x, ty - g.y) * 3);
+    tx = e.x - D.cos(e.facing) * 1.4 + D.sin(e.facing) * 0.9;
+    ty = e.y - D.sin(e.facing) * 1.4 - D.cos(e.facing) * 0.9;
+    speed = Math.max(6, D.hypot(tx - g.x, ty - g.y) * 3);
   }
   const dx = tx - g.x;
   const dy = ty - g.y;
-  const d = Math.hypot(dx, dy);
+  const d = D.hypot(dx, dy);
   if (d > 0.01) {
     const step = Math.min(d, speed * C.DT);
     g.x += (dx / d) * step;
@@ -273,7 +274,7 @@ export function castAbility(state: MatchState, hash: SpatialHash, e: Entity, slo
   if (ab.targeting === 'point' || ab.targeting === 'direction') {
     const dx = x - e.x;
     const dy = y - e.y;
-    const d = Math.hypot(dx, dy);
+    const d = D.hypot(dx, dy);
     const range = ab.targeting === 'point' ? ab.range : Math.max(d, 0.01);
     if (d > range && d > 0) {
       px = e.x + (dx / d) * range;
@@ -287,7 +288,7 @@ export function castAbility(state: MatchState, hash: SpatialHash, e: Entity, slo
   let ally: Entity = e;
   if (ab.targeting === 'ally') {
     const t = state.entityById.get(targetId);
-    if (t && t.alive && t.team === e.team && t.kind !== 'structure' && Math.hypot(t.x - e.x, t.y - e.y) <= ab.range + t.radius + 0.5) ally = t;
+    if (t && t.alive && t.team === e.team && t.kind !== 'structure' && D.hypot(t.x - e.x, t.y - e.y) <= ab.range + t.radius + 0.5) ally = t;
   }
 
   const ap = abilityPower(e);
@@ -319,7 +320,7 @@ export function castAbility(state: MatchState, hash: SpatialHash, e: Entity, slo
   const tx = ab.targeting === 'ally' ? ally.x : px;
   const ty = ab.targeting === 'ally' ? ally.y : py;
   state.events.push({ t: 'cast', id: e.id, slot, ability: ab.id, x: e.x, y: e.y, tx, ty });
-  if (ab.targeting !== 'none') e.facing = Math.atan2(ty - e.y, tx - e.x) || e.facing;
+  if (ab.targeting !== 'none') e.facing = D.atan2(ty - e.y, tx - e.x) || e.facing;
   return null;
 }
 
@@ -356,7 +357,7 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
       if (ch.talents[1] === 1) {
         // Drone Swarm: two more drones peel off to the most injured allies near the target.
         const extra = state.entities
-          .filter((o) => o.alive && o !== ally && o.team === e.team && o.kind !== 'structure' && o.hp < o.maxHp && Math.hypot(o.x - ally.x, o.y - ally.y) <= 4)
+          .filter((o) => o.alive && o !== ally && o.team === e.team && o.kind !== 'structure' && o.hp < o.maxHp && D.hypot(o.x - ally.x, o.y - ally.y) <= 4)
           .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)
           .slice(0, 2);
         for (const o of extra) {
@@ -381,10 +382,10 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
 function inCone(e: Entity, o: Entity, dir: number, range: number, half: number): boolean {
   const dx = o.x - e.x;
   const dy = o.y - e.y;
-  const d = Math.hypot(dx, dy);
+  const d = D.hypot(dx, dy);
   if (d - o.radius > range) return false;
   if (d < 0.5) return true;
-  let a = Math.atan2(dy, dx) - dir;
+  let a = D.atan2(dy, dx) - dir;
   while (a > Math.PI) a -= 2 * Math.PI;
   while (a < -Math.PI) a += 2 * Math.PI;
   return Math.abs(a) <= half;
@@ -394,7 +395,7 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
   const ch = e.champ!;
   switch (slot) {
     case 0: {
-      const dir = Math.atan2(y - e.y, x - e.x);
+      const dir = D.atan2(y - e.y, x - e.x);
       if (spearActive(state, e)) {
         const range = 3;
         const half = (80 * Math.PI) / 180;
@@ -420,8 +421,8 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
         state.events.push({ t: 'cone', x: e.x, y: e.y, dir, range, halfAngle: half, kind: 'lores_refrain', team: e.team });
         if (ch.talents[0] === 0) {
           // Echoing Verse: the song rebounds where the cone ends.
-          const ex = e.x + Math.cos(dir) * (range - 2);
-          const ey = e.y + Math.sin(dir) * (range - 2);
+          const ex = e.x + D.cos(dir) * (range - 2);
+          const ey = e.y + D.sin(dir) * (range - 2);
           const delay = C.sec(0.8);
           state.delayed.push({
             id: state.nextId++, at: state.tick + delay, team: e.team, sourceId: e.id, owner: e.owner, x: ex, y: ey, radius: 2.6,
@@ -439,7 +440,7 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
         // Rallying Ballad: the whole group around the target.
         hash.query(ally.x, ally.y, 3.5, (o) => {
           if (o === ally || o.team !== e.team || o.kind === 'structure' || !o.alive) return;
-          if (Math.hypot(o.x - ally.x, o.y - ally.y) > 3.5) return;
+          if (D.hypot(o.x - ally.x, o.y - ally.y) > 3.5) return;
           heal(state, o, 115 * 0.6 * ap, e.owner);
           o.statuses = o.statuses.filter((s) => !s.slow);
         });
@@ -500,7 +501,7 @@ export function updateZones(state: MatchState, hash: SpatialHash): void {
       const src = state.entityById.get(z.sourceId) ?? null;
       const foes: Entity[] = [];
       hash.query(z.x, z.y, z.radius, (o) => {
-        if (o.team === z.team || o.kind === 'structure' || !o.alive || Math.hypot(o.x - z.x, o.y - z.y) > z.radius) return;
+        if (o.team === z.team || o.kind === 'structure' || !o.alive || D.hypot(o.x - z.x, o.y - z.y) > z.radius) return;
         foes.push(o);
       });
       for (const o of foes) {
@@ -510,7 +511,7 @@ export function updateZones(state: MatchState, hash: SpatialHash): void {
     }
     hash.query(z.x, z.y, z.radius, (o) => {
       if (o.team !== z.team || o.kind === 'structure' || !o.alive) return;
-      if (Math.hypot(o.x - z.x, o.y - z.y) > z.radius) return;
+      if (D.hypot(o.x - z.x, o.y - z.y) > z.radius) return;
       switch (z.kind) {
         case 'shield_projector':
           if (!z.touched.includes(o.id)) {

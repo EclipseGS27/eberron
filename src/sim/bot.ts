@@ -9,6 +9,7 @@ import { BUILD_COLS, BUILD_ROWS, CELL, CHAMPION_SPAWN, GATE_X, GRID_ORIGIN, LANE
 const BOT_MAX_BUILDINGS = 10;
 import { Rng } from './rng';
 import type { BotDifficulty, Command, Entity, Lane, MatchState, Player, Team } from './types';
+import * as D from './dmath';
 
 interface DifficultyProfile {
   econEvery: number;
@@ -132,7 +133,7 @@ export class Bot {
       for (let x = 0; x < BUILD_COLS - 1; x++) {
         // even cells only, so the bot's buildings sit in tidy rows
         if (x % 2 || y % 2 || !canPlace(p, id, x, y)) continue;
-        const d = Math.hypot(o.x + (x + 1) * CELL - fx, o.y + (y + 1) * CELL - fy);
+        const d = D.hypot(o.x + (x + 1) * CELL - fx, o.y + (y + 1) * CELL - fy);
         if (d < bestD) {
           bestD = d;
           best = { x, y };
@@ -201,7 +202,7 @@ export class Bot {
       let engaged = false;
       for (const o of state.entities) {
         if (!o.alive || o.kind !== 'unit') continue;
-        const d = Math.hypot(o.x - e.x, o.y - e.y);
+        const d = D.hypot(o.x - e.x, o.y - e.y);
         if (d > KEYSTONES[p.faction].radius) continue;
         if (wantAllies ? o.team === p.team : o.team !== p.team) n++;
         else engaged = true;
@@ -240,7 +241,7 @@ export class Bot {
 
     if (this.retreating) {
       const home = CHAMPION_SPAWN[e.team];
-      if (!inBase(e.team, e.x) || Math.hypot(e.x - home.x, e.y - home.y) > 6) this.moveTo(out, home.x, home.y);
+      if (!inBase(e.team, e.x) || D.hypot(e.x - home.x, e.y - home.y) > 6) this.moveTo(out, home.x, home.y);
       return;
     }
 
@@ -263,12 +264,12 @@ export class Bot {
 
     const lane = this.championLane(state, e);
     const spot = this.frontPosition(state, e.team, lane);
-    if (Math.hypot(spot.x - e.x, spot.y - e.y) > 2.5) this.moveTo(out, spot.x, spot.y);
+    if (D.hypot(spot.x - e.x, spot.y - e.y) > 2.5) this.moveTo(out, spot.x, spot.y);
     else if (e.champ!.order.type === 'move') out.push({ type: 'stop', player: me });
   }
 
   private moveTo(out: Command[], x: number, y: number): void {
-    if (Math.hypot(x - this.lastMove.x, y - this.lastMove.y) < 1.5 && this.rng.next() < 0.8) return;
+    if (D.hypot(x - this.lastMove.x, y - this.lastMove.y) < 1.5 && this.rng.next() < 0.8) return;
     this.lastMove = { x, y };
     out.push({ type: 'move', player: this.player, x, y, queue: false });
   }
@@ -278,7 +279,7 @@ export class Bot {
     for (const o of state.entities) {
       if (!o.alive || o === e || o.kind === 'structure') continue;
       if (allies ? o.team !== e.team : o.team === e.team || !canTarget(state, e, o)) continue;
-      if (Math.hypot(o.x - e.x, o.y - e.y) <= r) res.push(o);
+      if (D.hypot(o.x - e.x, o.y - e.y) <= r) res.push(o);
     }
     return res;
   }
@@ -312,7 +313,7 @@ export class Bot {
       y: list.reduce((a, o) => a + o.y, 0) / list.length,
     });
     const injured = [e, ...allies]
-      .filter((o) => o.hp / o.maxHp < (o.kind === 'champion' ? 0.7 : 0.55) && Math.hypot(o.x - e.x, o.y - e.y) <= 7)
+      .filter((o) => o.hp / o.maxHp < (o.kind === 'champion' ? 0.7 : 0.55) && D.hypot(o.x - e.x, o.y - e.y) <= 7)
       .sort((a, b) => (a.kind === 'champion' ? -1 : 0) - (b.kind === 'champion' ? -1 : 0) || a.hp / a.maxHp - b.hp / b.maxHp);
     const def = CHAMPIONS[ch.defId];
 
@@ -330,7 +331,7 @@ export class Bot {
     } else {
       if (ready(3) && enemies.length >= 3 && e.hp / e.maxHp > 0.5) return { slot: 3, x: e.x, y: e.y, targetId: -1 };
       if (ready(1) && injured.length) return { slot: 1, x: injured[0].x, y: injured[0].y, targetId: injured[0].id };
-      const close = enemies.filter((o) => Math.hypot(o.x - e.x, o.y - e.y) <= 6);
+      const close = enemies.filter((o) => D.hypot(o.x - e.x, o.y - e.y) <= 6);
       if (ready(0) && close.length >= 2) {
         const c = centroid(close);
         return { slot: 0, x: c.x, y: c.y, targetId: -1 };

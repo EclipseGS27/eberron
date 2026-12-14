@@ -1,5 +1,6 @@
 // WC3-style heads-up display: top resource bar and wave dial, multiboard, hero icon, and the bottom console
 // (minimap slot, portrait + info panel, 4×3 command card). Reads match state; sends intent back via callbacks.
+import { escapeHtml } from './net/protocol';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from '../sim/constants';
 import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tierUnlockCost, upgradeCost, upgradeError } from '../sim/economy';
@@ -122,6 +123,8 @@ export class Hud {
   private popupTick = 0;
   /** Set by the game while paused: freezes popup auto-pick timers. */
   paused = false;
+  /** Online match: both players' names (scoreboard). Null against the computer. */
+  names: [string, string] | null = null;
   private waveFlashUntil = 0;
   private waveFlashText = '';
 
@@ -480,10 +483,11 @@ export class Hud {
     return this.els.popup.dataset.key ?? '';
   }
 
-  message(text: string, kind: '' | 'good' | 'bad' | 'gold' = ''): void {
+  message(text: string, kind: '' | 'good' | 'bad' | 'gold' = '', ms = 6000): void {
     const m = h('div', { class: `msg ${kind}` }, text);
+    if (ms !== 6000) m.style.animationDuration = `${ms}ms`;
     this.els.messages.appendChild(m);
-    setTimeout(() => m.remove(), 6000);
+    setTimeout(() => m.remove(), ms);
     while (this.els.messages.children.length > 6) this.els.messages.firstChild!.remove();
   }
 
@@ -623,7 +627,7 @@ export class Hud {
       const color = i === this.player.index ? 'var(--ally)' : 'var(--enemy)';
       const champ = state.entityById.get(pl.championEntity)!.champ!;
       const docs = pl.doctrines.map((id) => `<img class="doc" src="${iconUrl(id, DOCTRINES[id].icon)}" title="${DOCTRINES[id].name}: ${DOCTRINES[id].description.replace(/"/g, '&quot;')}" alt="">`).join('');
-      return `<tr><td><i class="dot" style="background:${color}"></i>${i === this.player.index ? 'You' : 'Computer'} <span class="muted">${FACTIONS[pl.faction].name.split(' ')[0]} · ${CHAMPIONS[pl.champion].name} ${champ.level}</span>${docs ? `<div class="docs">${docs}</div>` : ''}</td><td>${Math.round((100 * nx.hp) / nx.maxHp)}%</td><td>${gates}/4</td><td>${incomePerSecond(pl).toFixed(1)}</td><td>${popUsed(state, i)}</td><td>${pl.stats.unitsLost}</td></tr>`;
+      return `<tr><td><i class="dot" style="background:${color}"></i>${i === this.player.index ? 'You' : this.names ? escapeHtml(this.names[i]) : 'Computer'} <span class="muted">${FACTIONS[pl.faction].name.split(' ')[0]} · ${CHAMPIONS[pl.champion].name} ${champ.level}</span>${docs ? `<div class="docs">${docs}</div>` : ''}</td><td>${Math.round((100 * nx.hp) / nx.maxHp)}%</td><td>${gates}/4</td><td>${incomePerSecond(pl).toFixed(1)}</td><td>${popUsed(state, i)}</td><td>${pl.stats.unitsLost}</td></tr>`;
     });
     const html = rows.join('');
     if (this.els.mbBody.innerHTML !== html) this.els.mbBody.innerHTML = html;
@@ -934,6 +938,53 @@ export class Hud {
     else this.cb.anchorBuff(i === 0 ? 'attack' : 'reinforce');
     audio.ui('ui_confirm', 0.8);
     return true;
+  }
+
+  /** Online match: no game speed or pause buttons (both players share one clock). */
+  setOnline(names: [string, string]): void {
+    this.names = names;
+    this.root.querySelector('#topbar .speed')?.remove();
+  }
+
+  /** Centre banner while the simulation waits for the other player (null hides it). */
+  waiting(text: string | null): void {
+    let el = this.root.querySelector('#netWait') as HTMLElement | null;
+    if (!text) return void el?.remove();
+    if (!el) {
+      el = h('div', { id: 'netWait', class: 'wc-frame' });
+      this.root.appendChild(el);
+    }
+    if (el.textContent !== text) el.textContent = text;
+  }
+
+  /** Open the chat box; `send` gets the text on Enter. Esc or an empty line closes it. */
+  openChat(send: (text: string) => void): void {
+    if (this.root.querySelector('#chatBox')) return;
+    const box = h('div', { id: 'chatBox', class: 'wc-frame' }, '<span>Say:</span><input maxlength="200" autocomplete="off">');
+    const input = box.querySelector('input')!;
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true; // removing the box fires blur, which calls close again
+      box.remove();
+    };
+    input.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        const t = input.value.trim();
+        if (t) send(t);
+        close();
+      } else if (e.key === 'Escape') close();
+    };
+    input.onkeyup = (e) => e.stopPropagation();
+    input.onblur = close;
+    this.root.appendChild(box);
+    input.focus();
+  }
+
+  /** A chat line in the message log (text is escaped). */
+  chatLine(name: string, text: string, mine: boolean): void {
+    this.message(`<b class="${mine ? 'chatme' : 'chatthem'}">${escapeHtml(name)}:</b> ${escapeHtml(text)}`, '', 12000);
   }
 
   dispose(): void {

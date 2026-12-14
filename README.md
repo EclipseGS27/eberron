@@ -2,7 +2,9 @@
 
 A browser game in the Castle Fight style: you build production, your armies march on their own, and you fight alongside them with one hero. The setting is the Eberron campaign. See `docs/GDD.md` for the full design.
 
-**Vertical slice:** two factions (**Karrnath — The Iron Legion** and **Talenta — Clans of Gatherhold**), each with 8 buildings and 6 troop types, and two champions (**Aaren**, artificer, and **Ruehnar**, lore bard). There is one map, a 1v1 skirmish against a bot, and three bot difficulties.
+**Vertical slice:** two factions (**Karrnath — The Iron Legion** and **Talenta — Clans of Gatherhold**), each with 8 buildings and 6 troop types, and two champions (**Aaren**, artificer, and **Ruehnar**, lore bard). There is one map, a 1v1 skirmish against a bot with three difficulties, and online 1v1 against a friend.
+
+**Play it:** https://eclipsegs27.github.io/eberron/ (GitHub Pages, rebuilt from `main` on every push).
 
 ## Running
 
@@ -72,6 +74,29 @@ camera-based falloff and panning; `src/client/sounds.ts` maps game events to sou
 unit, deaths, spawns of big creatures, abilities, keystones, gates, anchors, level-ups, victory and defeat), and plays
 a gong with a minimap ping when an off-screen structure of yours is attacked.
 
+## Online play
+
+**Play Online with a Friend** on the main menu. One player presses Create Game and sends the 5-letter code, or the invite link (`…/#join-CODE`). The other enters the code and presses Join. Each player picks a name, faction and champion, the host can turn on Manifest Zones, and the host presses Start Match. Enter opens chat during the match.
+
+How it works:
+- **Peer-to-peer, no game server.** The host's browser registers its code with the free public PeerJS signalling server (`0.peerjs.com`). The guest looks the code up, and the two browsers then connect directly over a WebRTC data channel. When a router blocks a direct connection, traffic goes through PeerJS's public relay (TURN) servers. Code: `src/client/net/link.ts`.
+- **Lockstep.** Both browsers run the same deterministic simulation, and each sends only its own commands, stamped for the tick three ticks ahead (150 ms of hidden latency). A tick is simulated once both players' commands for it have arrived. If one is late, the game waits and shows "Waiting for …". Code: `src/client/net/lockstep.ts`.
+- **Determinism across browsers.** `Math.hypot`, `sin`, `cos`, `atan2` and `**` round differently in Chrome, Firefox and Safari, so the simulation uses `src/sim/dmath.ts`. Those functions are built only from `+ − × ÷` and `Math.sqrt`, which every browser computes identically.
+- **Desync check and repair.** Every 2 seconds the players compare a digest of the match state. If they differ, the host sends its whole state and the guest adopts it. Code: `src/client/net/session.ts`.
+- **Leaving.** If a player leaves or loses the connection for 20 seconds, the computer takes over their side and the match continues.
+- **Versions.** Both players must run the same build. A mismatched build is refused in the lobby with a message to reload.
+
+Limits:
+- 1v1 only.
+- No pausing or 2× speed online.
+- A player who switches to another browser tab stalls the match until they come back, because browsers stop drawing frames in background tabs.
+- `tests/lockstep.test.ts` plays two machines over a fake laggy connection and checks that they stay identical.
+- To test two tabs on one computer without the internet, open the game with `?net=local`.
+
+## Publishing
+
+`.github/workflows/pages.yml` runs on every push to `main`. It typechecks, runs the tests, builds, and deploys `dist/` to GitHub Pages. It needs one setting: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+
 ## Architecture
 
 ```
@@ -79,11 +104,12 @@ src/sim/       Deterministic simulation (no Babylon, no DOM). 20 Hz fixed tick, 
                validated command queue + command log, FNV state hash. Bots emit ordinary commands.
 src/content/   Data: units, buildings, keystones, champions, factions (+ validateContent()).
 src/client/    Babylon.js renderer (interpolated), WC3-style DOM HUD, minimap, input, menus, audio.
+src/client/net/  Online play: PeerJS/BroadcastChannel links, lockstep scheduler, match session (resync, chat).
 tools/         Headless balance tools.
 tests/         Vitest.
 ```
 
-Each tick runs in this order: commands → income/construction → pulse spawns → statuses/zones → actors → separation → gate blocking → projectiles/worms/delayed effects → cleanup → anchors and time cap. Online play will need the same commands sent in lockstep. The sim already treats humans and bots the same way.
+Each tick runs in this order: commands → income/construction → pulse spawns → statuses/zones → actors → separation → gate blocking → projectiles/worms/delayed effects → cleanup → anchors and time cap. Online play sends these same commands in lockstep (see Online play). The sim treats humans and bots the same way.
 
 ### What's in
 

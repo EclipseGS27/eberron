@@ -2,6 +2,7 @@
 // field between the outer gates (84 units), Castle Fight style. Sim x grows east, sim y grows south.
 // Team 0 holds the west sanctuary, team 1 the east. Lane 0 is north, lane 1 south.
 import type { Lane, Team, Vec2 } from './types';
+import * as D from './dmath';
 
 export const MAP_W = 160;
 /** Centre line of the map (the crossing). */
@@ -71,8 +72,8 @@ export function entryWaypoint(team: Team, lane: Lane, x: number, y: number): num
     let best = 0;
     let bestD = Infinity;
     for (let i = 0; i <= last; i++) {
-      let d = Math.hypot(path[i].x - x, path[i].y - y);
-      for (let j = i; j < last; j++) d += Math.hypot(path[j + 1].x - path[j].x, path[j + 1].y - path[j].y);
+      let d = D.hypot(path[i].x - x, path[i].y - y);
+      for (let j = i; j < last; j++) d += D.hypot(path[j + 1].x - path[j].x, path[j + 1].y - path[j].y);
       if (d < bestD - 1e-6) {
         bestD = d;
         best = i;
@@ -89,7 +90,7 @@ export function entryWaypoint(team: Team, lane: Lane, x: number, y: number): num
     const sy = b.y - a.y;
     const t = ((x - a.x) * sx + (y - a.y) * sy) / (sx * sx + sy * sy);
     const tc = Math.max(0, Math.min(1, t));
-    const d = Math.hypot(a.x + sx * tc - x, a.y + sy * tc - y);
+    const d = D.hypot(a.x + sx * tc - x, a.y + sy * tc - y);
     if (d < bestD - 1e-6) {
       bestD = d;
       best = t <= 0 ? i - 1 : i;
@@ -122,10 +123,10 @@ function buildableAt(x: number, y: number): boolean {
   // inside the plaza (rounded rectangle), with a margin so footprints stay on the paving
   const qx = Math.abs(x - PLAZA.cx) - PLAZA.hw + PLAZA.r;
   const qy = Math.abs(y - PLAZA.cy) - PLAZA.hh + PLAZA.r;
-  const sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - PLAZA.r;
+  const sd = D.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - PLAZA.r;
   if (sd > -0.9) return false;
-  if (Math.hypot(x - NEXUS_POS[0].x, y - NEXUS_POS[0].y) < 4.8) return false;
-  if (Math.hypot(x - 10, y - 24) < 2.4) return false; // champion spawn (CHAMPION_SPAWN[0])
+  if (D.hypot(x - NEXUS_POS[0].x, y - NEXUS_POS[0].y) < 4.8) return false;
+  if (D.hypot(x - 10, y - 24) < 2.4) return false; // champion spawn (CHAMPION_SPAWN[0])
   return true;
 }
 

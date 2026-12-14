@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@babylonjs/core": "^9.39.0",
-    "@babylonjs/loaders": "^9.39.0"
+    "@babylonjs/loaders": "^9.39.0",
+    "peerjs": "^1.5.5"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

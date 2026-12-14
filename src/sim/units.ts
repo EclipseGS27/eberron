@@ -6,6 +6,7 @@ import { CHAMPION_SPAWN, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from './map
 import type { SpatialHash } from './spatial';
 import { hasDoctrine } from './state';
 import type { Entity, MatchState } from './types';
+import * as D from './dmath';
 
 const MELEE_LIMIT = 2.6;
 const SPLASH_FALLOFF = 0.5;
@@ -72,7 +73,7 @@ export function updateUnit(state: MatchState, hash: SpatialHash, e: Entity): voi
     e.marchStartTick = state.tick;
     const d = edgeDistance(e, target);
     if (d <= e.range) {
-      e.facing = Math.atan2(target.y - e.y, target.x - e.x);
+      e.facing = D.atan2(target.y - e.y, target.x - e.x);
       if (e.attackCd <= 0) performAttack(state, hash, e, target, def);
     } else if (e.speed > 0) {
       let speed = e.speed;
@@ -96,16 +97,16 @@ function escort(state: MatchState, hash: SpatialHash, e: Entity, def: UnitDef): 
   // formation point: behind and beside the champion (or around the shrine)
   const face = alive ? champ!.facing : e.team === 0 ? 0 : Math.PI;
   const side = e.slot === 0 ? 1 : -1;
-  const fx = ax - Math.cos(face) * 1.3 + Math.cos(face + Math.PI / 2) * side * 1.1;
-  const fy = ay - Math.sin(face) * 1.3 + Math.sin(face + Math.PI / 2) * side * 1.1;
+  const fx = ax - D.cos(face) * 1.3 + D.cos(face + Math.PI / 2) * side * 1.1;
+  const fy = ay - D.sin(face) * 1.3 + D.sin(face + Math.PI / 2) * side * 1.1;
   const catchUp = Math.max(e.speed, C.CHAMPION_SPEED * 1.1);
-  if (Math.hypot(ax - e.x, ay - e.y) > C.RETINUE_LEASH) {
+  if (D.hypot(ax - e.x, ay - e.y) > C.RETINUE_LEASH) {
     e.targetId = -1;
     moveToward(state, e, fx, fy, catchUp);
     return;
   }
   let target = state.entityById.get(e.targetId);
-  const near = (t: Entity) => Math.hypot(t.x - ax, t.y - ay) <= C.RETINUE_ASSIST;
+  const near = (t: Entity) => D.hypot(t.x - ax, t.y - ay) <= C.RETINUE_ASSIST;
   if (!targetStillValid(state, e, target) || !near(target) || state.tick >= e.targetLockUntil) {
     // the champion's own target first, then the nearest enemy close to the champion
     const ord = alive ? champ!.champ!.order : null;
@@ -125,25 +126,25 @@ function escort(state: MatchState, hash: SpatialHash, e: Entity, def: UnitDef): 
   if (target) {
     const d = edgeDistance(e, target);
     if (d <= e.range) {
-      e.facing = Math.atan2(target.y - e.y, target.x - e.x);
+      e.facing = D.atan2(target.y - e.y, target.x - e.x);
       if (e.attackCd <= 0) performAttack(state, hash, e, target, def);
     } else moveToward(state, e, target.x, target.y, e.speed);
     return;
   }
-  if (Math.hypot(fx - e.x, fy - e.y) > 0.7) moveToward(state, e, fx, fy, Math.hypot(fx - e.x, fy - e.y) > 3 ? catchUp : e.speed);
+  if (D.hypot(fx - e.x, fy - e.y) > 0.7) moveToward(state, e, fx, fy, D.hypot(fx - e.x, fy - e.y) > 3 ? catchUp : e.speed);
 }
 
 function moveToward(state: MatchState, e: Entity, gx: number, gy: number, baseSpeed: number): void {
   const dx = gx - e.x;
   const dy = gy - e.y;
-  const dist = Math.hypot(dx, dy);
+  const dist = D.hypot(dx, dy);
   if (dist < 0.05) return;
   let speed = baseSpeed * moveSpeedMult(state, e);
   if (e.momentum) speed *= 1.15;
   const step = Math.min(dist, speed * C.DT);
   e.x += (dx / dist) * step;
   e.y += (dy / dist) * step;
-  e.facing = Math.atan2(dy, dx);
+  e.facing = D.atan2(dy, dx);
   e.moving = step > 0.001;
 }
 
@@ -157,11 +158,11 @@ function march(state: MatchState, e: Entity): void {
     const prev = path[wp - 1];
     const sx = target.x - prev.x;
     const sy = target.y - prev.y;
-    const len = Math.hypot(sx, sy) || 1;
+    const len = D.hypot(sx, sy) || 1;
     gx += (-sy / len) * e.slot;
     gy += (sx / len) * e.slot;
   }
-  if (Math.hypot(gx - e.x, gy - e.y) < 1.4 && e.wp < path.length - 1) e.wp++;
+  if (D.hypot(gx - e.x, gy - e.y) < 1.4 && e.wp < path.length - 1) e.wp++;
   moveToward(state, e, gx, gy, e.speed);
 
   // Talenta Pack Momentum: 4s of uninterrupted marching and 8s out of combat primes the next attack.
@@ -323,7 +324,7 @@ function seismicStomp(state: MatchState, hash: SpatialHash, e: Entity): void {
   const victims: Entity[] = [];
   hash.query(e.x, e.y, 2.6 + 1, (o) => {
     if (o.team === e.team || o.kind === 'structure' || !o.alive || !canTarget(state, e, o)) return;
-    if (Math.hypot(o.x - e.x, o.y - e.y) - o.radius <= 2.6) victims.push(o);
+    if (D.hypot(o.x - e.x, o.y - e.y) - o.radius <= 2.6) victims.push(o);
   });
   if (!victims.length) {
     e.doctrineReadyAt = state.tick + C.sec(0.5);
@@ -388,7 +389,7 @@ export function updateProjectiles(state: MatchState, hash: SpatialHash): void {
     if (!t || !t.alive) continue; // fizzle
     const dx = t.x - p.x;
     const dy = t.y - p.y;
-    const dist = Math.hypot(dx, dy);
+    const dist = D.hypot(dx, dy);
     const step = p.speed * C.DT;
     if (dist <= step + t.radius * 0.5) {
       const source = state.entityById.get(p.sourceId) ?? null;
@@ -423,7 +424,7 @@ function chainLightning(state: MatchState, hash: SpatialHash, p: { team: number;
     let bestD = Infinity;
     hash.query(last.x, last.y, 3.5, (o) => {
       if (o.team === p.team || o.kind === 'structure' || p.hitIds.includes(o.id) || !o.alive) return;
-      const d = (o.x - last.x) ** 2 + (o.y - last.y) ** 2;
+      const d = (o.x - last.x) * (o.x - last.x) + (o.y - last.y) * (o.y - last.y);
       if (d < bestD) {
         bestD = d;
         next = o;

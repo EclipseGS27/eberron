@@ -7,6 +7,9 @@ import { armoryCost, armoryError, buildError, buildingAt, canPlace, defaultLane,
 import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, MANIFEST_SITES, MAP_H, MAP_W, isBuildable, worldToCell } from '../sim/map';
 import { Bot } from '../sim/bot';
 import { queueCommand, step } from '../sim/sim';
+import type { Link } from './net/link';
+import { escapeHtml } from './net/protocol';
+import { NetSession, restore } from './net/session';
 import { createMatch, popUsed } from '../sim/state';
 import type { Command, Entity, GameEvent, Lane, MatchConfig, MatchState } from '../sim/types';
 import { audio } from './audio';
@@ -32,7 +35,12 @@ const CAMERA_KEYS = new Set(['w', 'a', 's', 'd']);
 export class Game {
   readonly state: MatchState;
   private bots: Bot[] = [];
-  private readonly me = 0;
+  /** This machine's player: 0, or 1 when joining someone else's online game. */
+  private readonly me: number;
+  /** Online match session (null against the computer, or after the other player left). */
+  private net: NetSession | null = null;
+  /** When the simulation started waiting for the other player's turn (-1 when not waiting). */
+  private stallSince = -1;
   private entities: EntityView;
   private fx: FxView;
   private hud: Hud;
@@ -77,7 +85,9 @@ export class Game {
     readonly config: MatchConfig,
     private onEnd: (summary: MatchSummary) => void,
     private onPauseMenu: (tab?: 'menu' | 'help') => void,
+    online?: { link: Link; me: number; names: [string, string] },
   ) {
+    this.me = online?.me ?? 0;
     this.ui = ui;
     this.zoomGoal = world.zoom;
     this.ghostTip = document.createElement('div');
@@ -106,7 +116,9 @@ export class Game {
       talent: (c) => this.issue({ type: 'talent_pick', player: this.me, choice: c }),
       doctrine: (c) => this.issue({ type: 'doctrine_pick', player: this.me, choice: c }),
       anchorBuff: (c) => this.issue({ type: 'anchor_buff', player: this.me, choice: c }),
-      setSpeed: (s) => (this.speed = s),
+      setSpeed: (s) => {
+        if (!this.net) this.speed = s;
+      },
       togglePauseGame: () => this.togglePause(),
       showHelp: () => this.onPauseMenu('help'),
       showMenu: () => this.onPauseMenu('menu'),
@@ -136,6 +148,7 @@ export class Game {
     world.gridMeshes.forEach((m) => m.setEnabled(false)); // shown while placing a building
 
     this.bindInput();
+    if (online) this.goOnline(online.link, online.names);
     const spawn = this.state.entityById.get(me.championEntity)!;
     this.centerOn(spawn.x + 8, spawn.y + 6);
     this.renderObserver = () => this.frame();
@@ -240,7 +253,8 @@ export class Game {
 
   private frame(): void {
     const dt = Math.min(0.1, this.world.engine.getDeltaTime() / 1000);
-    if (!this.paused && !this.ended) {
+    if (this.net && !this.ended) this.netFrame(dt);
+    else if (!this.paused && !this.ended) {
       this.acc += dt * this.speed;
       let steps = 0;
       while (this.acc >= C.DT && steps < 8) {
@@ -391,16 +405,90 @@ export class Game {
 
   issue(cmd: Command): void {
     if (this.ended) return;
-    queueCommand(this.state, cmd);
+    if (this.net) this.net.issue(cmd);
+    else queueCommand(this.state, cmd);
+  }
+
+  // ── Online play ───────────────────────────────────────────────────────────
+
+  private goOnline(link: Link, names: [string, string]): void {
+    const other = names[1 - this.me];
+    this.net = new NetSession(link, this.me, names, this.state, {
+      chat: (from, text) => {
+        this.hud.chatLine(names[from], text, false);
+        audio.ui('ui_click', 0.6);
+      },
+      gone: (reason) => {
+        if (this.ended || this.state.result) return;
+        // Keep the match going: the computer takes over the other side from here.
+        this.net = null;
+        this.hud.waiting(null);
+        this.bots.push(new Bot(1 - this.me, this.config.seed + 7, 'normal'));
+        this.hud.message(`${escapeHtml(other)} ${reason}. The computer has taken over their side.`, 'bad', 10000);
+      },
+      resynced: () => this.hud.message('The match drifted out of sync and was repaired from the host\'s copy.', 'gold'),
+    });
+    // Closing the tab: tell the other player at once rather than letting them wait for a timeout.
+    const onHide = () => this.net?.leave();
+    window.addEventListener('pagehide', onHide);
+    this.disposers.push(() => window.removeEventListener('pagehide', onHide));
+    this.hud.setOnline(names);
+    this.hud.message(`Online match against <b>${escapeHtml(other)}</b>. Press Enter to chat.`, 'gold', 10000);
+  }
+
+  /** Lockstep: simulate a tick only once both players' commands for it have arrived. */
+  private netFrame(dt: number): void {
+    const net = this.net!;
+    const ls = net.lockstep;
+    if (net.pendingSync) {
+      restore(this.state, net.pendingSync);
+      net.pendingSync = null;
+      this.acc = 0;
+    }
+    this.acc += dt;
+    // Running behind the other player (say, after a slow frame): catch up a little faster.
+    if (ls.remoteLatest - this.state.tick > ls.delay + 3) this.acc += dt * 0.5;
+    let steps = 0;
+    let stalled = false;
+    while (this.acc >= C.DT && steps < 8) {
+      const t = this.state.tick;
+      ls.prepare(t);
+      if (!ls.ready(t)) {
+        stalled = true;
+        break;
+      }
+      for (const cmd of ls.commands(t)) queueCommand(this.state, cmd);
+      step(this.state);
+      net.afterStep();
+      for (const ev of this.state.events) this.onEvent(ev);
+      this.waveCue();
+      this.pacingCalls();
+      this.coach();
+      this.acc -= C.DT;
+      steps++;
+      if (this.state.result) break;
+      if (this.net !== net) return; // the other player left mid-loop
+    }
+    if (stalled) {
+      this.acc = Math.min(this.acc, C.DT); // don't bank time while waiting
+      const now = performance.now();
+      if (this.stallSince < 0) this.stallSince = now;
+      if (now - this.stallSince > 700) this.hud.waiting(`Waiting for ${net.names[net.remote]}…`);
+    } else if (this.stallSince >= 0) {
+      this.stallSince = -1;
+      this.hud.waiting(null);
+    }
   }
 
   togglePause(): void {
+    if (this.net) return this.hud.message('Online matches can\'t be paused.', 'bad');
     this.paused = !this.paused;
     this.hud.paused = this.paused;
     if (this.paused) this.hud.message('Paused');
   }
 
   setPaused(p: boolean): void {
+    if (this.net) return;
     this.paused = p;
     this.hud.paused = p;
   }
@@ -570,6 +658,16 @@ export class Game {
     this.keys.add(k);
     const me = this.state.players[this.me];
     if (k === 'F10' || k === 'F9' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
+    if (k === 'Enter' && this.net) {
+      e.preventDefault();
+      this.keys.clear();
+      const net = this.net;
+      this.hud.openChat((text) => {
+        net.chat(text);
+        this.hud.chatLine(net.names[this.me], text, true);
+      });
+      return;
+    }
     // While a talent / doctrine / blessing choice is open, Shift+1/2/3 pick it (1–4 stay the abilities).
     if (e.shiftKey && /^Digit[123]$/.test(e.code) && this.hud.popupOpen) {
       if (this.hud.choosePopup(Number(e.code.slice(5)) - 1)) return;
@@ -1007,6 +1105,8 @@ export class Game {
   }
 
   dispose(): void {
+    this.net?.leave();
+    this.net = null;
     this.world.scene.onBeforeRenderObservable.removeCallback(this.renderObserver);
     this.disposers.forEach((d) => d());
     this.entities.dispose();

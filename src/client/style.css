@@ -451,3 +451,25 @@ input[type=checkbox] { accent-color: var(--gold); width: 15px; height: 15px; }
 .theme-karrnath { --accent: #d6564a; }
 .theme-talenta { --accent: #44c38f; }
 .cmd.locked .cost { display: none; }
+
+/* ── Online play ─────────────────────────────────────────────────────── */
+#netWait { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); padding: 10px 22px; font-family: var(--display); font-size: 16px; letter-spacing: 0.04em; color: var(--gold-hi); z-index: 15; pointer-events: none; animation: netpulse 1.4s ease-in-out infinite; }
+@keyframes netpulse { 50% { opacity: 0.6; } }
+#chatBox { position: absolute; left: 16px; bottom: 204px; width: 420px; display: flex; gap: 8px; align-items: center; padding: 6px 10px; z-index: 16; pointer-events: auto; }
+#chatBox span { color: var(--gold); font-weight: 700; font-size: 13px; }
+#chatBox input { flex: 1; min-width: 0; background: rgba(0,0,0,0.45); border: 1px solid var(--line); color: #fff; font: inherit; font-size: 14px; padding: 5px 8px; border-radius: 2px; outline: none; }
+#chatBox input:focus { border-color: var(--gold); }
+#chatBox ~ #messages, body:has(#chatBox) #messages { bottom: 250px; }
+.msg .chatme { color: #8ec8ff; } .msg .chatthem { color: #ff9b8e; }
+.wc-btn.online { background: linear-gradient(180deg, #2f6f8f, #17384a); border-color: #6fc3e8; color: #e8f7ff; }
+.wc-btn.online:hover { filter: brightness(1.15); }
+.wc-btn[disabled] { opacity: 0.5; pointer-events: none; }
+.nameInput, .joinRow input { background: rgba(0,0,0,0.45); border: 1px solid var(--line); color: #fff; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 2px; outline: none; }
+.nameInput { width: 100%; max-width: 320px; box-sizing: border-box; }
+.nameInput:focus, .joinRow input:focus { border-color: var(--gold); }
+.joinRow { display: flex; gap: 8px; align-items: stretch; }
+.joinRow input { width: 130px; font-family: var(--display); font-size: 22px; letter-spacing: 0.25em; text-transform: uppercase; text-align: center; }
+.roomcode { font-family: var(--display); font-size: 54px; letter-spacing: 0.22em; color: var(--gold-hi); text-align: center; padding: 10px 0 14px; text-shadow: 0 0 18px rgba(233,196,111,0.35); user-select: all; }
+.waitline { text-align: center; animation: netpulse 1.6s ease-in-out infinite; }
+.netstatus { margin: 12px 0 4px; padding: 8px 10px; border-left: 2px solid var(--gold); background: rgba(0,0,0,0.3); font-size: 13px; line-height: 1.4; }
+.netstatus.bad { border-color: var(--bad); color: #ffb3a8; }

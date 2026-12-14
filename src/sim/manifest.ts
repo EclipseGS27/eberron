@@ -9,6 +9,7 @@ import * as C from './constants';
 import { MANIFEST_SITES } from './map';
 import { nextRandom } from './rng';
 import type { Entity, MatchState } from './types';
+import * as D from './dmath';
 
 type Numeric = 'dps' | 'healPct' | 'regenPct' | 'damageOut' | 'damageIn' | 'moveSpeed' | 'attackSpeed' | 'range' | 'rangedDamage' | 'lifesteal' | 'abilityDamage';
 
@@ -82,7 +83,7 @@ export function updateManifest(state: MatchState): void {
   const def = PLANES[z.plane];
   for (const e of state.entities) {
     if (!e.alive || e.kind === 'structure') continue;
-    if (Math.hypot(e.x - z.x, e.y - z.y) > r + e.radius) continue;
+    if (D.hypot(e.x - z.x, e.y - z.y) > r + e.radius) continue;
     e.plane = z.plane;
     if (!perSecond) continue;
     if (def.dps) burn(state, e, def.dps * (zoneSurging(state) ? C.ZONE_SURGE_POWER : 1));
