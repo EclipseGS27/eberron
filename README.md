@@ -46,8 +46,9 @@ Forested plateaus rise behind cliffs to the north, west and east. To the south t
 ## Interface and sound
 
 The HUD follows classic RTS layouts (Warcraft III, StarCraft II, Age of Mythology): one bottom console plate holding
-the minimap, a portrait and info panel, and a 4×3 command card. The top row holds abilities 1–4 with clock-wipe
-cooldowns, and the rows below hold buildings 5–0, C (income) and G (keystone), with hotkeys and costs. Tooltips sit in a
+the minimap, a portrait and info panel, the champion's abilities 1–4 (large buttons with names and clock-wipe
+cooldowns), and a 4×2 command card with buildings 5–0, C (income) and G (keystone), with hotkeys and costs. A
+selected structure swaps the command card for its orders (upgrade, lane, hold, sell, back). Tooltips sit in a
 fixed box above the command card. There's also a top bar with gold, income, army and tier; a wave dial with both Nexus
 bars and gate pips; a Castle Fight-style multiboard; a hero icon; and text messages. Every panel shares one set of
 design tokens in `src/client/style.css`: dark slate plates, a thin gold line, gold corner brackets and a per-faction

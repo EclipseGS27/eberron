@@ -103,6 +103,7 @@ export class Hud {
   readonly minimapSlot: HTMLElement;
   private els: Record<string, HTMLElement> = {};
   private slots: Slot[] = [];
+  private abLabels: HTMLElement[] = [];
   private tooltip: HTMLElement;
   private tipFn: (() => string) | null = null;
   private tipEl: HTMLElement | null = null;
@@ -398,14 +399,25 @@ export class Hud {
       <div class="c-mid">
         <div class="portrait"><div class="pframe"><img id="pImg" alt=""></div><div class="phealth" id="pHp"></div><div class="pmana" id="pSub"></div></div>
         <div class="info" id="info"></div>
+        <div class="abar" id="abar"></div>
       </div>
       <div class="c-card"><div class="cmdcard" id="card"></div></div>`;
     this.root.appendChild(con);
     const card = con.querySelector('#card') as HTMLElement;
+    // Slots 0–7: the command card (structures, or the selected structure's orders).
+    // Slots 8–11: the champion's abilities 1–4, in their own bar beside the hero info.
+    const abar = con.querySelector('#abar') as HTMLElement;
     for (let i = 0; i < 12; i++) {
       const btn = h('button', { class: 'cmd empty' });
       this.slots.push({ btn, key: '' });
-      card.appendChild(btn);
+      if (i < 8) card.appendChild(btn);
+      else {
+        const wrap = h('div', { class: 'aslot' });
+        const label = h('div', { class: 'aname' });
+        wrap.append(btn, label);
+        abar.appendChild(wrap);
+        this.abLabels.push(label);
+      }
     }
     this.els.pImg = con.querySelector('#pImg')!;
     this.els.pHp = con.querySelector('#pHp')!;
@@ -707,11 +719,11 @@ export class Hud {
   private updateCard(state: MatchState, p: Player, champ: Entity): void {
     const b = p.buildings.find((x) => x.id === this.selectedBuilding);
     if (b) this.cardBuilding(p, b);
-    else this.cardDefault(state, p, champ);
+    else this.cardDefault(state, p);
+    this.updateAbilities(state, p, champ);
   }
 
-  private cardDefault(state: MatchState, p: Player, champ: Entity): void {
-    const ch = champ.champ!;
+  private cardDefault(state: MatchState, p: Player): void {
     const defs = factionBuildings(p.faction);
     const ks = KEYSTONES[p.faction];
     defs.forEach((def, i) => {
@@ -754,6 +766,10 @@ export class Hud {
       btn.classList.toggle('active', this.activeBlueprint === def.id);
       btn.classList.toggle('nudge', this.nudgeBuild && (!err || err === 'invalid placement') && def.kind === 'production' && this.activeBlueprint === null && p.buildings.length * 4 < 36);
     });
+  }
+
+  private updateAbilities(state: MatchState, p: Player, champ: Entity): void {
+    const ch = champ.champ!;
     const abilities = CHAMPIONS[p.champion].abilities;
     abilities.forEach((a, j) => {
       const i = 8 + j;
@@ -780,6 +796,7 @@ export class Hud {
       btn.classList.toggle('dim', dead);
       btn.classList.toggle('ult', locked);
       btn.classList.toggle('cd', !locked && frac > 0);
+      if (this.abLabels[j].textContent !== a.name) this.abLabels[j].textContent = a.name;
     });
   }
 
@@ -788,7 +805,7 @@ export class Hud {
     const upErr = upgradeError(p, b);
     const refund = b.completed ? Math.floor(b.invested * C.SELL_REFUND) : b.invested;
     const prod = def.kind === 'production';
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 8; i++) {
       let k = `e${i}`;
       let html = '';
       let click: (() => void) | null = null;
@@ -812,12 +829,12 @@ export class Hud {
         html = `<span class="glyph">${b.paused ? '▶' : '❚❚'}</span><span class="hk">Z</span>`;
         click = () => this.cb.togglePause(b.id);
         tip = () => `<h4>${b.paused ? 'Resume' : 'Hold'} production <span class="hk">(Z)</span></h4>${b.paused ? 'Send troops again each wave.' : 'Stop sending troops (frees army space).'}`;
-      } else if (i === 10) {
+      } else if (i === 6) {
         k = `sell|${b.id}|${refund}|${b.completed}`;
         html = `${icon('sell', 'gi big')}<span class="hk">X</span><span class="cost plus">+${refund}</span>`;
         click = () => this.cb.sell(b.id);
         tip = () => `<h4>${b.completed ? 'Sell' : 'Cancel construction'} <span class="hk">(X)</span></h4>Refund <b class="goldtxt">${refund}</b> gold${b.completed ? ` (${Math.round(C.SELL_REFUND * 100)}%)` : ''}.`;
-      } else if (i === 11) {
+      } else if (i === 7) {
         k = 'back';
         html = `${icon('cancel', 'gi big')}<span class="hk">Esc</span>`;
         click = () => this.cb.deselect();
