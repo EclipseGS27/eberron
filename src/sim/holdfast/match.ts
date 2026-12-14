@@ -689,6 +689,15 @@ function fight(state: MatchState, hash: SpatialHash, e: Entity, def: UnitDef): b
     e.targetId = next ? next.id : -1;
   }
   if (!target) return false;
+  // A creature has to get past the fighters (leak) before it may attack the Bastion: ranged creatures would
+  // otherwise shell it from inside the grid without ever leaking.
+  if (target.kind === 'structure') {
+    const c = state.hf!.creatures.get(e.id);
+    if (c && !c.leaked) {
+      e.targetId = -1;
+      return false;
+    }
+  }
   const d = edgeDistance(e, target);
   if (d <= e.range) {
     e.facing = D.atan2(target.y - e.y, target.x - e.x);

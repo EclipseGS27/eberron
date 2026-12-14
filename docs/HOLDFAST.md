@@ -6,6 +6,8 @@ Status: M0 (simulation core), M1 (playable against the computer in the browser) 
 
 **Balance status (M2).** Normal bot against normal bot, with the default commanders (Aaren for Karrnath, Ruehnar for Talenta): matches end around wave 16 (about 16 minutes), and the factions split about 85–73 over 158 games, within noise of even. Swapping the commanders gives 79–78. Hard beats Normal about 3 to 2, and Normal beats Easy 3 to 1.
 
+**Droaam roster.** The waves now use only the Droaam models (§6). After the switch and the Bastion targeting rule, wave 7 was eased 7%; the default commanders then split 79–81 over 160 games, with matches averaging wave 16. Most games are decided at waves 12–14 (Stormwings, Mercenaries, the Coven) or at wave 21.
+
 What M2 found: by the end of M1 the waves had drifted about 20% too soft. Bots that build to the recommended value almost never leaked, nearly every match reached wave 21, and the winner came down to tie-breaks, so win rates measured nothing. The waves were recalibrated with `npm run holdfast-wavecheck` (§6.1), then eased 10% to leave the bots room to spend early gold on miners, then raised 6% to make up for the commanders. Once matches ended on a fallen Bastion again, Talenta turned out to be well behind (58–22 without commanders), so its fighters now get +14% HP and damage at tiers 1–3 and +26% at tiers 4–6.
 
 Earlier changes from the first draft:
@@ -138,37 +140,38 @@ Holdfast uses a narrow matrix (worst case −20%, best case +20%), so damage typ
 
 ## 6. Waves
 
-The 21 waves are the same every game, and each tests one thing. Creatures reuse the unused neutral models (goblin raider, screech harpy, ogre bruiser, hag adept, chimera, griffon) and faction troop models in a "Mourning-touched" grey-violet tint. The theme is the Mournland spilling over.
+The 21 waves are the same every game, and each tests one thing. Every creature is one of the Droaam models: goblin raider, screech harpy, ogre bruiser, hag adept, Colosseum Engine and chimera. Each kind first appears plain; later waves bring bigger veteran variants of the same model, marked by a colour tint (`tint` on the archetype, drawn by `AssetLibrary.tintMaterial`) and a tint-coloured edge on the wave preview icon. Raiders all carry one orange tint, so a send reads as a send.
 
-| Wave | Creatures | Armor / attack | Tests |
+| Wave | Name: creatures | Armor / attack | Tests |
 |---|---|---|---|
 | 1 | Goblin Cutthroats ×12 | Light / kinetic | Basic hold |
-| 2 | Feral Raptors ×12 | Light / kinetic, fast | Front line |
+| 2 | Goblin Skulkers ×12 | Light / kinetic, fast | Front line |
 | 3 | Goblin Swarm ×20 | Light / kinetic, low HP | Splash |
 | 4 | Screech Harpies ×10 | Light / arcane, **flying** | Anti-air (ranged only) |
-| 5 | Ogre Bruiser ×1 + Goblins ×8 | Heavy / siege, **mini-boss** | Burst damage |
-| 6 | Mourning Husks ×12 | Heavy / kinetic | Arcane damage |
-| 7 | Hag Adepts ×8 | Warded / arcane, heal each other | Focus fire |
-| 8 | Horncrest Stampede ×8 | Heavy / kinetic, charge on spawn | Tanks |
-| 9 | Ironbound Husks ×10 | Heavy / siege, resist ranged | Melee damage |
-| 10 | **The Chimera** ×1 | Warded / siege, **boss**, paid per damage dealt | Single-target DPS |
-| 11 | Raptor Riders ×14 | Light / kinetic, fast | Mid-game value check |
-| 12 | Griffon Flight ×10 | Light / arcane, **flying** | Anti-air again |
-| 13 | Dead Legion ×14 | Heavy / kinetic, revive once | Overkill |
-| 14 | Witch Coven ×8 + husks | Warded / arcane, summon | Splash plus focus |
-| 15 | **Ogre Warlord** + bruisers | Heavy / siege, **mini-boss** | Burst plus tank |
-| 16 | Storm Wraiths ×12 | Warded / arcane, chain damage | Spread placement |
-| 17 | Harpy Matriarchs ×10 | Light / arcane, **flying**, splash | Late anti-air |
-| 18 | Death Knights of the Mourning ×8 | Heavy / kinetic, cleave | Tank layers |
-| 19 | Armor-piercing Husks ×14 | Heavy / true | Raw HP |
-| 20 | **Rhodar Abomination** | Heavy / siege, **boss**, grows on kills | Endgame DPS |
-| 21 | **The Mourning Lord** | Warded / true, **final boss**, returns once at 50% | Everything |
+| 5 | Ogre Bruiser ×1 + Goblin Cutthroats ×8 | Heavy / siege, **mini-boss** | Burst damage |
+| 6 | Goblin Shieldbearers ×12 | Heavy / kinetic | Arcane damage |
+| 7 | Hag Adepts ×8 | Warded / arcane, ranged, heal each other | Focus fire |
+| 8 | Ogre Chargers ×8 | Heavy / kinetic, charge on contact | Tanks |
+| 9 | Colosseum Engines ×6 | Heavy / siege, range 6 | Melee that reaches them |
+| 10 | **The Chimera** ×1 | Warded / siege, cleave, **boss**, paid per damage dealt | Single-target DPS |
+| 11 | Goblin Slingers ×14 | Light / kinetic, ranged, fast | Mid-game value check |
+| 12 | Harpy Stormwings ×10 | Light / arcane, **flying**, lightning | Anti-air again |
+| 13 | Hobgoblin Mercenaries ×14 | Heavy / kinetic | Raw damage |
+| 14 | Coven Hags ×6 + Goblin Shieldbearers ×8 | Warded / arcane, heal, behind a shield wall | Splash plus focus |
+| 15 | **Ogre Warlord** ×1 + Ogre Bruisers ×4 | Heavy / siege, roar slows, **mini-boss** | Burst plus tank |
+| 16 | Storm Hags ×12 | Warded / arcane, chain lightning | Spread placement |
+| 17 | Harpy Matriarchs ×10 | Light / arcane, **flying** | Late anti-air |
+| 18 | Ogre Executioners ×8 | Heavy / kinetic, cleave | Tank layers |
+| 19 | Arena Champions ×14 | Heavy / true | Raw HP |
+| 20 | **The Elder Chimera** ×1 | Heavy / siege, cleave, **boss** | Endgame DPS |
+| 21 | **The Daughter of Sora Kell**: Sora Katra ×1 + Ogre Executioners ×4 | Warded / true, ranged, roar, **final boss** | Everything |
 
+- **Targeting:** a creature can't attack the Bastion until it has crossed the leak line. Without this rule, the Colosseum Engines (range 6) shelled the Bastion from the grid and won games without ever leaking.
 - **Bounty per wave:** 72 + 9 × (n − 1) gold total *(tune)*.
 - **Creature stats:** each wave's HP and damage budget is `waveValue(n)` (150 + 85(n−1) + 5(n−1)², so 150 at wave 1, 1,320 at wave 10 and 3,570 at wave 20) times a per-wave tuning factor. `npm run holdfast-wavecheck` measures the smallest army that holds each wave, and the factors keep that within about 10% of `waveValue(n)`. Bosses carry their budget as more HP (×1.2) and less damage (×0.3).
 - The two bosses (waves 10 and 20) pay 80% of their bounty per damage dealt and 20% on the kill, so damaging a boss you can't kill is still worth something.
 
-### 6.1 Wave value table (M2)
+### 6.1 Wave value table (Droaam roster)
 
 The smallest army value (gold in fighters, no commander) that held each wave in at least 3 of 4 seeds, against the recommended value `waveValue(n)`. From `npm run holdfast-wavecheck -- 1 21 4 none`. Values below the target leave room for the bots, which hire miners before fighters; a commander lowers them a further 10–15%.
 
@@ -180,23 +183,23 @@ The smallest army value (gold in fighters, no commander) that held each wave in 
 | 4 | 450 | 470 | 372 |
 | 5 | 570 | 587 | 489 |
 | 6 | 700 | 665 | 645 |
-| 7 | 840 | 782 | 782 |
+| 7 | 840 | 801 | 977 |
 | 8 | 990 | 918 | 821 |
-| 9 | 1,150 | 1,172 | 1,094 |
+| 9 | 1,150 | 1,172 | 977 |
 | 10 | 1,320 | 1,289 | 1,446 |
 | 11 | 1,500 | 1,269 | 1,152 |
 | 12 | 1,690 | 1,582 | 1,563 |
 | 13 | 1,890 | 1,816 | 1,582 |
-| 14 | 2,100 | 2,070 | 2,050 |
+| 14 | 2,100 | 2,148 | 2,050 |
 | 15 | 2,320 | 2,617 | 1,816 |
-| 16 | 2,550 | 2,148 | 2,167 |
-| 17 | 2,790 | 2,675 | 2,382 |
+| 16 | 2,550 | 2,499 | 2,440 |
+| 17 | 2,790 | 2,851 | 2,401 |
 | 18 | 3,040 | 3,104 | 2,656 |
 | 19 | 3,300 | 3,085 | 2,929 |
-| 20 | 3,570 | 4,177 | 3,280 |
+| 20 | 3,570 | 4,196 | 3,280 |
 | 21 | 3,850 | 4,391 | 2,851 |
 
-The wave check builds each army from scratch with all the gold, so it flatters Talenta: in real matches, where armies grow wave by wave, Talenta needed the stat bonus described at the top of this document. Waves 15, 20 and 21 are harder for Karrnath and easier for Talenta here; watch them in playtests.
+These were measured before wave 7 was eased by 7% (to 0.82); the targeting rule above changed waves 7, 9 and 16–17 the most. The wave check builds each army from scratch with all the gold, so it flatters Talenta: in real matches, where armies grow wave by wave, Talenta needed the stat bonus described at the top of this document. Waves 15, 20 and 21 are harder for Karrnath and easier for Talenta here; watch them in playtests.
 
 ## 7. Raiders, the Bastion, commanders and boons
 
@@ -210,8 +213,8 @@ Raiders are bought with shards. One bought during the build phase joins the oppo
 | Screech Harpy | 40 | Income | +10 | Flying |
 | Hag Adept | 60 | Power | +9 | Heals raiders |
 | Ogre Bruiser | 90 | Income | +22 | Tank |
-| Raptor Pack (×3) | 120 | Power | +18 | Fast, flankers |
-| Chimera | 200 | Power | +30 | Splash, mini-boss |
+| Colosseum Engine | 120 | Power | +18 | Siege, outranges most fighters |
+| Chimera Whelp | 200 | Power | +30 | Splash, mini-boss |
 
 Raiders are **hidden until the battle starts**: the opponent sees your saved shards but not what you queued (see §9).
 

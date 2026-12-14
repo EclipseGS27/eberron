@@ -901,7 +901,7 @@ function showHoldfastSelection(): void {
         <h1>Holdfast</h1>
         <span></span>
       </header>
-      <p class="desc" style="text-align:center;margin-top:0">Lane defense. Build an army on your grid between waves; it fights on its own. ${HF.WAVE_COUNT} waves of Mournland creatures come down both lanes, plus whatever your opponent sends. Outlast the other Bastion.</p>
+      <p class="desc" style="text-align:center;margin-top:0">Lane defense. Build an army on your grid between waves; it fights on its own. ${HF.WAVE_COUNT} waves of Droaam warbands come down both lanes, plus whatever your opponent sends. Outlast the other Bastion.</p>
       <div class="lobby">
         <div>
           <div class="wc-h">Your faction</div><div class="choiceRow">${(['karrnath', 'talenta'] as FactionId[]).map((f) => factionCard(f, hfSel.faction === f)).join('')}</div>

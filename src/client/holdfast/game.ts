@@ -765,7 +765,7 @@ export class HoldfastGame {
     const groups = w.groups.map((g) => {
       const a = HF_ARCHETYPES[g.creature];
       const tags = [ARMOR_NAMES[a.armor], DAMAGE_NAMES[a.damageType], a.flying ? 'Flying' : a.range >= 2.6 ? 'Ranged' : 'Melee'].join(' · ');
-      return `<div class="hf-grp" title="${a.description}"><img src="${iconUrl(a.model)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${g.count}× ${a.name}</b><small>${tags}</small></div></div>`;
+      return `<div class="hf-grp" title="${a.description}"><img src="${iconUrl(a.model)}" alt=""${a.tint ? ` style="box-shadow:0 0 0 2px ${a.tint}, inset 0 0 12px ${a.tint}"` : ''} onerror="this.style.visibility='hidden'"><div><b>${g.count}× ${a.name}</b><small>${tags}</small></div></div>`;
     });
     return `<div class="hf-h">${hf.phase === 'battle' ? 'This wave' : 'Next wave'}: ${hf.wave}${w.boss ? ' <span class="warn">Boss</span>' : ''}</div>
       ${groups.join('')}<div class="hf-tip">${w.tip}</div>

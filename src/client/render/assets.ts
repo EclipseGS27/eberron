@@ -63,6 +63,7 @@ export interface ModelInstance {
 export class AssetLibrary {
   readonly models = new Map<string, ModelInfo>();
   private vertexColorMat: StandardMaterial;
+  private tinted = new Map<string, StandardMaterial>();
 
   constructor(private scene: Scene) {
     // The prototype GLBs are vertex-coloured; glTF PBR materials render near-black without an
@@ -130,6 +131,25 @@ export class AssetLibrary {
     );
   }
 
+  /**
+   * The shared vertex-colour material washed toward a colour (#rrggbb), cached per tint. Variants of one model
+   * (a goblin and a goblin champion) read as different creatures without new art. The tint is normalised to full
+   * brightness and blended in part, so it recolours the vertex colours rather than darkening them.
+   */
+  private tintMaterial(hex: string): StandardMaterial {
+    let mat = this.tinted.get(hex);
+    if (mat) return mat;
+    const c = Color3.FromHexString(hex);
+    const peak = Math.max(c.r, c.g, c.b, 0.01);
+    const n = new Color3(c.r / peak, c.g / peak, c.b / peak);
+    const k = 0.6;
+    mat = this.vertexColorMat.clone(`tint_${hex}`);
+    mat.diffuseColor = Color3.Lerp(Color3.White(), n, k);
+    mat.emissiveColor = Color3.Lerp(this.vertexColorMat.emissiveColor, c.scale(0.35), 0.7);
+    this.tinted.set(hex, mat);
+    return mat;
+  }
+
   has(name: string | undefined): name is string {
     return !!name && this.models.has(name);
   }
@@ -145,7 +165,7 @@ export class AssetLibrary {
   }
 
   /** Instantiate a model at `scale` world units per model unit (keeps the authored relative sizes). */
-  instantiateScaled(name: string, scale: number): ModelInstance | null {
+  instantiateScaled(name: string, scale: number, tint?: string): ModelInstance | null {
     const info = this.models.get(name);
     if (!info) return null;
     const inst = info.container.instantiateModelsToScene((n) => n, false);
@@ -154,9 +174,11 @@ export class AssetLibrary {
     gltfRoot.parent = holder;
     gltfRoot.scaling.scaleInPlace(scale);
     gltfRoot.position = new Vector3(0, -info.minY * scale, 0);
+    const tintMat = tint ? this.tintMaterial(tint) : null;
     for (const m of gltfRoot.getChildMeshes()) {
       m.isPickable = false;
       m.alwaysSelectAsActiveMesh = false;
+      if (tintMat && m.material === this.vertexColorMat) m.material = tintMat;
     }
     const anims = new Map<string, AnimationGroup>();
     for (const g of inst.animationGroups) {

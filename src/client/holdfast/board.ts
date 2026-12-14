@@ -1,4 +1,4 @@
-// Holdfast board: two lane floors with their build grids, the leak line, the Mournland rift each wave comes out of,
+// Holdfast board: two lane floors with their build grids, the leak line, the rift each Droaam wave comes out of,
 // and the placement ghost. The fighters, creatures and Bastions themselves are drawn by EntityView.
 import { Color3, DynamicTexture, Mesh, MeshBuilder, StandardMaterial, Texture, type Scene } from '@babylonjs/core';
 import masonryUrl from '../../../assets/env/masonry.webp?url';
@@ -27,7 +27,7 @@ export class HoldfastBoard {
 
   constructor(private scene: Scene, private me: number) {
     const s = scene;
-    // Ground: the dead-grey Mournland edge.
+    // Ground: the grey borderland at Droaam's edge.
     const ground = MeshBuilder.CreateGround('hfGround', { width: MAP_W + 80, height: MAP_H + 80 }, s);
     ground.position.set(MAP_W / 2, -0.03, MAP_H / 2);
     ground.material = material(s, 'hfGroundM', '#3b3d42');
