@@ -132,18 +132,53 @@ function championCard(c: ChampionId, selected: boolean): string {
 }
 
 function showMenu(): void {
+  canvas.tabIndex = -1;
   ui.innerHTML = '';
   audio.setPlaylist(['menu']);
   const o = document.createElement('div');
+  o.className = 'overlay title-screen';
+  o.innerHTML = `<main class="front">
+    <h1>Eberron<span>The Fractured Age</span></h1>
+    <nav aria-label="Main menu">
+      <button id="bot">Play vs Bot</button>
+      <button id="online">Online</button>
+      <button id="opts">Options</button>
+    </nav>
+  </main>
+  <dialog class="availability wc-frame" aria-labelledby="online-title">
+    <h2 id="online-title">Online</h2>
+    <p>Online multiplayer isn’t available yet. You can play against a bot on the Fractured Crossing.</p>
+    <button class="wc-btn" id="practice">Play vs Bot</button>
+    <button class="wc-btn alt" id="dismiss">Back</button>
+  </dialog>`;
+  const online = o.querySelector('dialog')!;
+  o.querySelector<HTMLButtonElement>('#bot')!.onclick = showSelection;
+  o.querySelector<HTMLButtonElement>('#online')!.onclick = () => online.showModal();
+  o.querySelector<HTMLButtonElement>('#dismiss')!.onclick = () => online.close();
+  o.querySelector<HTMLButtonElement>('#practice')!.onclick = showSelection;
+  o.querySelector<HTMLButtonElement>('#opts')!.onclick = () => showDialog('options');
+  o.querySelectorAll('button').forEach(b => b.addEventListener('click', () => audio.ui('ui_click')));
+  ui.appendChild(o);
+}
+
+function showSelection(): void {
+  ui.innerHTML = '';
+  const o = document.createElement('div');
   o.className = 'overlay bg-menu';
   const render = () => {
+    const expanded = o.querySelector('details')?.open;
+    const focused = o.querySelector<HTMLElement>('.choice:focus')?.dataset;
+    const scroll = o.querySelector('.card')?.scrollTop ?? 0;
     o.innerHTML = `<div class="card wc-frame">
-      <div class="title">Eberron: The Fractured Age</div>
-      <div class="subtitle">Build your army. Lead your champion. Break the chains of fate.</div>
+      <header class="draft-head">
+        <button class="wc-btn alt" id="back">‹ Back</button>
+        <h1>Faction &amp; Hero</h1>
+        <button class="wc-btn alt" id="how">How to Play</button>
+      </header>
       <div class="lobby">
         <div>
           <div class="wc-h">Your faction</div><div class="choiceRow">${(['karrnath', 'talenta'] as FactionId[]).map((f) => factionCard(f, sel.faction === f)).join('')}</div>
-          <div class="wc-h">Your champion</div><div class="choiceRow">${(['aaren', 'ruehnar'] as ChampionId[]).map((c) => championCard(c, sel.champion === c)).join('')}</div>
+          <div class="wc-h">Your hero</div><div class="choiceRow">${(['aaren', 'ruehnar'] as ChampionId[]).map((c) => championCard(c, sel.champion === c)).join('')}</div>
         </div>
         <div class="mapcard">
           <div class="wc-h">Map: The Fractured Crossing</div>
@@ -152,18 +187,21 @@ function showMenu(): void {
           <div class="wc-h">Opponent</div>
           <div class="opponent">
             <label>Faction<select id="ef">${(['karrnath','talenta'] as FactionId[]).map((d) => `<option value="${d}" ${sel.enemyFaction === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
-            <label>Champion<select id="ec">${(['aaren','ruehnar'] as ChampionId[]).map((d) => `<option value="${d}" ${sel.enemyChampion === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
+            <label>Hero<select id="ec">${(['aaren','ruehnar'] as ChampionId[]).map((d) => `<option value="${d}" ${sel.enemyChampion === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
             <label>Difficulty<select id="diff">${(['easy','normal','hard'] as BotDifficulty[]).map((d) => `<option value="${d}" ${sel.difficulty === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
           </div>
           <details><summary>Match settings</summary>
           <label>Seed <input id="seed" type="number" value="${sel.seed || ''}" placeholder="random" style="width:100px"></label>
           <label class="ruleOpt" title="From ${fmtTime(C.ZONE_FIRST)}, every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes a plane grows coterminous and a zone opens on the field for ${C.ZONE_DURATION / C.TICK_RATE}s. Its rules apply to both armies inside it."><input type="checkbox" id="zones" ${sel.zones ? 'checked' : ''}> <b>Manifest Zones</b><small>Planar zones open mid-field every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes and change the rules of the fight inside them.</small></label>
           </details>
-          <div class="startRow"><button class="wc-btn" id="start">Start Game</button></div>
-          <div class="startRow"><button class="wc-btn alt" id="opts">Options</button><button class="wc-btn alt" id="how">How to Play</button></div>
+          <div class="startRow"><button class="wc-btn" id="start">Start Battle</button></div>
+
         </div>
       </div>
     </div>`;
+    if (expanded) o.querySelector('details')!.open = true;
+    o.querySelector('.card')!.scrollTop = scroll;
+    if (focused) o.querySelector<HTMLElement>(focused.faction ? '[data-faction].sel' : '[data-champion].sel')?.focus({preventScroll:true});
     o.querySelector('#mapSlot')!.appendChild(mapPreview());
     o.querySelectorAll<HTMLElement>('[data-faction]').forEach((el) => (el.onclick = () => { sel.faction = el.dataset.faction as FactionId; sel.enemyFaction = sel.faction === 'karrnath' ? 'talenta' : 'karrnath'; audio.ui('ui_select'); render(); }));
     o.querySelectorAll<HTMLElement>('[data-champion]').forEach((el) => (el.onclick = () => { sel.champion = el.dataset.champion as ChampionId; sel.enemyChampion = sel.champion === 'aaren' ? 'ruehnar' : 'aaren'; audio.ui('ui_select'); render(); }));
@@ -177,7 +215,7 @@ function showMenu(): void {
       audio.ui('ui_confirm');
       void startMatch();
     };
-    (o.querySelector('#opts') as HTMLButtonElement).onclick = () => showDialog('options');
+    o.querySelector<HTMLButtonElement>('#back')!.onclick = showMenu;
     (o.querySelector('#how') as HTMLButtonElement).onclick = () => showDialog('help');
     o.querySelectorAll('button').forEach((b) => b.addEventListener('pointerdown', () => audio.ui('ui_click')));
   };
@@ -196,6 +234,7 @@ async function startMatch(): Promise<void> {
   ui.appendChild(loading);
 
   teardown();
+  canvas.tabIndex = 0;
   world = new World(canvas);
   const assets = new AssetLibrary(world.scene);
   const bar = loading.querySelector('#loadingBar > div') as HTMLElement;
@@ -272,11 +311,17 @@ function showDialog(tab: 'options' | 'help'): void {
   o.innerHTML = `<div class="card wc-frame" style="max-width:760px"><div class="title" style="font-size:28px">${tab === 'options' ? 'Options' : 'How to Play'}</div>
     <div style="margin:14px 0">${tab === 'options' ? optionsHtml() + '<div class="wc-h">Credits</div>' + CREDITS : `<div class="help">${HELP}</div>`}</div>
     <div class="startRow"><button class="wc-btn" id="ok">OK</button></div></div>`;
+  const previous = document.activeElement as HTMLElement | null;
+  const menu = ui.querySelector<HTMLElement>('.title-screen, .bg-menu');
+  if (menu) menu.inert = true;
   ui.appendChild(o);
+  o.querySelector<HTMLElement>('#ok')!.focus({preventScroll:true});
   bindOptions(o);
   const close = () => {
     audio.ui('ui_close');
     o.remove();
+    if (menu) menu.inert = false;
+    previous?.focus();
     window.removeEventListener('keydown', onKey, true);
   };
   const onKey = (e: KeyboardEvent) => {

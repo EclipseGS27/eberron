@@ -4,11 +4,15 @@ A browser game in the Castle Fight style: you build production, your armies marc
 
 **Vertical slice:** two factions (**Karrnath — The Iron Legion** and **Talenta — Clans of Gatherhold**), each with 8 buildings and 6 troop types, and two champions (**Aaren**, artificer, and **Ruehnar**, lore bard). There is one map, a 1v1 skirmish against a bot, and three bot difficulties.
 
+[Main menu](docs/main-menu.png) · [Faction and hero selection](docs/faction-hero.png)
+
+Choose **Play vs Bot** to select a faction, hero and opponent. **Online** displays an availability notice. Multiplayer is not implemented. **Options** opens the game settings.
+
 ## Running
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 — pick faction/champion/opponent, press Start
+npm run dev        # http://localhost:5173 — Play vs Bot → Faction & Hero → Start Battle
 npm test           # Vitest: content validation, determinism, economy invariants, full bot match
 npm run build      # typecheck + production bundle in dist/
 npm run simulate -- 20 normal   # 20 headless bot-vs-bot matches with a per-match stats line
@@ -84,7 +88,7 @@ Each tick runs in this order: commands → income/construction → pulse spawns 
 ### What's in
 
 - **Economy:** gold income, free building anywhere on your base plaza, Castle Fight style, snapped to 1.5-unit cells and kept clear of the Nexus (structures in the northern half feed the north lane, the southern half the south lane, L switches), tiers bought with gold whenever you can afford them (Tier II 450, Tier III 800: teching early means fewer structures now), income buildings, two upgrade levels per building, selling for 60% (cancelling during construction refunds 100%), a 60 population cap, and 15-second reinforcement pulses.
-- **Manifest Zones (optional rule, main menu):** at 3:00, 7:00, 11:00 and 15:00 a plane opens a zone mid-field for 2 minutes. Eight planes, each with one or two rules that apply to both armies inside it (Fernia burns and boosts damage, Risia slows, Mabar shortens range and grants lifesteal, and so on). Design and differences in `docs/MANIFEST_ZONES.md`.
+- **Manifest Zones (optional rule, match settings):** at 3:00, 7:00, 11:00 and 15:00 a plane opens a zone mid-field for 2 minutes. Eight planes, each with one or two rules that apply to both armies inside it (Fernia burns and boosts damage, Risia slows, Mabar shortens range and grants lifesteal, and so on). Design and differences in `docs/MANIFEST_ZONES.md`.
 - **Champion retinue:** each champion is escorted by faction troops that follow it, regroup when it moves on, and join its fights: a bodyguard from the start (Augmented Death Knight / Clanspear), a support troop from Tier II (Harmony Technician / Tribal Mender, both of which heal the champion), and both promoted to level 2 at Tier III. They cost no population, take Armory research, return at the shrine 30s after falling, and wear a gold ring.
 - **Armory:** army-wide Weapons (+8% damage) and Armor (+10% HP) research, three levels each (300 / 550 / 850 gold, level n needs Tier n). This is the late-game gold sink.
 - **Map:** two lanes, two gates per lane per side (the inner gate is only exposed once the outer one falls), one defensive tower behind each gate, and the Nexus. Every gate that falls knocks 8% off its Nexus, every tower 5%, so the Nexus bar tracks the whole match.
