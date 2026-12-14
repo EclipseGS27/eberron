@@ -139,5 +139,5 @@ After the second playtest round (headless sims, `tools/simulate.ts` plus scripte
 
 The 20 GLBs now contain 105 named clips. [Build and inspect them](assets/source/anim/README.md) or browse the [contact strips](assets/previews/anim/). The [runtime sidecar](assets/animation/clips.json) records clip lengths, presentation events and stride distances. The simulation remains authoritative.
 
-Note: B01 was built on the original A-batch geometry. The game ships the C04 Blender rebuilds of those 20 models (same names and bones, fewer clips), so the B01 clips and `assets/animation/clips.json` still need re-running against the C04 models.
+B01 is baked onto the C04 Blender rebuilds the game ships (`assets/source/Batch_C04/build.py`). In game, `src/client/render/entities.ts` plays them by the B01 runtime contract: Q/W/E/R casts, Ruehnar's spear stance (`spear_*`, entered by `cast_r`, left with `spear_end`), the griffon's dive (timed to the sim's dive) and passive strike, spawn/deploy on arrival, death/expire held before the body sinks, champion hit/stun/channel/victory, the Death Knight's shield, Clanspear sprint under Pack Momentum, the Horncrest charge, and each structure's `produce` on its reinforcement pulse. Swings start early so the impact or release frame lands on the tick that deals damage. Locomotion plays at the speed that matches `strideLength`.
 

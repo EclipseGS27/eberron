@@ -764,7 +764,7 @@
   },
   "meta": {
     "fps": 30,
-    "generator": "assets/source/anim/animate.py",
+    "generator": "assets/source/Batch_C04/build.py + assets/source/anim/animate.py",
     "version": "B01",
     "worldScaleAssumed": 1
   }
