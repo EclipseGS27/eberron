@@ -12,6 +12,8 @@ export {
   placeError,
   upgradeError,
   sellRefund,
+  commanderError,
+  boonError,
 } from './match';
 export { HoldfastBot } from './bot';
 export { runHoldfastMatch } from './headless';

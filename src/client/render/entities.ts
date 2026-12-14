@@ -202,7 +202,7 @@ export class EntityView {
           height = CHAMPION_HEIGHT;
         } else {
           const sc = hf ? modelScaleFor(modelName, hf.modelScale) : unitScale(e.defId);
-          model = this.assets.instantiateScaled(modelName, sc);
+          model = this.assets.instantiateScaled(modelName, sc, hf && 'tint' in hf ? hf.tint : undefined);
           height = this.assets.models.get(modelName)!.height * sc;
         }
       }

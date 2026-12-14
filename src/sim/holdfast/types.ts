@@ -1,5 +1,6 @@
 // Holdfast mode (lane defense) state. Pure data: no Babylon, DOM or networking.
 import type { FactionId } from '../types';
+import type { HfBoonId, HfCommanderId } from '../../content/holdfast/commanders';
 
 export type HfPhase = 'build' | 'battle' | 'over';
 
@@ -15,6 +16,8 @@ export interface HfFighter {
   /** Wave in which it was placed or last upgraded: sells for a full refund until that wave's battle starts. */
   placedWave: number;
   entityId: number;
+  /** A wave 10 boon bound to this fighter (lost if it is sold). */
+  boon?: 'titan' | 'overcharge';
 }
 
 export interface HfWaveStats {
@@ -48,6 +51,15 @@ export interface HfPlayer {
   shardsSpentThisWave: number;
   waveStats: HfWaveStats[];
   current: HfWaveStats;
+  commander: HfCommanderId;
+  /** Wave in which the commander's active ability was last used (0 = never). */
+  abilityWave: number;
+  /** Aaren's turret, deployed during a build phase: it appears when the battle starts. */
+  turretAt: { hx: number; hy: number } | null;
+  /** Entity of the turret standing in this battle (-1 = none). */
+  turretId: number;
+  /** The wave 10 boon this player kept (null until chosen). */
+  boon: HfBoonId | null;
 }
 
 export interface HfCreature {
@@ -72,6 +84,8 @@ export interface HfState {
   players: HfPlayer[];
   creatures: Map<number, HfCreature>;
   nextFighterId: number;
+  /** The three boons both players choose from once wave 10 is over (empty before). */
+  boonOffer: HfBoonId[];
 }
 
 export type HfCommand =
@@ -81,9 +95,13 @@ export type HfCommand =
   | { type: 'hf_miner'; player: number }
   | { type: 'hf_raid'; player: number; raiderId: string }
   | { type: 'hf_bastion'; player: number; track: 'attack' | 'walls' }
-  | { type: 'hf_ready'; player: number };
+  | { type: 'hf_ready'; player: number }
+  /** The commander's active ability; Aaren's turret needs a tile. */
+  | { type: 'hf_commander'; player: number; hx?: number; hy?: number }
+  /** Keep one of the offered boons; a targeted boon names the fighter. */
+  | { type: 'hf_boon'; player: number; boonId: string; fighterId?: number };
 
 export interface HfConfig {
   seed: number;
-  players: Array<{ faction: FactionId; isBot: boolean; botDifficulty?: import('../types').BotDifficulty }>;
+  players: Array<{ faction: FactionId; isBot: boolean; botDifficulty?: import('../types').BotDifficulty; commander?: HfCommanderId }>;
 }

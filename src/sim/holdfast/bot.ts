@@ -10,6 +10,10 @@ import type { BotDifficulty, Command, MatchState } from '../types';
 import * as H from './constants';
 import { HX_MAX, HY_MAX, overlaps } from './layout';
 import { fighterValue, recommendedValue } from './match';
+import { HF_BOON_BY_ID, type HfBoonId } from '../../content/holdfast/commanders';
+
+/** Boons in the order a sensible bot wants them (Siegebreaker jumps the queue when the enemy Bastion is low). */
+const BOON_PREFERENCE: HfBoonId[] = ['titan', 'patronage', 'overcharge', 'treasury', 'warcry', 'ironhide', 'quickening', 'bulwark', 'shard_rush', 'guild', 'bounty', 'siegebreaker', 'ballistae', 'warlords', 'pawnbroker'];
 
 interface Profile {
   valueMult: number;
@@ -36,6 +40,7 @@ export class HoldfastBot {
   private rng: Rng;
   private profile: Profile;
   private plannedWave = 0;
+  private balladWave = 0;
   /** Start the battle as soon as the plan is in (headless runs); a person's opponent waits for the timer. */
   readyEarly = false;
   /** Calibration: spend every coin on fighters (no miners, no shards). */
@@ -48,10 +53,51 @@ export class HoldfastBot {
 
   think(state: MatchState): Command[] {
     const hf = state.hf!;
+    if (hf.phase === 'battle') return this.battle(state);
     if (hf.phase !== 'build' || this.plannedWave === hf.wave) return [];
     if (state.tick - hf.phaseStart < sec(1)) return [];
     this.plannedWave = hf.wave;
     return this.plan(state);
+  }
+
+  /** Ruehnar's Ballad, once several fighters are hurt. */
+  private battle(state: MatchState): Command[] {
+    const hf = state.hf!;
+    const hp = hf.players[this.player];
+    if (hp.commander !== 'ruehnar' || hp.abilityWave === hf.wave || this.balladWave === hf.wave) return [];
+    if (state.tick % 5 !== 0) return [];
+    let hurt = 0;
+    let critical = 0;
+    for (const f of hp.fighters) {
+      const e = state.entityById.get(f.entityId);
+      if (!e?.alive) continue;
+      const k = e.hp / e.maxHp;
+      if (k < 0.5) hurt++;
+      if (k < 0.25) critical++;
+    }
+    if (hurt < 3 && critical < 1) return [];
+    this.balladWave = hf.wave;
+    if (this.rng.next() < this.profile.sloppiness) return []; // forgot this wave
+    return [{ type: 'hf_commander', player: this.player }];
+  }
+
+  private chooseBoon(state: MatchState): Command | null {
+    const hf = state.hf!;
+    const me = this.player;
+    const hp = hf.players[me];
+    if (!hf.boonOffer.length || hp.boon || !hp.fighters.length) return null;
+    const foe = state.entityById.get(hf.players[1 - me].bastionId)!;
+    let pick: HfBoonId;
+    if (this.rng.next() < this.profile.sloppiness) pick = hf.boonOffer[Math.floor(this.rng.next() * hf.boonOffer.length)];
+    else if (hf.boonOffer.includes('siegebreaker') && foe.hp / foe.maxHp < 0.45) pick = 'siegebreaker';
+    else pick = [...hf.boonOffer].sort((a, b) => BOON_PREFERENCE.indexOf(a) - BOON_PREFERENCE.indexOf(b))[0];
+    if (!HF_BOON_BY_ID[pick].targeted) return { type: 'hf_boon', player: me, boonId: pick };
+    // Titan's Gift on the front line, Overcharge on the hardest hitter.
+    const byValue = [...hp.fighters].sort((a, b) => b.invested - a.invested || a.id - b.id);
+    const front = byValue.find((f) => FRONT.has(HF_FIGHTERS[f.defId].role));
+    const shooter = byValue.find((f) => HF_FIGHTERS[f.defId].range >= 2.6);
+    const target = (pick === 'titan' ? front : shooter) ?? byValue[0];
+    return { type: 'hf_boon', player: me, boonId: pick, fighterId: target.id };
   }
 
   private plan(state: MatchState): Command[] {
@@ -146,6 +192,13 @@ export class HoldfastBot {
         }
       }
     }
+    // Aaren's turret, in the front rows; easy bots sometimes forget it.
+    if (hp.commander === 'aaren' && hp.abilityWave !== hf.wave && this.rng.next() >= prof.sloppiness) {
+      const spot = this.findSpot(taken, true, false);
+      if (spot) out.push({ type: 'hf_commander', player: me, hx: spot.hx, hy: spot.hy });
+    }
+    const boon = this.armyOnly ? null : this.chooseBoon(state);
+    if (boon) out.push(boon);
     if (this.readyEarly) out.push({ type: 'hf_ready', player: me });
     return out;
   }

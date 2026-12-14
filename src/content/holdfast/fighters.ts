@@ -155,7 +155,7 @@ HF_FIGHTERS.hf_packleader.bonusVsHeavy = 0.2;
 // Its tier 4–6 fighters fight closer to the danger than Karrnath's Artillery (range 8), so they get +12% more.
 for (const d of Object.values(HF_FIGHTERS)) {
   if (d.faction !== 'talenta') continue;
-  const k = d.tier >= 4 ? 1.18 : 1.06;
+  const k = d.tier >= 4 ? 1.26 : 1.14;
   d.hp = Math.round(d.hp * k);
   d.damage = +(d.damage * k).toFixed(1);
 }

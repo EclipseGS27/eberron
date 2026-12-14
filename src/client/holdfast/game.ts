@@ -4,7 +4,8 @@ import { Matrix, Vector3 } from '@babylonjs/core';
 import * as C from '../../sim/constants';
 import { queueCommand } from '../../sim/sim';
 import type { Command, GameEvent, MatchState } from '../../sim/types';
-import { HF, HoldfastBot, createHoldfast, fighterValue, placeError, recommendedValue, sellRefund, stepHoldfast, upgradeError } from '../../sim/holdfast';
+import { HF, HoldfastBot, boonError, commanderError, createHoldfast, fighterValue, placeError, recommendedValue, sellRefund, stepHoldfast, upgradeError } from '../../sim/holdfast';
+import { BOON_WAVE, HF_BOON_BY_ID, HF_COMMANDERS, turretDef } from '../../content/holdfast/commanders';
 import type { HfConfig, HfFighter } from '../../sim/holdfast/types';
 import { BASTION_Y, GRID_TOP, LANE_CX, gridToWorld, worldToGrid } from '../../sim/holdfast/layout';
 import { HF_FIGHTERS, HF_ROSTER, type HfFighterDef } from '../../content/holdfast/fighters';
@@ -28,7 +29,7 @@ export interface HoldfastSummary {
   me: number;
 }
 
-type Mode = { type: 'none' } | { type: 'place'; defId: string };
+type Mode = { type: 'none' } | { type: 'place'; defId: string } | { type: 'turret' } | { type: 'boon'; boonId: string };
 
 const DAMAGE_NAMES: Record<string, string> = { kinetic: 'Normal', arcane: 'Magic', siege: 'Siege', true: 'True' };
 const ARMOR_NAMES: Record<string, string> = { light: 'Light', heavy: 'Heavy', warded: 'Warded', structure: 'Structure', hero: 'Hero' };
@@ -61,6 +62,7 @@ export class HoldfastGame {
   private rejectedSeen = 0;
   private floaters: Array<{ el: HTMLElement; x: number; y: number; t: number }> = [];
   private hudKey = '';
+  private boonKey = '';
   private el: Record<string, HTMLElement> = {};
   private pauseEl: HTMLElement | null = null;
 
@@ -279,6 +281,7 @@ export class HoldfastGame {
       const id = roster[Number(k) - 1];
       if (id) this.togglePlace(id);
     } else if (k === 'm') this.buyMiner();
+    else if (k === 'q') this.useCommander();
     else if (k === 'r') this.ready();
     else if (k === 'u') this.upgradeSelected();
     else if (k === 'x') this.sellSelected();
@@ -307,6 +310,28 @@ export class HoldfastGame {
   }
 
   private leftClick(shift: boolean): void {
+    if (this.mode.type === 'turret') {
+      const cell = this.hoverGrid();
+      const err = cell ? commanderError(this.state, this.me, cell.hx, cell.hy) : 'deploy it on your own grid';
+      if (err || !cell) {
+        audio.ui('ui_error');
+        return this.message(capital(err ?? ''), 'bad');
+      }
+      this.issue({ type: 'hf_commander', player: this.me, hx: cell.hx, hy: cell.hy });
+      audio.ui('ui_build');
+      this.message(this.state.hf!.phase === 'battle' ? 'Arcbolt Turret deployed.' : 'Arcbolt Turret ready: it goes up when the battle starts.', 'good');
+      return this.setMode({ type: 'none' });
+    }
+    if (this.mode.type === 'boon') {
+      const f = this.fighterAt();
+      if (!f) return this.message('Click one of your fighters to receive the boon (right-click to cancel).', 'bad');
+      const err = boonError(this.state, this.me, this.mode.boonId, f.id);
+      if (err) return this.message(capital(err), 'bad');
+      this.issue({ type: 'hf_boon', player: this.me, boonId: this.mode.boonId, fighterId: f.id });
+      audio.ui('ui_confirm');
+      this.message(`${HF_BOON_BY_ID[this.mode.boonId].name}: granted to ${HF_FIGHTERS[f.defId].name}.`, 'good');
+      return this.setMode({ type: 'none' });
+    }
     if (this.mode.type === 'place') {
       const cell = this.hoverGrid();
       if (!cell) return this.message('Place fighters on your own grid.', 'bad');
@@ -321,9 +346,13 @@ export class HoldfastGame {
       if (!shift || this.state.players[this.me].gold - def.cost < def.cost) this.setMode({ type: 'none' });
       return;
     }
-    // Select a fighter: the one nearest the click within a tile.
+    this.select(this.fighterAt()?.id ?? -1);
+  }
+
+  /** Your fighter nearest the cursor, within about a tile. */
+  private fighterAt(): HfFighter | null {
     const g = this.world.pickGround(this.mouse.x, this.mouse.y);
-    if (!g) return;
+    if (!g) return null;
     const x = g.x;
     const y = 64 - g.z;
     let best: HfFighter | null = null;
@@ -337,7 +366,47 @@ export class HoldfastGame {
         best = f;
       }
     }
-    this.select(best ? best.id : -1);
+    return best;
+  }
+
+  /** Q: the commander's ability. Aaren's turret asks for a tile; Ruehnar's Ballad plays at once. */
+  private useCommander(): void {
+    const hp = this.state.hf!.players[this.me];
+    if (hp.commander === 'none') return;
+    if (this.mode.type === 'turret') return this.setMode({ type: 'none' });
+    if (hp.commander === 'aaren') {
+      const err = commanderError(this.state, this.me, 0, 0);
+      if (err === 'already used this wave' || err === 'the match is over') {
+        audio.ui('ui_error');
+        return this.message(capital(err), 'bad');
+      }
+      this.select(-1);
+      this.setMode({ type: 'turret' });
+      this.message('Click a free tile on your grid for the Arcbolt Turret.', 'gold');
+      return;
+    }
+    const err = commanderError(this.state, this.me);
+    if (err) {
+      audio.ui('ui_error');
+      return this.message(capital(err), 'bad');
+    }
+    this.issue({ type: 'hf_commander', player: this.me });
+    audio.ui('ui_confirm');
+    this.message('Inspiring Ballad!', 'good');
+  }
+
+  private chooseBoon(id: string): void {
+    const def = HF_BOON_BY_ID[id];
+    if (def.targeted) {
+      if (!this.state.hf!.players[this.me].fighters.length) return this.message('Place a fighter first: this boon goes to one fighter.', 'bad');
+      this.select(-1);
+      this.setMode({ type: 'boon', boonId: id });
+      this.message(`${def.name}: click the fighter to receive it.`, 'gold', 6000);
+      return;
+    }
+    this.issue({ type: 'hf_boon', player: this.me, boonId: id });
+    audio.ui('ui_confirm');
+    this.message(`${def.name}: ${def.description}`, 'good', 6000);
   }
 
   private setMode(m: Mode): void {
@@ -411,12 +480,12 @@ export class HoldfastGame {
   // ── World overlays ────────────────────────────────────────────────────────
 
   private updateGhost(): void {
-    if (this.mode.type !== 'place') return;
+    if (this.mode.type !== 'place' && this.mode.type !== 'turret') return;
     const cell = this.hoverGrid();
     if (!cell) return this.board.hideGhost();
-    const hf = this.state.hf!;
-    const blocked = hf.players[this.me].fighters.some((f) => Math.abs(f.hx - cell.hx) < 2 && Math.abs(f.hy - cell.hy) < 2);
-    this.board.showGhost(cell.hx, cell.hy, !blocked && this.state.players[this.me].gold >= HF_FIGHTERS[this.mode.defId].cost);
+    if (this.mode.type === 'turret') return this.board.showGhost(cell.hx, cell.hy, !commanderError(this.state, this.me, cell.hx, cell.hy));
+    const ok = !placeError(this.state, this.me, this.mode.defId, cell.hx, cell.hy);
+    this.board.showGhost(cell.hx, cell.hy, ok);
   }
 
   private updateSelectionRing(): void {
@@ -492,6 +561,7 @@ export class HoldfastGame {
         <div class="hf-bar theirs"><span>Enemy Bastion</span><i id="hfFoeHp"></i><em id="hfFoeHpT"></em></div>
       </div>
       <div class="hf-left hf-panel" id="hfPreview"></div>
+      <div class="hf-boons hf-panel" id="hfBoons" style="display:none"></div>
       <div class="hf-msgs" id="hfMsgs"></div>
       <div class="hf-bottom">
         <div class="hf-panel hf-value">
@@ -503,6 +573,7 @@ export class HoldfastGame {
           <div class="hf-h">Fighters <small>1–6 · Shift-click to keep placing</small></div>
           <div class="hf-cards">${roster.map((id, i) => this.fighterCard(HF_FIGHTERS[id], i + 1)).join('')}</div>
         </div>
+        <div class="hf-panel hf-cmd" id="hfCmd"></div>
         <div class="hf-panel hf-side" id="hfSide"></div>
         <div class="hf-panel hf-raids">
           <div class="hf-h">Raiders <small>shards → enemy lane, +income</small></div>
@@ -513,9 +584,9 @@ export class HoldfastGame {
         </div>
       </div>
       <button class="wc-btn alt hf-menu" id="hfMenu" title="Menu (F10)">Menu</button>
-      <div class="hf-help" id="hfHelp">WASD pan · wheel zoom · Tab other lane · Space your lane · M miner · U upgrade · X sell · R ready · P pause</div>`;
+      <div class="hf-help" id="hfHelp">WASD pan · wheel zoom · Tab other lane · Space your lane · Q commander · M miner · U upgrade · X sell · R ready · P pause</div>`;
     const q = (id: string) => this.root.querySelector<HTMLElement>('#' + id)!;
-    for (const id of ['hfGold', 'hfIncome', 'hfShards', 'hfMiners', 'hfWaveName', 'hfPhase', 'hfReady', 'hfFoe', 'hfMyHp', 'hfMyHpT', 'hfFoeHp', 'hfFoeHpT', 'hfPreview', 'hfMsgs', 'hfValFill', 'hfValMark', 'hfValText', 'hfSide', 'hfQueued']) this.el[id] = q(id);
+    for (const id of ['hfGold', 'hfIncome', 'hfShards', 'hfMiners', 'hfWaveName', 'hfPhase', 'hfReady', 'hfFoe', 'hfMyHp', 'hfMyHpT', 'hfFoeHp', 'hfFoeHpT', 'hfPreview', 'hfMsgs', 'hfValFill', 'hfValMark', 'hfValText', 'hfSide', 'hfQueued', 'hfCmd', 'hfBoons']) this.el[id] = q(id);
     q('hfReady').onclick = () => this.ready();
     q('hfMenu').onclick = () => this.openPauseMenu();
     this.root.querySelectorAll<HTMLElement>('[data-fighter]').forEach((b) => (b.onclick = () => this.togglePlace(b.dataset.fighter!)));
@@ -523,6 +594,25 @@ export class HoldfastGame {
       this.issue({ type: 'hf_raid', player: this.me, raiderId: b.dataset.raid! });
       audio.ui('ui_click');
     }));
+    // Panels that are rebuilt as numbers change act on press, through one listener per panel, so a click is never
+    // lost to a rebuild between press and release.
+    const onPress = (panel: HTMLElement, fn: (t: HTMLElement) => void) =>
+      panel.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0) return;
+        const t = (ev.target as HTMLElement).closest<HTMLElement>('button');
+        if (t) fn(t);
+      });
+    onPress(this.el.hfSide, (t) => {
+      if (t.id === 'hfUp') this.upgradeSelected();
+      else if (t.id === 'hfSell') this.sellSelected();
+      else if (t.id === 'hfMiner') this.buyMiner();
+      else if (t.dataset.bastion) {
+        this.issue({ type: 'hf_bastion', player: this.me, track: t.dataset.bastion as 'attack' | 'walls' });
+        audio.ui('ui_click');
+      }
+    });
+    onPress(this.el.hfCmd, (t) => t.id === 'hfQ' && this.useCommander());
+    onPress(this.el.hfBoons, (t) => t.dataset.boon && this.chooseBoon(t.dataset.boon));
     // Clicks on the HUD never reach the canvas.
     this.root.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('button, .hf-panel')) e.stopPropagation();
@@ -581,7 +671,7 @@ export class HoldfastGame {
 
     // Things that change rarely: rebuild only when their inputs change.
     const sel = this.selectedFighter();
-    const key = [hf.phase, hf.wave, Math.floor(me.gold), hp.shards, hp.miners, hp.fighters.length, sel?.id, sel?.defId, this.mode.type === 'place' ? this.mode.defId : '', hp.bastionLevels.attack, hp.bastionLevels.walls, hp.raidsNow.length, hp.raidsNext.length, foe.fighters.length, foe.income, foe.shards, foe.miners, foeP.gold > 0].join('|');
+    const key = [hp.abilityWave, hp.turretAt ? 1 : 0, hp.boon, foe.boon, hf.boonOffer.length, this.mode.type, hf.phase, hf.wave, Math.floor(me.gold), hp.shards, hp.miners, hp.fighters.length, sel?.id, sel?.defId, this.mode.type === 'place' ? this.mode.defId : '', hp.bastionLevels.attack, hp.bastionLevels.walls, hp.raidsNow.length, hp.raidsNext.length, foe.fighters.length, foe.income, foe.shards, foe.miners, foeP.gold > 0].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
 
@@ -598,17 +688,25 @@ export class HoldfastGame {
     const q = [...hp.raidsNow.map((r) => raidName(r)), ...hp.raidsNext.map((r) => raidName(r) + ' (next wave)')];
     e.hfQueued.textContent = q.length ? `Sending: ${q.join(', ')}` : '';
 
+    const foeCmd = foe.commander === 'none' ? 'no commander' : HF_COMMANDERS[foe.commander].name;
     e.hfFoe.innerHTML = `<div>Army value <b>${fighterValue(foe)}</b> · Income <b>${Math.floor(foe.income)}</b></div>
-      <div>Miners <b>${foe.miners}</b> · Shards saved <b class="shard">${foe.shards}</b>${foe.shards >= 60 ? ' <span class="warn">raid likely</span>' : ''}</div>`;
+      <div>Miners <b>${foe.miners}</b> · Shards saved <b class="shard">${foe.shards}</b>${foe.shards >= 60 ? ' <span class="warn">raid likely</span>' : ''}</div>
+      <div>Commander <b>${foeCmd}</b>${foe.boon ? ` · Boon <b>${HF_BOON_BY_ID[foe.boon].name}</b>` : ''}</div>`;
+    e.hfCmd.innerHTML = this.commanderHtml();
+    const offer = hf.boonOffer.length && !hp.boon;
+    e.hfBoons.style.display = offer ? '' : 'none';
+    const boonKey = `${hf.boonOffer.join()}|${hp.boon}|${this.mode.type === 'boon' ? this.mode.boonId : ''}`;
+    if (offer && boonKey !== this.boonKey) {
+      this.boonKey = boonKey;
+      e.hfBoons.innerHTML = `<div class="hf-h">Wave ${BOON_WAVE} boon <small>keep one · picked for you when the battle starts</small></div>
+        ${hf.boonOffer.map((id) => {
+          const b = HF_BOON_BY_ID[id];
+          const active = this.mode.type === 'boon' && this.mode.boonId === id;
+          return `<button class="hf-boon ${active ? 'active' : ''}" data-boon="${id}"><b>${b.name}</b><span>${b.description}</span>${b.targeted ? '<em>Choose a fighter</em>' : ''}</button>`;
+        }).join('')}`;
+    }
 
     e.hfSide.innerHTML = sel ? this.selectedHtml(sel) : this.economyHtml();
-    e.hfSide.querySelector<HTMLElement>('#hfUp')?.addEventListener('click', () => this.upgradeSelected());
-    e.hfSide.querySelector<HTMLElement>('#hfSell')?.addEventListener('click', () => this.sellSelected());
-    e.hfSide.querySelector<HTMLElement>('#hfMiner')?.addEventListener('click', () => this.buyMiner());
-    e.hfSide.querySelectorAll<HTMLElement>('[data-bastion]').forEach((b) => b.addEventListener('click', () => {
-      this.issue({ type: 'hf_bastion', player: this.me, track: b.dataset.bastion as 'attack' | 'walls' });
-      audio.ui('ui_click');
-    }));
 
     e.hfPreview.innerHTML = this.previewHtml();
   }
@@ -630,6 +728,22 @@ export class HoldfastGame {
         <b>Walls ${lv.walls}/${HF.BASTION_MAX_LEVEL}</b><em>◈${bCost}</em></button>`;
   }
 
+  private commanderHtml(): string {
+    const hf = this.state.hf!;
+    const hp = hf.players[this.me];
+    if (hp.commander === 'none') return '<div class="hf-h">No commander</div>';
+    const c = HF_COMMANDERS[hp.commander];
+    const used = hp.abilityWave === hf.wave;
+    let status: string;
+    if (used) status = hp.turretAt ? 'Turret set: goes up with the battle' : 'Used this wave';
+    else if (c.active.when === 'battle' && hf.phase !== 'battle') status = 'Ready in the battle';
+    else status = this.mode.type === 'turret' ? 'Click a tile…' : 'Ready';
+    const extra = hp.commander === 'aaren' ? ` ${turretDef(hf.wave).description}` : '';
+    return `<div class="hf-sel"><img src="${iconUrl(hp.commander)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${c.name}</b><small>${c.title}</small></div></div>
+      <div class="hf-desc">${c.passive}</div>
+      <button class="hf-act ${used || status === 'Ready in the battle' ? 'poor' : ''} ${this.mode.type === 'turret' ? 'active' : ''}" id="hfQ" title="${c.active.description}${extra}"><b>${c.active.name} (Q)</b><em class="hf-status">${status}</em></button>`;
+  }
+
   private selectedHtml(f: HfFighter): string {
     const d = HF_FIGHTERS[f.defId];
     const up = d.upgradeTo ? HF_FIGHTERS[d.upgradeTo] : null;
@@ -639,6 +753,7 @@ export class HoldfastGame {
     return `<div class="hf-sel"><img src="${iconUrl(d.base)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${d.name}</b><small>Tier ${d.tier} · value ${f.invested}</small></div></div>
       <div class="hf-stats">${d.hp} HP · ${Math.round(d.damage / d.interval)} DPS · range ${d.range}<br>${DAMAGE_NAMES[d.damageType]} damage · ${ARMOR_NAMES[d.armor]} armor</div>
       <div class="hf-desc">${d.description}</div>
+      ${f.boon ? `<div class="hf-desc gold">Boon: ${HF_BOON_BY_ID[f.boon].name}</div>` : ''}
       ${up ? `<button class="hf-act ${me.gold < up.cost ? 'poor' : ''}" id="hfUp" title="${up.name}: ${up.hp} HP, ${Math.round(up.damage / up.interval)} DPS. ${up.description}"><b>Upgrade (U) → ${up.name}</b><em>◆${up.cost}</em></button>` : '<div class="hf-desc">Fully upgraded.</div>'}
       <button class="hf-act ${build ? '' : 'poor'}" id="hfSell" title="${refund === f.invested ? 'Full refund: placed this build phase.' : 'Half refund.'}"><b>Sell (X)</b><em>+◆${refund}</em></button>`;
   }
@@ -650,7 +765,7 @@ export class HoldfastGame {
     const groups = w.groups.map((g) => {
       const a = HF_ARCHETYPES[g.creature];
       const tags = [ARMOR_NAMES[a.armor], DAMAGE_NAMES[a.damageType], a.flying ? 'Flying' : a.range >= 2.6 ? 'Ranged' : 'Melee'].join(' · ');
-      return `<div class="hf-grp" title="${a.description}"><img src="${iconUrl(a.model)}" alt="" onerror="this.style.visibility='hidden'"><div><b>${g.count}× ${a.name}</b><small>${tags}</small></div></div>`;
+      return `<div class="hf-grp" title="${a.description}"><img src="${iconUrl(a.model)}" alt=""${a.tint ? ` style="box-shadow:0 0 0 2px ${a.tint}, inset 0 0 12px ${a.tint}"` : ''} onerror="this.style.visibility='hidden'"><div><b>${g.count}× ${a.name}</b><small>${tags}</small></div></div>`;
     });
     return `<div class="hf-h">${hf.phase === 'battle' ? 'This wave' : 'Next wave'}: ${hf.wave}${w.boss ? ' <span class="warn">Boss</span>' : ''}</div>
       ${groups.join('')}<div class="hf-tip">${w.tip}</div>
@@ -682,6 +797,7 @@ export class HoldfastGame {
         <p><b>Build</b>: place fighters on your grid between waves (1–6). They fight on their own and stand back up each wave. Click one to upgrade (U) or sell (X); selling in the same build phase refunds everything.</p>
         <p><b>Economy</b>: income is paid after every wave. Miners (M) make shards. Shards send raiders into the enemy lane, and each raider raises your income for good.</p>
         <p><b>Value</b>: the bar shows your army against what the coming wave calls for.</p>
+        <p><b>Commander</b>: a lasting perk, plus an ability once per wave (Q). <b>Boon</b>: after wave ${BOON_WAVE} both players choose one of the same three.</p>
       </div>
       <div class="startRow"><button class="wc-btn" id="resume">Resume</button><button class="wc-btn alt" id="quit">Surrender</button></div></div>`;
     this.ui.appendChild(o);

@@ -24,7 +24,7 @@ import {
 import { BUILD_COLS, BUILD_ROWS, CELL, GRID_ORIGIN, LANE_SPLIT_Y, MAP_H, MAP_W, isBuildable } from '../../sim/map';
 import type { Team } from '../../sim/types';
 import { mat } from './placeholders';
-import { Battlefield } from './battlefield';
+import { Battlefield, type Scenery } from './battlefield';
 
 export const toWorld = (x: number, y: number, h = 0) => new Vector3(x, h, MAP_H - y);
 /** Babylon Y rotation that makes a +Z-facing model look along sim heading `facing`. */
@@ -178,12 +178,14 @@ export class World {
   }
 
   /** Terrain, props, water (Batch C05). Falls back to a plain field if the assets fail. */
-  async loadBattlefield(onProgress?: (done: number, total: number) => void): Promise<void> {
+  async loadBattlefield(onProgress?: (done: number, total: number) => void, scenery?: Scenery): Promise<void> {
     try {
-      this.battlefield = new Battlefield(this.scene);
+      // Holdfast passes its own scenery and draws its own ground.
+      this.battlefield = new Battlefield(this.scene, scenery);
       await this.battlefield.load(onProgress);
     } catch (err) {
       console.error('battlefield failed to load', err);
+      if (scenery) return;
       const ground = MeshBuilder.CreateGround('ground', { width: MAP_W + 60, height: MAP_H + 60 }, this.scene);
       ground.position.set(MAP_W / 2, -0.02, MAP_H / 2);
       ground.material = mat(this.scene, '#55603f');

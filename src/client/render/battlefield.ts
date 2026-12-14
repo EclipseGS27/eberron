@@ -37,6 +37,14 @@ const ENV_URLS: Record<string, string> = Object.fromEntries(
   Object.entries(glbs).map(([p, u]) => [p.split('/').pop()!.replace('.glb', ''), u]),
 );
 
+/** Prop placements by model: [sim x, sim y, height, yaw, scale x, scale y, scale z]. */
+export type PropLayout = Record<string, [number, number, number, number, number, number, number][]>;
+/** Another map's props: placements, plus colour multipliers by model to fit them to that map's ground. */
+export interface Scenery {
+  props: PropLayout;
+  tints?: Record<string, [number, number, number]>;
+}
+
 interface Layout {
   core: [number, number, number, number];
   ext: [number, number, number, number];
@@ -132,10 +140,19 @@ export class Battlefield {
   private t = 0;
   glow: GlowLayer | null = null;
 
-  constructor(private scene: Scene) {}
+  private props: PropLayout;
+  private tints: Record<string, [number, number, number]>;
+  private terrain: boolean;
+
+  /** With no `scenery`, the Castle Fight battlefield; with one, only its props (no Castle Fight ground or river). */
+  constructor(private scene: Scene, scenery?: Scenery) {
+    this.props = scenery?.props ?? layout.props;
+    this.tints = scenery?.tints ?? {};
+    this.terrain = !scenery;
+  }
 
   async load(onProgress?: (done: number, total: number) => void): Promise<void> {
-    const names = Object.keys(layout.props).filter((n) => ENV_URLS[n]);
+    const names = Object.keys(this.props).filter((n) => ENV_URLS[n] && this.props[n].length);
     const total = names.length + 1;
     let done = 0;
     const tick = () => onProgress?.(++done, total);
@@ -146,7 +163,7 @@ export class Battlefield {
       if (gc) result.set(gc.r, gc.g, gc.b, 1);
       else result.set(0, 0, 0, 0);
     };
-    await Promise.all([this.loadTerrain().then(tick), ...names.map((n) => this.loadProp(n).then(tick))]);
+    await Promise.all([(this.terrain ? this.loadTerrain() : Promise.resolve()).then(tick), ...names.map((n) => this.loadProp(n).then(tick))]);
     this.firePlumes();
     this.scene.onBeforeRenderObservable.add(() => this.animate(this.scene.getEngine().getDeltaTime() / 1000));
   }
@@ -222,7 +239,7 @@ export class Battlefield {
     const chunks = new Map<string, Float32Array>();
     {
       const groups = new Map<string, number[][]>();
-      for (const it of layout.props[name]) {
+      for (const it of this.props[name]) {
         const key = `${Math.floor(it[0] / 24)},${Math.floor(it[1] / 24)}`;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push(it);
@@ -271,6 +288,8 @@ export class Battlefield {
           mat.diffuseTexture = this.masonry ??= new Texture(masonryUrl, s);
           mat.diffuseColor = new Color3(1.42, 1.38, 1.34);
         }
+        const tint = this.tints[name];
+        if (tint) mat.diffuseColor = mat.diffuseColor.multiplyByFloats(...tint);
         mat.specularColor = new Color3(0.04, 0.04, 0.04);
         mat.emissiveColor = new Color3(.055,.065,.105);
       }
@@ -314,7 +333,7 @@ export class Battlefield {
   // Two shared systems for all fires. Emit in rotation so each source gets an equal share.
   private firePlumes(): void {
     const sources = ['kbrazier', 'tfire'].flatMap(name =>
-      layout.props[name].map(([x, y, z, , , , height]) =>
+      (this.props[name] ?? []).map(([x, y, z, , , , height]) =>
         new Vector3(x, z + height * (name === 'kbrazier' ? 1.65 : .58), MAP_H - y)));
     if (!sources.length) return;
     const sprite = dotTexture(this.scene);
