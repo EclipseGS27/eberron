@@ -333,3 +333,54 @@ describe('troop spawn path', () => {
     expect(entryWaypoint(0, 0, 80, LANE_Y[0] + 2.5)).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe('champion progression', () => {
+  it('shares experience with nearby champions and pays gold for last hits only', () => {
+    const s = newMatch(3);
+    const aaren = s.entityById.get(s.players[0].championEntity)!;
+    aaren.x = 60;
+    aaren.y = LANE_Y[0];
+    const foe = spawnUnit(s, UNITS.clanspear, 1, 63, LANE_Y[0], 0);
+    const gold = s.players[0].gold;
+    kill(s, foe); // killed by something else: experience but no gold
+    expect(aaren.champ!.xp).toBeGreaterThan(0);
+    expect(s.players[0].gold).toBe(gold);
+    const xp = aaren.champ!.xp;
+    const far = spawnUnit(s, UNITS.clanspear, 1, 60 + C.XP_RADIUS + 5, LANE_Y[0], 0);
+    kill(s, far);
+    expect(aaren.champ!.xp).toBe(xp);
+    const lastHit = spawnUnit(s, UNITS.clanspear, 1, 62, LANE_Y[0], 0);
+    lastHit.hp = 1;
+    dealDamage(s, aaren, lastHit, 50, 'arcane', { fromChampion: true });
+    expect(lastHit.alive).toBe(false);
+    expect(s.players[0].gold).toBeGreaterThan(gold);
+    expect(s.players[0].stats.lastHits).toBe(1);
+  });
+
+  it('levels up into skill points, ultimate ranks and a talent at level 3', () => {
+    const s = newMatch(4);
+    const champ = s.entityById.get(s.players[0].championEntity)!;
+    const hp = champ.maxHp;
+    s.pending = [];
+    queueCommand(s, { type: 'cast', player: 0, slot: 3, x: champ.x, y: champ.y, targetId: -1 });
+    step(s);
+    expect(s.rejected.at(-1)?.reason).toMatch(/level 4/);
+    for (let i = 0; i < 400 && champ.champ!.level < 4; i++) {
+      const u = spawnUnit(s, UNITS.clanspear, 1, champ.x + 1, champ.y, 0);
+      kill(s, u);
+    }
+    expect(champ.champ!.level).toBe(4);
+    expect(champ.maxHp).toBeGreaterThan(hp);
+    expect(champ.champ!.skillPoints).toBe(3);
+    expect(champ.champ!.talentPending).toBe(0);
+    queueCommand(s, { type: 'skill_up', player: 0, slot: 3 });
+    queueCommand(s, { type: 'skill_up', player: 0, slot: 0 });
+    queueCommand(s, { type: 'skill_up', player: 0, slot: 0 });
+    queueCommand(s, { type: 'skill_up', player: 0, slot: 0 }); // rank 4 needs level 6
+    queueCommand(s, { type: 'talent_pick', player: 0, choice: 1 });
+    step(s);
+    expect(champ.champ!.ranks).toEqual([3, 1, 1, 1]);
+    expect(champ.champ!.skillPoints).toBe(0);
+    expect(champ.champ!.talents[0]).toBe(1);
+  });
+});

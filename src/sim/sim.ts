@@ -2,7 +2,7 @@
 // Tick order: commands → income/construction → pulse spawns → statuses/zones → movement, targeting
 // and attacks → collision → projectiles/delayed effects → cleanup → objectives → win state.
 import { updateManifest } from './manifest';
-import { castAbility, orderAttack, orderMove, orderStop, updateChampion, updateZones } from './champions';
+import { castAbility, orderAttack, orderMove, orderStop, pickTalent, skillUp, updateChampion, updateZones } from './champions';
 import { canTarget, tickStatuses } from './combat';
 import { activateKeystone, isPulseTick, pickDoctrine, processEconomyCommand, resolveWorms, runPulse, updateConstruction, updateDoctrines, updateIncome } from './economy';
 import { checkTimeCap, chooseAnchorBuff, updateAnchors } from './objectives';
@@ -58,14 +58,10 @@ function applyCommand(state: MatchState, hash: SpatialHash, cmd: Command): strin
     case 'cast':
       if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return 'invalid position';
       return castAbility(state, hash, champ, cmd.slot, cmd.x, cmd.y, cmd.targetId);
-    case 'talent_pick': {
-      const ch = champ.champ!;
-      if (ch.talentPending < 0) return 'no talent pending';
-      if (cmd.choice !== 0 && cmd.choice !== 1) return 'invalid choice';
-      ch.talents[ch.talentPending] = cmd.choice;
-      ch.talentPending = -1;
-      return null;
-    }
+    case 'talent_pick':
+      return pickTalent(champ, cmd.choice);
+    case 'skill_up':
+      return skillUp(champ, cmd.slot);
     case 'doctrine_pick':
       return pickDoctrine(state, p, cmd.choice);
     case 'activate_keystone':

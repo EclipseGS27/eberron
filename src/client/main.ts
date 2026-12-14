@@ -65,6 +65,7 @@ const HELP = `
   <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
   <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, H stop. Abilities 1 2 3 4; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
+  <b>Levels</b>: your champion gains experience whenever enemy troops, champions or structures fall near it (within ${C.XP_RADIUS} paces), MOBA style, up to level ${C.CHAMPION_MAX_LEVEL}. Landing the killing blow yourself (a <i>last hit</i>) also pays gold. Every level adds health and damage and gives a skill point: click the + over an ability, or press Ctrl+1 / 2 / 3 / 4, to rank it up (more power, shorter cooldown). Your ultimate is learned at level ${C.ULT_RANK_LEVELS.join(', ')}. At levels ${C.TALENT_LEVELS.join(', ')} you choose a talent.<br>
   <b>Objectives panel</b> (top left, O to fold it): your next tier, the Manifest Anchor, the enemy gates and the next match milestone. Hover a row for the full rules.<br>
   <b>Tiers</b>: T buys the next tier (Tier II ${C.TIER2_COST} gold, Tier III ${C.TIER3_COST}) whenever you can afford it: new structures, stronger troops and a bigger retinue. Teching early means fewer structures now. Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
   <b>Retinue</b>: your champion is escorted by faction troops that follow it and join its fights: a bodyguard from the start, a support troop from Tier II (it heals or shields), both promoted at Tier III. They cost no population and return at your shrine ${C.RETINUE_RESPAWN / C.TICK_RATE}s after falling.<br>
@@ -85,7 +86,7 @@ const TIPS = [
   'Your army has a cap. When it is full, waves are skipped: upgrade instead of building more.',
   'Gates pay a bounty when they fall. Push one lane hard rather than both a little.',
   'Siege troops wreck gates; heavy troops hold the line. Mix them.',
-  'Your champion levels up over time. Fight beside your waves; do not dive alone.',
+  'Your champion levels up from enemy troops dying nearby, and last hits pay gold. Fight beside your waves; do not dive alone.',
   'Manifest Anchors give gold and a 20-second blessing for your whole army.',
   'Switch a structure to the other lane (L) to answer where the enemy is pushing.',
   'Holding production (Z) frees army space for stronger troops later.',

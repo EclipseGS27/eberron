@@ -5,6 +5,7 @@ import { planeMod } from './manifest';
 import { LANE_HALF_WIDTH } from './map';
 import type { DamageType, Entity, MatchState, Status, Team } from './types';
 import * as D from './dmath';
+import { grantXp } from './champions';
 
 // ── Statuses ────────────────────────────────────────────────────────────────
 
@@ -202,7 +203,9 @@ export function dealDamage(state: MatchState, source: Entity | null, target: Ent
   }
   if (target.hp <= 0) {
     if (target.plane && target.kind === 'unit') zoneDeathGold(state, target, owner);
-    kill(state, target);
+    // A last hit counts when the champion struck it, or one of the champion's own summons (Aaren's turret).
+    const lastHit = opts.fromChampion || (source && source.summoned && source.kind === 'unit') ? owner : -1;
+    kill(state, target, lastHit);
   }
   return dealt;
 }
@@ -240,7 +243,37 @@ function chipNexus(state: MatchState, s: Entity): void {
   state.events.push({ t: 'structure_down', id: s.id, team: s.team, x: s.x, y: s.y, kind: s.structureType as 'gate' | 'tower', chip: Math.max(0, chip) });
 }
 
-export function kill(state: MatchState, e: Entity): void {
+/** Experience for the enemy champions near a death, and gold for a champion's last hit. */
+function rewardDeath(state: MatchState, e: Entity, lastHit: number): void {
+  let xp = 0;
+  let gold = 0;
+  if (e.kind === 'unit') {
+    const share = e.summoned ? 0.5 : 1;
+    xp = e.maxHp * C.XP_PER_TROOP_HP * share;
+    gold = Math.round((C.LAST_HIT_GOLD_BASE + e.maxHp * C.LAST_HIT_GOLD_PER_HP) * share);
+  } else if (e.kind === 'champion') {
+    xp = C.XP_CHAMPION_KILL + 30 * e.champ!.level;
+    gold = C.CHAMPION_BOUNTY + 10 * e.champ!.level;
+  } else if (e.structureType === 'gate' || e.structureType === 'tower') {
+    for (const c of state.entities) if (c.kind === 'champion' && c.team !== e.team) grantXp(state, c, C.XP_STRUCTURE);
+    return;
+  }
+  if (xp > 0) {
+    for (const c of state.entities) {
+      if (c.kind !== 'champion' || !c.alive || c.team === e.team) continue;
+      if (D.hypot(c.x - e.x, c.y - e.y) <= C.XP_RADIUS) grantXp(state, c, xp);
+    }
+  }
+  if (gold > 0 && lastHit >= 0 && state.players[lastHit].team !== e.team) {
+    const p = state.players[lastHit];
+    p.gold += gold;
+    p.stats.goldEarned += gold;
+    p.stats.lastHits++;
+    state.events.push({ t: 'bounty', player: lastHit, gold, x: e.x, y: e.y });
+  }
+}
+
+export function kill(state: MatchState, e: Entity, lastHit = -1): void {
   if (!e.alive) return;
   // Undying Oath: a Legionary rises once instead of dying (not when it simply expires).
   if (e.kind === 'unit' && e.defId === 'undying_legionary' && !e.risen && e.owner >= 0 && state.players[e.owner].doctrines.includes('k_undying')) {
@@ -253,6 +286,7 @@ export function kill(state: MatchState, e: Entity): void {
   }
   e.alive = false;
   e.hp = 0;
+  rewardDeath(state, e, lastHit);
   state.events.push({ t: 'death', id: e.id, x: e.x, y: e.y, defId: e.defId, team: e.team, kind: e.kind });
   if (e.kind === 'unit') {
     if (e.owner >= 0 && !e.summoned) {

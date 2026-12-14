@@ -33,7 +33,8 @@ export interface ChampionDef {
   projectile: string;
   passive: { name: string; description: string };
   abilities: [AbilityDef, AbilityDef, AbilityDef, AbilityDef];
-  talents: [[TalentDef, TalentDef], [TalentDef, TalentDef]];
+  /** One pair per talent tier, offered at levels 3, 6, 9 and 12. */
+  talents: [TalentDef, TalentDef][];
 }
 
 const SUPPORT_DPS = 45 * 0.9; // support role: −10% DPS
@@ -70,6 +71,14 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
         { name: 'Storm Lattice', description: 'Tapestry Array also zaps every enemy inside for 70 each pulse.' },
         { name: 'Drone Swarm', description: 'Repair Drone also heals up to 2 more injured allies near the target (60%).' },
       ],
+      [
+        { name: 'Overcharged Coils', description: 'Arcbolt Turrets attack 30% faster and have +150 HP.' },
+        { name: 'Hardlight Barrier', description: 'Shield Projector shields are 50% stronger.' },
+      ],
+      [
+        { name: 'Grand Tapestry', description: 'Tapestry Array covers radius 7 and lasts 12s.' },
+        { name: 'Master Artificer', description: 'Basic ability cooldowns are 20% shorter.' },
+      ],
     ],
   },
   ruehnar: {
@@ -102,6 +111,14 @@ export const CHAMPIONS: Record<ChampionId, ChampionDef> = {
       [
         { name: 'Unbroken Resolve', description: 'Spear of Resolve: basic attacks heal Rue for 35% of the damage, and it lasts +3s.' },
         { name: 'Talon Strike', description: 'Griffon Dive stuns for 1s instead of slowing, and readies the griffon to strike again.' },
+      ],
+      [
+        { name: "Skald's Cadence", description: "Lore's Refrain recharges 3s faster and its cone is wider (50°)." },
+        { name: 'Sky Hunter', description: 'The griffon strikes every 3s (from 6s) for 60 damage (from 30).' },
+      ],
+      [
+        { name: 'Legend of the Spear', description: 'Spear of Resolve: +50% basic damage (from 30%) and thrusts cleave 4 enemies (from 2).' },
+        { name: 'Anthem of Heroes', description: 'Inspiring Ballad also grants a 120 shield and +20% attack speed for 4s.' },
       ],
     ],
   },

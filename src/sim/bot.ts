@@ -1,5 +1,6 @@
 // Skirmish bot. Reads match state and emits ordinary commands; it never mutates state directly,
 // so the same validation applies to bots and humans.
+import { skillUpError } from './champions';
 import { BUILDINGS, CHAMPIONS, KEYSTONES, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from './constants';
 import { canTarget } from './combat';
@@ -55,7 +56,14 @@ export class Bot {
   private economy(state: MatchState, p: Player, out: Command[]): void {
     const me = this.player;
     const champ = state.entityById.get(p.championEntity)!;
-    if (champ.champ!.talentPending >= 0) out.push({ type: 'talent_pick', player: me, choice: this.rng.next() < 0.5 ? 0 : 1 });
+    const ch = champ.champ!;
+    if (ch.talentPending >= 0) out.push({ type: 'talent_pick', player: me, choice: this.rng.next() < 0.5 ? 0 : 1 });
+    // Skill points: the ultimate whenever it can rank, otherwise the lowest-ranked basic ability.
+    if (ch.skillPoints > 0) {
+      const order = [3, ...[0, 1, 2].sort((a, b) => ch.ranks[a] - ch.ranks[b] || a - b)];
+      const slot = order.find((s) => !skillUpError(champ, s));
+      if (slot !== undefined) out.push({ type: 'skill_up', player: me, slot });
+    }
     if (p.doctrinePending >= 0) out.push({ type: 'doctrine_pick', player: me, choice: this.pickDoctrine(p) });
     if (state.teams[p.team].pendingBuffChoice >= 0) out.push({ type: 'anchor_buff', player: me, choice: this.rng.next() < 0.5 ? 'attack' : 'reinforce' });
 
@@ -305,9 +313,9 @@ export class Bot {
     return { x: GATE_X[team][0] - dir * 2, y: LANE_Y[lane] };
   }
 
-  private chooseCast(state: MatchState, e: Entity, enemies: Entity[], allies: Entity[]): { slot: number; x: number; y: number; targetId: number } | null {
+  private chooseCast(_state: MatchState, e: Entity, enemies: Entity[], allies: Entity[]): { slot: number; x: number; y: number; targetId: number } | null {
     const ch = e.champ!;
-    const ready = (s: number) => ch.cooldowns[s] <= 0 && (s < 3 || state.tick >= C.ULTIMATE_UNLOCK);
+    const ready = (s: number) => ch.cooldowns[s] <= 0 && ch.ranks[s] > 0;
     const centroid = (list: Entity[]) => ({
       x: list.reduce((a, o) => a + o.x, 0) / list.length,
       y: list.reduce((a, o) => a + o.y, 0) / list.length,

@@ -13,17 +13,91 @@ export function abilityPower(e: Entity): number {
   return 1 + 0.03 * (e.champ!.level - 1);
 }
 
-function levelFor(tick: number): number {
-  return Math.min(C.CHAMPION_MAX_LEVEL, 1 + Math.floor(tick / C.CHAMPION_LEVEL_TICKS));
-}
-
 function applyLevelStats(e: Entity): void {
   const def = CHAMPIONS[e.champ!.defId];
-  const scale = 1 + 0.05 * (e.champ!.level - 1);
+  const lv = e.champ!.level - 1;
   const ratio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
-  e.maxHp = Math.round(def.hp * scale);
+  e.maxHp = Math.round(def.hp * (1 + C.HP_PER_LEVEL * lv));
   e.hp = e.alive ? Math.max(1, e.maxHp * ratio) : 0;
-  e.damage = def.damagePerHit * scale;
+  e.damage = def.damagePerHit * (1 + C.DAMAGE_PER_LEVEL * lv);
+}
+
+// ── Experience, ranks and talents ───────────────────────────────────────────
+
+/** Add experience; levels up as often as it covers. Each level gives a skill point; every third a talent. */
+export function grantXp(state: MatchState, e: Entity, amount: number): void {
+  const ch = e.champ!;
+  if (ch.level >= C.CHAMPION_MAX_LEVEL || amount <= 0) return;
+  ch.xp += amount;
+  while (ch.level < C.CHAMPION_MAX_LEVEL && ch.xp >= C.xpToNext(ch.level)) {
+    ch.xp -= C.xpToNext(ch.level);
+    ch.level++;
+    ch.skillPoints++;
+    applyLevelStats(e);
+    state.events.push({ t: 'level_up', id: e.id, level: ch.level });
+  }
+  if (ch.level >= C.CHAMPION_MAX_LEVEL) ch.xp = 0;
+  refreshTalentPending(ch);
+}
+
+function refreshTalentPending(ch: NonNullable<Entity['champ']>): void {
+  if (ch.talentPending >= 0) return;
+  for (let i = 0; i < C.TALENT_LEVELS.length; i++) {
+    if (ch.talents[i] === -1 && ch.level >= C.TALENT_LEVELS[i]) {
+      ch.talentPending = i;
+      return;
+    }
+  }
+}
+
+export function pickTalent(e: Entity, choice: number): string | null {
+  const ch = e.champ!;
+  if (ch.talentPending < 0) return 'no talent pending';
+  if (choice !== 0 && choice !== 1) return 'invalid choice';
+  ch.talents[ch.talentPending] = choice;
+  ch.talentPending = -1;
+  refreshTalentPending(ch);
+  return null;
+}
+
+/** Why `slot` can't be ranked up now, or null. */
+export function skillUpError(e: Entity, slot: number): string | null {
+  const ch = e.champ!;
+  if (slot < 0 || slot > 3) return 'invalid slot';
+  if (ch.skillPoints <= 0) return 'no skill points';
+  const r = ch.ranks[slot];
+  if (slot === 3) {
+    if (r >= C.ULT_MAX_RANK) return 'max rank';
+    if (ch.level < C.ULT_RANK_LEVELS[r]) return `needs level ${C.ULT_RANK_LEVELS[r]}`;
+  } else {
+    if (r >= C.BASIC_MAX_RANK) return 'max rank';
+    if (ch.level < 2 * (r + 1) - 2) return `needs level ${2 * (r + 1) - 2}`;
+  }
+  return null;
+}
+
+export function skillUp(e: Entity, slot: number): string | null {
+  const err = skillUpError(e, slot);
+  if (err) return err;
+  e.champ!.ranks[slot]++;
+  e.champ!.skillPoints--;
+  return null;
+}
+
+/** Power multiplier from an ability's rank. */
+export function rankPower(ch: NonNullable<Entity['champ']>, slot: number): number {
+  const r = Math.max(1, ch.ranks[slot]);
+  return slot === 3 ? 1 + C.ULT_RANK_POWER * (r - 1) : 1 + C.RANK_POWER * (r - 1);
+}
+
+/** Cooldown in seconds at the ability's current rank (talents applied separately). */
+export function rankCooldown(ch: NonNullable<Entity['champ']>, slot: number, base: number): number {
+  const r = Math.max(1, ch.ranks[slot]);
+  if (slot === 3) return Math.max(20, base - C.ULT_RANK_COOLDOWN * (r - 1));
+  let cd = base * (1 - C.RANK_COOLDOWN * (r - 1));
+  if (ch.defId === 'aaren' && ch.talents[3] === 1) cd *= 0.8; // Master Artificer
+  if (ch.defId === 'ruehnar' && slot === 0 && ch.talents[2] === 0) cd -= 3; // Skald's Cadence
+  return cd;
 }
 
 export function spearActive(state: MatchState, e: Entity): boolean {
@@ -83,15 +157,7 @@ export function updateChampion(state: MatchState, hash: SpatialHash, e: Entity):
   const ch = e.champ!;
   e.moving = false;
 
-  const lvl = levelFor(state.tick);
-  if (lvl !== ch.level) {
-    ch.level = lvl;
-    applyLevelStats(e);
-    state.events.push({ t: 'level_up', id: e.id, level: lvl });
-  }
-  for (let i = 0; i < 2; i++) {
-    if (ch.talents[i] === -1 && ch.talentPending === -1 && state.tick >= C.TALENT_TIMES[i]) ch.talentPending = i;
-  }
+  if (e.alive && state.tick >= C.PREP_TICKS) grantXp(state, e, C.XP_TRICKLE * C.DT);
 
   if (!e.alive) {
     if (state.tick >= ch.respawnAt) respawn(state, e);
@@ -183,13 +249,15 @@ function basicAttack(state: MatchState, hash: SpatialHash, e: Entity, t: Entity)
   e.lastCombatTick = state.tick;
   if (spearActive(state, e)) {
     state.events.push({ t: 'attack', from: e.id, to: t.id, ranged: false });
-    const dealt = dealDamage(state, e, t, e.damage, 'kinetic', { fromChampion: true, bonusMult: 1.3 });
+    const legend = ch.talents[3] === 0; // Legend of the Spear
+    const spearMult = (legend ? 1.5 : 1.3) * (1 + C.ULT_RANK_POWER * 0.5 * (Math.max(1, ch.ranks[3]) - 1));
+    const dealt = dealDamage(state, e, t, e.damage, 'kinetic', { fromChampion: true, bonusMult: spearMult });
     if (ch.talents[1] === 0 && dealt > 0) heal(state, e, dealt * 0.35, e.owner);
-    let extra = 2;
+    let extra = legend ? 4 : 2;
     hash.query(t.x, t.y, 1.6, (o) => {
       if (extra <= 0 || o === t || o.team === e.team || o.kind === 'structure' || !canTarget(state, e, o)) return;
       extra--;
-      dealDamage(state, e, o, e.damage * 0.6, 'kinetic', { fromChampion: true, bonusMult: 1.3 });
+      dealDamage(state, e, o, e.damage * 0.6, 'kinetic', { fromChampion: true, bonusMult: spearMult });
     });
     return;
   }
@@ -263,7 +331,7 @@ export function castAbility(state: MatchState, hash: SpatialHash, e: Entity, slo
   if (!e.alive) return 'champion is dead';
   if (slot < 0 || slot > 3) return 'invalid slot';
   if (ch.cooldowns[slot] > 0) return 'on cooldown';
-  if (slot === 3 && state.tick < C.ULTIMATE_UNLOCK) return 'ultimate unlocks at 4:00';
+  if (ch.ranks[slot] <= 0) return slot === 3 ? `ultimate is learned at level ${C.ULT_RANK_LEVELS[0]}` : 'not learned';
   if (isStunned(e)) return 'stunned';
   const def = CHAMPIONS[ch.defId];
   const ab = def.abilities[slot];
@@ -291,8 +359,8 @@ export function castAbility(state: MatchState, hash: SpatialHash, e: Entity, slo
     if (t && t.alive && t.team === e.team && t.kind !== 'structure' && D.hypot(t.x - e.x, t.y - e.y) <= ab.range + t.radius + 0.5) ally = t;
   }
 
-  const ap = abilityPower(e);
-  let cooldown = C.sec(ab.cooldown);
+  const ap = abilityPower(e) * rankPower(ch, slot);
+  let cooldown = C.sec(rankCooldown(ch, slot, ab.cooldown));
 
   if (ch.defId === 'aaren') {
     if (slot < 3) {
@@ -338,6 +406,12 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
       while (mine.length >= max) kill(state, mine.shift()!);
       const turret = spawnUnit(state, UNITS.aaren_turret, e.owner, x, y, laneNear(y), { summoned: true, lifetimeTicks: C.sec(12) });
       turret.damage = 42 * ap;
+      if (ch.talents[2] === 0) {
+        // Overcharged Coils
+        turret.attackInterval = Math.max(1, Math.round(turret.attackInterval / 1.3));
+        turret.maxHp += 150;
+        turret.hp += 150;
+      }
       turret.faction = e.faction === 'neutral' ? 'karrnath' : e.faction;
       break;
     }
@@ -345,7 +419,7 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
       state.zones = state.zones.filter((z) => !(z.kind === 'shield_projector' && z.owner === e.owner));
       state.zones.push({
         id: state.nextId++, kind: 'shield_projector', team: e.team, owner: e.owner, sourceId: e.id, x, y, radius: 3,
-        start: state.tick, until: state.tick + C.sec(6), amount: 100 * ap * (ch.talents[0] === 1 ? 0.7 : 1), touched: [],
+        start: state.tick, until: state.tick + C.sec(6), amount: 100 * ap * (ch.talents[0] === 1 ? 0.7 : 1) * (ch.talents[2] === 1 ? 1.5 : 1), touched: [],
         nextPulse: ch.talents[0] === 1 ? state.tick + C.sec(2) : 0, variant: ch.talents[0] === 1 ? 'pulse' : undefined,
       });
       break;
@@ -368,9 +442,10 @@ function castAaren(state: MatchState, e: Entity, slot: number, x: number, y: num
       break;
     }
     case 3: {
-      const dur = C.sec(8);
+      const grand = ch.talents[3] === 0; // Grand Tapestry
+      const dur = C.sec(grand ? 12 : 8);
       state.zones.push({
-        id: state.nextId++, kind: 'tapestry_array', team: e.team, owner: e.owner, sourceId: e.id, x: e.x, y: e.y, radius: 5,
+        id: state.nextId++, kind: 'tapestry_array', team: e.team, owner: e.owner, sourceId: e.id, x: e.x, y: e.y, radius: grand ? 7 : 5,
         start: state.tick, until: state.tick + dur, amount: 40 * ap, touched: [], nextPulse: state.tick,
         variant: ch.talents[1] === 0 ? 'zap' : undefined,
       });
@@ -407,7 +482,7 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
         state.events.push({ t: 'cone', x: e.x, y: e.y, dir, range, halfAngle: half, kind: 'spear_sweep', team: e.team });
       } else {
         const range = 6;
-        const half = (35 * Math.PI) / 180;
+        const half = ((ch.talents[2] === 0 ? 50 : 35) * Math.PI) / 180;
         const victims: Entity[] = [];
         const allies: Entity[] = [e];
         hash.query(e.x, e.y, range, (o) => {
@@ -436,6 +511,11 @@ function castRuehnar(state: MatchState, hash: SpatialHash, e: Entity, slot: numb
     case 1: {
       heal(state, ally, 115 * ap, e.owner);
       ally.statuses = ally.statuses.filter((s) => !s.slow);
+      if (ch.talents[3] === 1) {
+        // Anthem of Heroes
+        addShield(state, ally, 'anthem', 120 * ap, C.sec(4), e.owner);
+        addStatus(ally, { key: 'anthem', until: state.tick + C.sec(4), attackSpeed: 0.2 });
+      }
       if (ch.talents[0] === 1) {
         // Rallying Ballad: the whole group around the target.
         hash.query(ally.x, ally.y, 3.5, (o) => {
@@ -478,8 +558,9 @@ function griffonStrike(state: MatchState, hash: SpatialHash, e: Entity, ap: numb
   if (state.tick < ch.griffon.strikeReadyAt) return;
   const t = nearestEnemy(state, hash, e, e.x, e.y, 7, false);
   if (!t) return;
-  ch.griffon.strikeReadyAt = state.tick + C.sec(6);
-  dealDamage(state, e, t, 30 * ap, 'kinetic', { ability: true, fromChampion: true });
+  const hunter = ch.talents[2] === 1; // Sky Hunter
+  ch.griffon.strikeReadyAt = state.tick + C.sec(hunter ? 3 : 6);
+  dealDamage(state, e, t, (hunter ? 60 : 30) * ap, 'kinetic', { ability: true, fromChampion: true });
   state.events.push({ t: 'griffon_strike', champ: e.id, target: t.id });
 }
 

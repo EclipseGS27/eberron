@@ -68,10 +68,30 @@ export const TARGET_LOCK_TICKS = sec(1);
 export const CHAMPION_BASE_HP = 950;
 export const CHAMPION_BASE_DPS = 45;
 export const CHAMPION_SPEED = 4.4;
-export const CHAMPION_LEVEL_TICKS = sec(50);
-export const CHAMPION_MAX_LEVEL = 10;
-export const ULTIMATE_UNLOCK = sec(105);
-export const TALENT_TIMES = [sec(3.5 * 60), sec(7 * 60)];
+// Champion experience (MOBA style): champions near an enemy's death share its experience; the last hit also pays gold.
+export const CHAMPION_MAX_LEVEL = 12;
+/** Experience needed to go from `level` to the next one. */
+export const xpToNext = (level: number) => 120 + 100 * (level - 1);
+export const XP_RADIUS = 10; // champions this close to a dying enemy share its experience
+export const XP_TRICKLE = 1; // per second while alive, so a champion holding its base never falls hopelessly behind
+export const XP_PER_TROOP_HP = 1 / 14; // a 300 HP infantryman is worth about 21
+export const XP_CHAMPION_KILL = 120; // + 30 per victim level
+export const XP_STRUCTURE = 160; // a gate or tower: every enemy champion on the map
+export const LAST_HIT_GOLD_BASE = 4;
+export const LAST_HIT_GOLD_PER_HP = 1 / 60; // a 300 HP infantryman pays 9
+export const CHAMPION_BOUNTY = 60; // + 10 per victim level
+export const HP_PER_LEVEL = 0.07;
+export const DAMAGE_PER_LEVEL = 0.06;
+/** Talents: a choice at levels 3, 6, 9 and 12. */
+export const TALENT_LEVELS = [3, 6, 9, 12];
+/** Ability ranks. A basic ability reaches rank r at level 2r − 2; the ultimate is learned at 4, 8 and 12. */
+export const BASIC_MAX_RANK = 5;
+export const ULT_MAX_RANK = 3;
+export const ULT_RANK_LEVELS = [4, 8, 12];
+export const RANK_POWER = 0.15; // per basic rank above 1
+export const RANK_COOLDOWN = 0.05; // basic cooldown cut per rank above 1
+export const ULT_RANK_POWER = 0.3; // per ultimate rank above 1
+export const ULT_RANK_COOLDOWN = 10; // seconds off the ultimate per rank above 1
 export const RESPAWN_BASE = 8;
 export const RESPAWN_PER_MIN = 1.2;
 export const RESPAWN_CAP = 20;

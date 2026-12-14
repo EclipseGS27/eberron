@@ -1,4 +1,5 @@
 // Local match controller: fixed 20 Hz simulation with render interpolation, input, targeting and HUD wiring.
+import { skillUpError } from '../sim/champions';
 import { Matrix, Mesh, MeshBuilder, Vector3 } from '@babylonjs/core';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, factionBuildings } from '../content';
 import * as C from '../sim/constants';
@@ -104,6 +105,7 @@ export class Game {
     this.hud = new Hud(ui, me, {
       selectBlueprint: (id) => this.toggleBlueprint(id),
       castSlot: (s) => this.beginCast(s),
+      skillUp: (s) => this.skillUp(s),
       tierUnlock: () => this.tierUnlock(),
       armory: (k) => this.research(k),
       upgrade: (id) => this.upgrade(id),
@@ -161,7 +163,6 @@ export class Game {
   /** Announcements for the match clock: the sudden-death warning and its start, and the time limit. */
   private pacingCalls(): void {
     const t = this.state.tick;
-    if (t === C.ULTIMATE_UNLOCK) this.hud.message('Ultimate abilities unlocked (4).', 'good');
     const me = this.state.players[this.me];
     // Tiers are bought, not timed: tell the player once when the next one becomes affordable.
     if (me.tier < 3 && t > C.PREP_TICKS + C.sec(30) && this.tierNudged < me.tier + 1 && me.gold >= tierUnlockCost(me)) {
@@ -381,10 +382,15 @@ export class Game {
       case 'level_up': {
         const e = this.state.entityById.get(ev.id);
         if (e && e.owner === this.me) {
-          this.hud.message(`Level ${ev.level}!${ev.level === 3 && this.state.tick < C.ULTIMATE_UNLOCK ? ` Ultimate unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.` : ''}`);
+          const ult = C.ULT_RANK_LEVELS.includes(ev.level) ? ' Your ultimate can rank up.' : '';
+          const tal = C.TALENT_LEVELS.includes(ev.level) ? ' Choose a talent.' : '';
+          this.hud.message(`Level ${ev.level}! Spend your skill point: click + over an ability, or Ctrl+1–4.${ult}${tal}`, 'good');
         }
         break;
       }
+      case 'bounty':
+        if (ev.player === this.me) this.floatText(ev.x, ev.y, `+${ev.gold}`, 'gold');
+        break;
       default:
         break;
     }
@@ -656,6 +662,12 @@ export class Game {
   private keyDown(e: KeyboardEvent): void {
     if ((e.target as HTMLElement)?.tagName === 'SELECT') return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // Ctrl+1–4: rank up an ability with a skill point (MOBA style).
+    if (e.ctrlKey && /^Digit[1-4]$/.test(e.code)) {
+      e.preventDefault();
+      this.skillUp(Number(e.code.slice(5)) - 1);
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     this.keys.add(k);
     const me = this.state.players[this.me];
@@ -812,13 +824,25 @@ export class Game {
     this.error(err && err !== 'invalid placement' ? this.placementReason(defId, -1, -1, err) : 'Your grid is full: sell a structure (X) to make room.');
   }
 
+  skillUp(slot: number): void {
+    const me = this.state.players[this.me];
+    const champ = this.state.entityById.get(me.championEntity)!;
+    const err = skillUpError(champ, slot);
+    if (err) {
+      this.error(err === 'no skill points' ? 'No skill points: level up by fighting near enemy troops as they fall.' : `${CHAMPIONS[me.champion].abilities[slot].name}: ${err}.`);
+      return;
+    }
+    audio.ui('level_up', 0.5);
+    this.issue({ type: 'skill_up', player: this.me, slot });
+  }
+
   private beginCast(slot: number): void {
     const me = this.state.players[this.me];
     const champ = this.state.entityById.get(me.championEntity)!;
     const ab = CHAMPIONS[me.champion].abilities[slot];
     if (!champ.alive) return;
-    if (slot === 3 && this.state.tick < C.ULTIMATE_UNLOCK) {
-      this.error(`${ab.name} unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.`);
+    if (champ.champ!.ranks[slot] <= 0) {
+      this.error(`${ab.name} is not learned yet: spend a skill point on it (from level ${C.ULT_RANK_LEVELS[0]}).`);
       return;
     }
     if (champ.champ!.cooldowns[slot] > 0) {

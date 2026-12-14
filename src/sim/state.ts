@@ -140,7 +140,10 @@ export function spawnChampion(state: MatchState, playerIdx: number): Entity {
       idleY: pos.y,
       respawnAt: 0,
       invulnerableUntil: C.SPAWN_INVULN,
-      talents: [-1, -1],
+      xp: 0,
+      ranks: [1, 1, 1, 0],
+      skillPoints: 0,
+      talents: [-1, -1, -1, -1],
       talentPending: -1,
       gadgetCount: 0,
       workshopReady: false,
@@ -285,6 +288,7 @@ export function createMatch(config: MatchConfig): MatchState {
         structureDamage: 0,
         anchorsCaptured: 0,
         capSkipped: 0,
+        lastHits: 0,
       },
     };
     state.players.push(p);

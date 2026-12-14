@@ -46,7 +46,12 @@ export interface ChampionState {
   idleY: number;
   respawnAt: number; // tick; meaningful while dead
   invulnerableUntil: number;
-  talents: [number, number]; // -1 = not chosen, 0/1 = choice index
+  /** Experience toward the next level (resets on level up). */
+  xp: number;
+  /** Ability ranks: basics start at 1, the ultimate at 0 (learned from level 4). */
+  ranks: [number, number, number, number];
+  skillPoints: number;
+  talents: [number, number, number, number]; // one tier every 3 levels; -1 = not chosen, 0/1 = choice index
   talentPending: number; // index of talent tier awaiting choice, -1 none
   // Aaren
   gadgetCount: number;
@@ -158,6 +163,7 @@ export interface PlayerStats {
   structureDamage: number;
   anchorsCaptured: number;
   capSkipped: number;
+  lastHits: number;
 }
 
 export interface Player {
@@ -303,6 +309,7 @@ export type GameEvent =
   | { t: 'building_done'; player: number; buildingId: number }
   | { t: 'pulse'; tick: number }
   | { t: 'level_up'; id: number; level: number }
+  | { t: 'bounty'; player: number; gold: number; x: number; y: number }
   | { t: 'message'; text: string; team: Team | -1 }
   | { t: 'match_end'; winner: Team | -1; reason: string };
 
@@ -319,6 +326,7 @@ export type Command =
   | { type: 'stop'; player: number }
   | { type: 'cast'; player: number; slot: number; x: number; y: number; targetId: number }
   | { type: 'talent_pick'; player: number; choice: number }
+  | { type: 'skill_up'; player: number; slot: number }
   | { type: 'doctrine_pick'; player: number; choice: number }
   | { type: 'activate_keystone'; player: number; x: number; y: number }
   | { type: 'anchor_buff'; player: number; choice: AnchorChoice };

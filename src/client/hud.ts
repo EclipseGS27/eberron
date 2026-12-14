@@ -1,5 +1,6 @@
 // WC3-style heads-up display: top resource bar and wave dial, multiboard, hero icon, and the bottom console
 // (minimap slot, portrait + info panel, 4×3 command card). Reads match state; sends intent back via callbacks.
+import { rankCooldown, rankPower, skillUpError } from '../sim/champions';
 import { escapeHtml } from './net/protocol';
 import { BUILDINGS, CHAMPIONS, DOCTRINES, FACTIONS, KEYSTONES, PLANES, UNITS, doctrineChoices, factionBuildings, type BuildingDef } from '../content';
 import * as C from '../sim/constants';
@@ -43,6 +44,7 @@ export const artSmall = (id: string, glyph = id): string => {
 export interface HudCallbacks {
   selectBlueprint(defId: string): void;
   castSlot(slot: number): void;
+  skillUp(slot: number): void;
   tierUnlock(): void;
   armory(kind: 'weapons' | 'armor'): void;
   upgrade(buildingId: number): void;
@@ -106,6 +108,8 @@ export class Hud {
   private els: Record<string, HTMLElement> = {};
   private slots: Slot[] = [];
   private abLabels: HTMLElement[] = [];
+  private upBtns: HTMLButtonElement[] = [];
+  private pipEls: HTMLElement[] = [];
   private tooltip: HTMLElement;
   private tipFn: (() => string) | null = null;
   private tipEl: HTMLElement | null = null;
@@ -295,7 +299,6 @@ export class Hud {
     const list = [
       { at: C.ANCHOR_FIRST, name: 'First Manifest Anchor', what: 'capture it with your champion' },
       ...C.DOCTRINE_TIMES.map((at, i) => ({ at, name: `Doctrine ${roman[i]}`, what: 'pick one of three army-wide upgrades' })),
-      ...C.TALENT_TIMES.map((at, i) => ({ at, name: `Talent ${roman[i]}`, what: 'change how one champion ability works' })),
       { at: C.KEYSTONE_TIME, name: 'Keystone', what: 'build your faction\'s keystone (needs Tier III), then G to use it' },
       { at: C.OVERTIME_START, name: 'Sudden death', what: `structures take +${Math.round(C.OVERTIME_RAMP * 100)}% damage per minute` },
       { at: C.MATCH_CAP_TICKS, name: 'Time limit', what: 'highest Nexus HP wins, then gates, then anchors' },
@@ -415,7 +418,7 @@ export class Hud {
   private buildHeroIcon(): void {
     const def = CHAMPIONS[this.player.champion];
     const hi = h('button', { id: 'heroIcon', 'aria-label': 'Center on ' + def.name });
-    hi.innerHTML = `<img src="${iconUrl(this.player.champion)}" alt=""><span class="lvl" id="hiLvl">1</span><div class="hb"><div id="hiHp"></div></div><div class="dead" id="hiDead"></div>`;
+    hi.innerHTML = `<img src="${iconUrl(this.player.champion)}" alt=""><span class="lvl" id="hiLvl">1</span><span class="sp" id="hiSp"></span><div class="hb"><div id="hiHp"></div></div><div class="xb"><div id="hiXp"></div></div><div class="dead" id="hiDead"></div>`;
     hi.onclick = () => this.cb.centerHero();
     const faction = FACTIONS[this.player.faction];
     const passives = faction.id === 'karrnath' ? artSmall('harmony_lattice') + artSmall('soul_recycling') : artSmall('pack_momentum');
@@ -424,6 +427,8 @@ export class Hud {
     this.els.heroIcon = hi;
     this.els.hiLvl = hi.querySelector('#hiLvl')!;
     this.els.hiHp = hi.querySelector('#hiHp')!;
+    this.els.hiXp = hi.querySelector('#hiXp')!;
+    this.els.hiSp = hi.querySelector('#hiSp')!;
     this.els.hiDead = hi.querySelector('#hiDead')!;
   }
 
@@ -464,7 +469,16 @@ export class Hud {
       else {
         const wrap = h('div', { class: 'aslot' });
         const label = h('div', { class: 'aname' });
-        wrap.append(btn, label);
+        const j = i - 8;
+        const up = h('button', { class: 'lvup', 'aria-label': 'Rank up (Ctrl+' + (j + 1) + ')', title: 'Rank up (Ctrl+' + (j + 1) + ')' }, '+');
+        up.onclick = (ev) => {
+          ev.stopPropagation();
+          this.cb.skillUp(j);
+        };
+        const pips = h('div', { class: 'rpips' });
+        wrap.append(up, btn, pips, label);
+        this.upBtns.push(up);
+        this.pipEls.push(pips);
         abar.appendChild(wrap);
         this.abLabels.push(label);
       }
@@ -616,6 +630,9 @@ export class Hud {
     }
 
     this.els.hiLvl.textContent = String(ch.level);
+    this.els.hiXp.style.width = `${ch.level >= C.CHAMPION_MAX_LEVEL ? 100 : (100 * ch.xp) / C.xpToNext(ch.level)}%`;
+    const sp = ch.skillPoints > 0 ? `+${ch.skillPoints}` : '';
+    if (this.els.hiSp.textContent !== sp) this.els.hiSp.textContent = sp;
     this.els.hiHp.style.width = `${champ.alive ? (100 * champ.hp) / champ.maxHp : 0}%`;
     this.els.hiDead.style.display = champ.alive ? 'none' : 'flex';
     for (const [kind, btn, lbl] of [['weapons', 'armW', 'armWl'], ['armor', 'armA', 'armAl']] as const) {
@@ -726,7 +743,7 @@ export class Hud {
     this.setPortrait(e.kind === 'structure' ? 'crest_' + e.faction : entityModel(e), e.hp, e.maxHp, shield > 0 ? `<span style="color:#bfe3ff">+${Math.round(shield)} shield</span>` : '', e.alive, entityFallback(e));
     const statuses = [...new Set(e.statuses.filter((s) => s.until > state.tick).map((s) => s.key.replace(/_/g, ' ')))];
     const dps = e.attackInterval > 0 ? (e.damage * C.TICK_RATE) / e.attackInterval : 0;
-    const key = [e.id, e.damage, e.speed, statuses.join(), e.champ?.level, e.champ?.talents.join(), e.alive, e.alive ? 0 : Math.floor(state.tick / 20)].join('|');
+    const key = [e.id, e.damage, e.speed, statuses.join(), e.champ?.level, Math.floor((e.champ?.xp ?? 0) / 5), e.champ?.talents.join(), e.alive, e.alive ? 0 : Math.floor(state.tick / 20)].join('|');
     if (key === this.infoKey) return;
     this.infoKey = key;
     let line2 = '';
@@ -734,7 +751,8 @@ export class Hud {
     if (e.kind === 'champion') {
       const def = CHAMPIONS[e.defId as 'aaren' | 'ruehnar'];
       const ch = e.champ!;
-      line2 = `Level ${ch.level} ${def.title}`;
+      const xpLine = ch.level >= C.CHAMPION_MAX_LEVEL ? 'max level' : `${Math.floor(ch.xp)} / ${C.xpToNext(ch.level)} XP`;
+      line2 = `Level ${ch.level} ${def.title} · ${xpLine}`;
       const tals = ch.talents.map((c, tier) => (c >= 0 ? def.talents[tier][c].name : null)).filter(Boolean);
       extra = `<div class="iline">${e.defId === 'aaren' ? artSmall('workshop') : artSmall('griffon_companion', 'griffon')}<span><b>${def.passive.name}:</b> <span class="muted">${def.passive.description}</span></span></div>${tals.length ? `<div class="iline"><span>Talents: <b>${tals.join(', ')}</b></span></div>` : ''}`;
       if (!e.alive) extra += `<div class="iline bad">Respawning in ${Math.ceil((ch.respawnAt - state.tick) / 20)}s</div>`;
@@ -842,27 +860,42 @@ export class Hud {
     });
   }
 
-  private updateAbilities(state: MatchState, p: Player, champ: Entity): void {
+  private updateAbilities(_state: MatchState, p: Player, champ: Entity): void {
     const ch = champ.champ!;
     const abilities = CHAMPIONS[p.champion].abilities;
     abilities.forEach((a, j) => {
       const i = 8 + j;
       const cd = ch.cooldowns[j];
-      const locked = j === 3 && state.tick < C.ULTIMATE_UNLOCK;
+      const rank = ch.ranks[j];
+      const locked = rank <= 0;
       const dead = !champ.alive;
-      const cdS = locked ? (C.ULTIMATE_UNLOCK - state.tick) / 20 : cd / C.TICK_RATE;
-      const frac = locked ? 1 : cd > 0 ? cd / (a.cooldown * C.TICK_RATE) : 0;
-      const k = `a|${j}|${Math.ceil(cdS * 4)}|${locked}|${dead}|${this.activeSlot === j}`;
+      const cdS = cd / C.TICK_RATE;
+      const fullCd = rankCooldown(ch, j, a.cooldown);
+      const frac = locked ? 0 : cd > 0 ? cd / (fullCd * C.TICK_RATE) : 0;
+      const k = `a|${j}|${Math.ceil(cdS * 4)}|${locked}|${dead}|${this.activeSlot === j}|${rank}`;
+      const canUp = !skillUpError(champ, j);
+      this.upBtns[j].classList.toggle('show', canUp);
+      const maxRank = j === 3 ? C.ULT_MAX_RANK : C.BASIC_MAX_RANK;
+      const pips = Array.from({ length: maxRank }, (_, r) => `<i class="${r < rank ? 'on' : ''}"></i>`).join('');
+      if (this.pipEls[j].innerHTML !== pips) this.pipEls[j].innerHTML = pips;
       this.setSlot(
         i,
         k,
-        `${art(a.id)}<span class="hk">${a.key}</span>${frac > 0 ? `<div class="sweep" style="--p:${Math.min(1, frac)}"></div><span class="cdnum">${locked ? fmtTime(C.ULTIMATE_UNLOCK - state.tick) : Math.ceil(cdS)}</span>` : ''}`,
+        `${art(a.id)}<span class="hk">${a.key}</span>${locked ? `<span class="lock">Lv ${C.ULT_RANK_LEVELS[0]}</span>` : ''}${frac > 0 ? `<div class="sweep" style="--p:${Math.min(1, frac)}"></div><span class="cdnum">${Math.ceil(cdS)}</span>` : ''}`,
         () => this.cb.castSlot(j),
         () => {
           const c = this.champ();
           const tal = c ? talentNote(this.player.champion, j, c.talents) : '';
           const summon = ({ arcbolt_turret: 'arcbolt_turret_unit', repair_drone: 'repair_drone_unit', griffon_dive: 'griffon' } as Record<string, string>)[a.id];
-          return `<h4>${summon ? artSmall(summon) + ' ' : ''}${a.name} <span class="hk">(${a.key})</span></h4><div class="tcd">${a.cooldown}s cooldown${a.range ? ` · range ${a.range}` : ''}${a.targeting === 'ally' ? ' · press twice to cast on yourself' : ''}</div>${a.description}${j === 3 ? `\n<span class="muted">Ultimate: unlocks at ${fmtTime(C.ULTIMATE_UNLOCK)}.</span>` : ''}${tal}`;
+          const r = c ? c.ranks[j] : 1;
+          const pow = c ? Math.round((rankPower(c, j) - 1) * 100) : 0;
+          const cdNow = c ? Math.round(rankCooldown(c, j, a.cooldown) * 10) / 10 : a.cooldown;
+          const max = j === 3 ? C.ULT_MAX_RANK : C.BASIC_MAX_RANK;
+          const rankLine = r > 0 ? `Rank ${r}/${max}${pow ? ` · +${pow}% power` : ''}` : 'Not learned';
+          const nextLine = j === 3
+            ? `Ranks at levels ${C.ULT_RANK_LEVELS.join(', ')}: +${Math.round(C.ULT_RANK_POWER * 100)}% power and −${C.ULT_RANK_COOLDOWN}s cooldown each.`
+            : `Each rank: +${Math.round(C.RANK_POWER * 100)}% power, −${Math.round(C.RANK_COOLDOWN * 100)}% cooldown (rank r needs level 2r−2).`;
+          return `<h4>${summon ? artSmall(summon) + ' ' : ''}${a.name} <span class="hk">(${a.key})</span></h4><div class="tcd">${cdNow}s cooldown${a.range ? ` · range ${a.range}` : ''}${a.targeting === 'ally' ? ' · press twice to cast on yourself' : ''} · ${rankLine}</div>${a.description}\n<span class="muted">${nextLine} Rank up with + or Ctrl+${a.key}.</span>${tal}`;
         },
       );
       const btn = this.slots[i].btn;
@@ -946,7 +979,7 @@ export class Hud {
     if (key.startsWith('talent')) {
       const tier = ch.talentPending;
       const opts = CHAMPIONS[p.champion].talents[tier];
-      popup.innerHTML = `<h3>Choose a talent <span class="muted">(permanent)</span></h3><div class="choices"></div><div class="ptimer"></div>`;
+      popup.innerHTML = `<h3>Level ${C.TALENT_LEVELS[tier]}: choose a talent <span class="muted">(permanent)</span></h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
       opts.forEach((t, i) => {
         const b = h('button', {}, `<div class="dhead"><b><span class="hk">⇧${i + 1}</span> ${t.name}</b></div><span class="muted">${t.description}</span>`);
@@ -1062,7 +1095,7 @@ export class Hud {
   }
 }
 
-function talentNote(champ: Player['champion'], slot: number, chosen: [number, number]): string {
+function talentNote(champ: Player['champion'], slot: number, chosen: number[]): string {
   const tal = CHAMPIONS[champ].talents;
   const notes: string[] = [];
   chosen.forEach((c, tier) => {
