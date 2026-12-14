@@ -10,6 +10,9 @@ import { fmtTime, iconUrl } from './hud';
 import { AssetLibrary } from './render/assets';
 import { World } from './render/world';
 
+const FACTION_ART = import.meta.glob('../../assets/ui/faction/*/*_crest_large_normal.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const crestUrl = (f: string): string => FACTION_ART[`../../assets/ui/faction/${f}/ui_faction_${f}_crest_large_normal.webp`] ?? '';
+
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 
@@ -113,7 +116,7 @@ function mapPreview(): HTMLCanvasElement {
 
 function factionCard(f: FactionId, selected: boolean): string {
   const d = FACTIONS[f];
-  return `<div class="choice ${selected ? 'sel' : ''}" data-faction="${f}"><img src="${iconUrl('nexus_' + f)}" alt=""><div>
+  return `<div class="choice ${selected ? 'sel' : ''}" data-faction="${f}"><img class="crest" src="${crestUrl(f) || iconUrl('nexus_' + f)}" alt=""><div>
     <h3 style="color:${d.color}">${d.name}</h3><div class="sub">${d.subtitle}</div>
     <p><b>${d.passive.name}:</b> <span class="muted">${d.passive.description}</span></p></div></div>`;
 }
@@ -130,7 +133,7 @@ function showMenu(): void {
   ui.innerHTML = '';
   audio.setPlaylist(['menu']);
   const o = document.createElement('div');
-  o.className = 'overlay';
+  o.className = 'overlay bg-menu';
   const render = () => {
     o.innerHTML = `<div class="card wc-frame">
       <div class="title">Eberron: The Fractured Age</div>
@@ -184,11 +187,11 @@ function showMenu(): void {
 async function startMatch(): Promise<void> {
   ui.innerHTML = '';
   const loading = document.createElement('div');
-  loading.className = 'overlay';
+  loading.className = `overlay bg-loading-${sel.faction}`;
   const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
-  loading.innerHTML = `<div class="loading"><div class="title">The Fractured Crossing</div>
+  loading.innerHTML = `<div class="loading"><img class="loadcrest" src="${crestUrl(sel.faction)}" alt=""><div class="title">The Fractured Crossing</div>
     <div class="subtitle">${FACTIONS[sel.faction].name} · ${CHAMPIONS[sel.champion].name} &nbsp;vs&nbsp; ${FACTIONS[sel.enemyFaction].name} · ${CHAMPIONS[sel.enemyChampion].name}</div>
-    <div class="muted" id="ltext">Loading models…</div><div id="loadingBar"><div></div></div><div class="tip"><b class="gold">Tip:</b> ${tip}</div></div>`;
+    <div class="muted" id="ltext">Loading models…</div><div id="loadingBar"><div></div></div><div class="tip tipplate"><b class="gold">Tip:</b> ${tip}</div></div>`;
   ui.appendChild(loading);
 
   teardown();
@@ -258,7 +261,7 @@ function bindOptions(root: HTMLElement): void {
 const CREDITS = `<div class="credits">
   <b>Sound effects</b> (CC0 unless noted), from OpenGameArt.org: Kenney (RPG Audio, Interface Sounds, Music Jingles) · rubberduck (80 CC0 creature SFX, 80 CC0 RPG SFX, 100 CC0 SFX) · untamedpixels (150 combat sound effects) · artisticdude (RPG Sound Pack, Swishes) · StarNinjas (sword sounds) · Vehicle (Fantasy weapons &amp; apparel, tinysized SFX) · remaxim (melee sounds) · JaggedStone (magic spell SFX) · Joth, pauliuw (explosions) · StumpyStrust (horn) · Spring Spring (fanfares).<br>
   <b>Music</b>: RandomMind, "Medieval: Exploration" (CC0) · cynicmusic, "Battle Theme A" (CC0) · Alexandr Zhelanov, "Fantasy Armies" (CC-BY 3.0) · Umplix, "Call to War" (CC0) · DST, "GrassLands Theme" (CC0).<br>
-  <b>Icons</b>: game-icons.net by Lorc and Delapouite (CC BY 3.0). <b>Font</b>: Cinzel by Natanael Gama (SIL OFL).<br>
+  <b>Painted icons and interface art</b>: made for this project (assets/icons/painted, assets/ui). <b>Glyphs</b>: game-icons.net by Lorc and Delapouite (CC BY 3.0). <b>Font</b>: Cinzel by Natanael Gama (SIL OFL).<br>
   Full list: assets/audio/CREDITS.md.</div>`;
 
 /** Lobby dialogs (options / help) shown over the main menu. */
@@ -377,9 +380,10 @@ function showEnd(summary: MatchSummary): void {
   };
   const color = r.winner === -1 ? '#ddd' : won ? '#ffe08a' : '#ff7a6a';
   const o = document.createElement('div');
-  o.className = 'overlay dim';
+  const outcome = r.winner === -1 ? 'draw' : won ? 'victory' : 'defeat';
+  o.className = `overlay dim result-${outcome}`;
   o.innerHTML = `<div class="card wc-frame" style="max-width:660px">
-    <div class="banner" style="color:${color}">${r.winner === -1 ? 'Draw' : won ? 'Victory!' : 'Defeat'}</div>
+    <div class="banner banner-${outcome}" style="color:${color}">${r.winner === -1 ? 'Draw' : won ? 'Victory!' : 'Defeat'}</div>
     <div class="subtitle">${reasons[r.reason] ?? r.reason} · ${fmtTime(r.tick)} · seed ${s.seed}</div>
     ${endTips(s, won)}
     <table class="stats"><tr><th></th><th>You</th><th>Computer</th></tr>${rows.map(([n, f, hi]) => `<tr><td>${n}</td>${cell(f, 0, hi)}${cell(f, 1, hi)}</tr>`).join('')}</table>

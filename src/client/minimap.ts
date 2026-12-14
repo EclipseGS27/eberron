@@ -4,8 +4,47 @@ import * as C from '../sim/constants';
 import { BASE_LINE, LANE_HALF_WIDTH, LANE_PATHS, MAP_H, MAP_W } from '../sim/map';
 import type { MatchState, Team } from '../sim/types';
 import { GROUND_TEXTURE } from './render/battlefield';
+import nexusUrl from '../../assets/ui/minimap/ui_minimap_nexus_marker_normal.webp?url';
+import champAllyUrl from '../../assets/ui/minimap/ui_minimap_champion_marker_ally.webp?url';
+import champEnemyUrl from '../../assets/ui/minimap/ui_minimap_champion_marker_enemy.webp?url';
+import anchorNeutralUrl from '../../assets/ui/minimap/ui_minimap_anchor_marker_neutral.webp?url';
+import anchorContestedUrl from '../../assets/ui/minimap/ui_minimap_anchor_marker_contested.webp?url';
+import pingAlertUrl from '../../assets/ui/minimap/ui_minimap_ping_marker_alert.webp?url';
 
 const SCALE = 2.4;
+
+/** Painted minimap markers (white artwork, tinted per team). */
+const MARKERS = { nexus: nexusUrl, champAlly: champAllyUrl, champEnemy: champEnemyUrl, anchor: anchorNeutralUrl, anchorContested: anchorContestedUrl, ping: pingAlertUrl };
+type MarkerId = keyof typeof MARKERS;
+const markerImg = new Map<MarkerId, HTMLImageElement>();
+for (const [id, url] of Object.entries(MARKERS) as Array<[MarkerId, string]>) {
+  const img = new Image();
+  img.src = url;
+  markerImg.set(id, img);
+}
+const tinted = new Map<string, HTMLCanvasElement>();
+/** A marker recoloured to `color` (cached), or null until its image has loaded. */
+function marker(id: MarkerId, color?: string): CanvasImageSource | null {
+  const img = markerImg.get(id)!;
+  if (!img.complete || !img.naturalWidth) return null;
+  if (!color) return img;
+  const key = id + color;
+  let c = tinted.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(img, 0, 0);
+    tinted.set(key, c);
+  }
+  return c;
+}
 
 export class Minimap {
   readonly el: HTMLElement;
@@ -89,13 +128,19 @@ export class Minimap {
       g.fillStyle = col(e.team);
       if (e.kind === 'structure') {
         if (e.structureType === 'gate') g.fillRect(e.x * SCALE - 2, (e.y - LANE_HALF_WIDTH) * SCALE, 4, LANE_HALF_WIDTH * 2 * SCALE);
-        else {
+        else if (e.structureType === 'nexus' && marker('nexus', col(e.team))) {
+          const m = marker('nexus', col(e.team))!;
+          g.drawImage(m, e.x * SCALE - 9, e.y * SCALE - 9, 18, 18);
+        } else {
           const s = e.structureType === 'nexus' ? 9 : 5;
           g.fillRect(e.x * SCALE - s / 2, e.y * SCALE - s / 2, s, s);
           g.strokeStyle = '#000';
           g.lineWidth = 1;
           g.strokeRect(e.x * SCALE - s / 2, e.y * SCALE - s / 2, s, s);
         }
+      } else if (e.kind === 'champion' && marker(e.team === this.localTeam ? 'champAlly' : 'champEnemy', col(e.team))) {
+        const m = marker(e.team === this.localTeam ? 'champAlly' : 'champEnemy', col(e.team))!;
+        g.drawImage(m, e.x * SCALE - 8, e.y * SCALE - 8, 16, 16);
       } else if (e.kind === 'champion') {
         g.beginPath();
         g.arc(e.x * SCALE, e.y * SCALE, 4.5, 0, Math.PI * 2);
@@ -110,6 +155,12 @@ export class Minimap {
     }
     for (const a of state.anchors) {
       if (!a.active) continue;
+      const am = a.channelTeam === -1 ? marker('anchor', '#e2b8ff') : marker('anchorContested', col(a.channelTeam));
+      if (am) {
+        const r = 8 + Math.sin(performance.now() / 200) * 1.5;
+        g.drawImage(am, a.x * SCALE - r, a.y * SCALE - r, r * 2, r * 2);
+        continue;
+      }
       g.strokeStyle = '#e2b8ff';
       g.lineWidth = 2;
       g.beginPath();
@@ -159,6 +210,8 @@ export class Minimap {
       g.arc(p.x * SCALE, p.y * SCALE, 4 + t * 16, 0, Math.PI * 2);
       g.stroke();
       g.globalAlpha = 1;
+      const m = marker('ping');
+      if (m) g.drawImage(m, p.x * SCALE - 10, p.y * SCALE - 10, 20, 20);
     }
   }
 

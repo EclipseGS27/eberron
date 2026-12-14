@@ -1,7 +1,34 @@
 // Procedural placeholder silhouettes for units/buildings that have no GLB yet, plus map structures
 // (Nexus, gates, towers). Shapes are deliberately distinct so roles stay readable.
-import { Color3, Mesh, MeshBuilder, StandardMaterial, TransformNode, Vector3, type Scene } from '@babylonjs/core';
+import { Color3, Mesh, MeshBuilder, StandardMaterial, Texture, TransformNode, Vector3, type Scene } from '@babylonjs/core';
 import type { FactionId } from '../../sim/types';
+import castRangeUrl from '../../../assets/ui/world/ui_world_cast_range_normal.webp?url';
+import telegraphCircleUrl from '../../../assets/ui/world/ui_world_telegraph_circle_normal.webp?url';
+import selectionRingUrl from '../../../assets/ui/world/ui_world_selection_ring_normal.webp?url';
+
+/** Painted UI decals (assets/ui/world): white artwork tinted per use. */
+export const DECALS = { castRange: castRangeUrl, telegraphCircle: telegraphCircleUrl, selectionRing: selectionRingUrl };
+
+/** A flat ground decal, `size` across, lying in the XZ plane (scale it with scaling.set(k, 1, k)). */
+export function decal(scene: Scene, name: string, url: string, hex: string, size: number, alpha = 1): Mesh {
+  const m = MeshBuilder.CreateGround(name, { width: size, height: size }, scene);
+  const mt = new StandardMaterial(name + 'm', scene);
+  const tex = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+  // Unlit: the white artwork is the emissive colour, tinted, and its alpha is the coverage.
+  mt.emissiveTexture = tex;
+  mt.opacityTexture = tex;
+  mt.emissiveColor = Color3.FromHexString(hex);
+  mt.diffuseColor = Color3.Black();
+  mt.specularColor = Color3.Black();
+  mt.disableLighting = true;
+  mt.alpha = alpha;
+  mt.backFaceCulling = false;
+  mt.zOffset = -2;
+  m.material = mt;
+  m.isPickable = false;
+  m.isVisible = false;
+  return m;
+}
 
 const matCache = new Map<string, StandardMaterial>();
 

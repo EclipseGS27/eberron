@@ -17,7 +17,7 @@ import { Minimap } from './minimap';
 import type { AssetLibrary } from './render/assets';
 import { EntityView, cellWorld } from './render/entities';
 import { FxView } from './render/fx';
-import { mat } from './render/placeholders';
+import { DECALS, decal, mat } from './render/placeholders';
 import { toWorld, type World } from './render/world';
 
 type Mode = { type: 'none' } | { type: 'build'; defId: string } | { type: 'cast'; slot: number } | { type: 'keystone' };
@@ -60,6 +60,8 @@ export class Game {
   private floaters: Array<{ el: HTMLElement; x: number; y: number; t0: number }> = [];
   private ui: HTMLElement;
   private ghostTip: HTMLElement;
+  /** Whether the building ghost is on a legal spot (drives the build cursor). */
+  private placeOk = true;
   private idleGoldSince = -1;
   private lastNag = -1e9;
   private lastLowHp = -1e9;
@@ -127,13 +129,8 @@ export class Game {
     this.ghost = MeshBuilder.CreateBox('ghost', { width: 2 * CELL * 0.95, depth: 2 * CELL * 0.95, height: 0.5 }, scene);
     this.ghost.isPickable = false;
     this.ghost.isVisible = false;
-    this.rangeRing = MeshBuilder.CreateTorus('range', { diameter: 2, thickness: 0.05, tessellation: 64 }, scene);
-    this.rangeRing.material = mat(scene, '#ffe36b', 1, 0.7);
-    this.rangeRing.isVisible = false;
-    this.aoeDisc = MeshBuilder.CreateDisc('aoe', { radius: 1, tessellation: 40 }, scene);
-    this.aoeDisc.rotation.x = Math.PI / 2;
-    this.aoeDisc.material = mat(scene, '#ffe36b', 0.8, 0.25);
-    this.aoeDisc.isVisible = false;
+    this.rangeRing = decal(scene, 'range', DECALS.castRange, '#ffe36b', 2, 0.85);
+    this.aoeDisc = decal(scene, 'aoe', DECALS.telegraphCircle, '#ffe36b', 2, 0.9);
     world.gridMeshes.forEach((m) => m.setEnabled(false)); // shown while placing a building
 
     this.bindInput();
@@ -936,7 +933,9 @@ export class Game {
     this.hoverEntity = e ? e.id : -1;
     const canvas = this.world.engine.getRenderingCanvas()!;
     const me = this.state.players[this.me];
-    canvas.style.cursor = this.mode.type !== 'none' ? 'crosshair' : e && e.team !== me.team ? 'pointer' : 'default';
+    // Painted cursors (assets/ui/cursor), chosen in CSS from data-cursor.
+    canvas.dataset.cursor =
+      this.mode.type === 'build' ? (this.placeOk ? 'build' : 'nobuild') : this.mode.type !== 'none' ? 'target' : e ? (e.team !== me.team ? 'enemy' : 'friendly') : 'default';
   }
 
   private updateIndicators(): void {
@@ -953,6 +952,7 @@ export class Game {
       const { cx, cy } = this.hoverCell(def.size);
       const err = buildError(this.state, me, def.id, cx, cy);
       const ok = !err;
+      this.placeOk = ok;
       if (err) {
         const t = this.placementReason(def.id, cx, cy, err);
         if (this.ghostTip.textContent !== t) this.ghostTip.textContent = t;
@@ -985,13 +985,13 @@ export class Game {
         }
         const r = ab.targeting === 'direction' ? 0.6 : ab.radius;
         this.aoeDisc.position.copyFrom(toWorld(tx, ty, 0.12));
-        this.aoeDisc.scaling.set(r, r, 1);
+        this.aoeDisc.scaling.set(r, 1, r);
         this.aoeDisc.isVisible = true;
       }
     } else if (this.mode.type === 'keystone') {
       const r = KEYSTONES[me.faction].radius;
       this.aoeDisc.position.copyFrom(toWorld(p.x, p.y, 0.12));
-      this.aoeDisc.scaling.set(r, r, 1);
+      this.aoeDisc.scaling.set(r, 1, r);
       this.aoeDisc.isVisible = true;
     }
   }

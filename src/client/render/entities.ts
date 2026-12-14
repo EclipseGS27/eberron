@@ -7,7 +7,7 @@ import { LANE_HALF_WIDTH } from '../../sim/map';
 import type { Entity, MatchState, Player, Team } from '../../sim/types';
 import { totalShield } from '../../sim/combat';
 import type { AssetLibrary, ModelInstance } from './assets';
-import { anchorMesh, gateMesh, gateRubble, mat, nexusMesh, placeholderBuilding, placeholderUnit, towerMesh } from './placeholders';
+import { DECALS, anchorMesh, decal, gateMesh, gateRubble, mat, nexusMesh, placeholderBuilding, placeholderUnit, towerMesh } from './placeholders';
 import { toWorld, yawFor, type World } from './world';
 
 const ROLE_HEIGHT: Record<string, number> = {
@@ -99,9 +99,7 @@ export class EntityView {
     this.barBg = plane('barbg', '#111111');
     this.barFill = [plane('barf0', '#43d16b'), plane('barf1', '#e64a3c')];
     this.barShield = plane('barsh', '#cfe8ff');
-    this.selectRing = MeshBuilder.CreateTorus('sel', { diameter: 3.4, thickness: 0.12, tessellation: 32 }, scene);
-    this.selectRing.material = mat(scene, '#ffe36b', 1);
-    this.selectRing.isVisible = false;
+    this.selectRing = decal(scene, 'sel', DECALS.selectionRing, '#ffe36b', 3.8);
     this.unitRing = ['#5cff6e', '#ff4a3a'].map((c, i) => {
       const r = MeshBuilder.CreateTorus('usel' + i, { diameter: 1, thickness: 0.06, tessellation: 40 }, scene);
       r.material = mat(scene, c, 1);

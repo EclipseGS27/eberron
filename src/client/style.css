@@ -348,3 +348,164 @@ table.stats td.best { color: #fff1c4; font-weight: 700; }
 .ruleOpt small { grid-column: 2; color: #b8ab8c; font-size: 11px; line-height: 1.3; }
 #objectives .ob-row > .ob-plane, .ob-plane { flex: none; display: inline-block; width: 14px; height: 14px; margin: 2px 2px 0; border-radius: 50%; background: #6a6050; box-shadow: 0 0 6px currentColor, inset 0 0 0 2px rgba(0,0,0,.35); vertical-align: -2px; }
 #objectives .ob-row.soon b { color: #ffd27a; }
+
+/* ══ Painted UI art (assets/ui, assets/icons/painted) ═══════════════════════════════════════════════
+   9-slice frames use border-image with an outset, so they dress a panel without changing its layout.
+   Slice sizes come from assets/ui/manifest/ui_asset_manifest.csv. */
+
+/* Cursors */
+html, body, #ui, #ui button, .choice, select { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_default.png') 3 1, default; }
+#game { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_default.png') 3 1, default; }
+#game[data-cursor='enemy'] { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_hover_enemy.png') 16 16, pointer; }
+#game[data-cursor='friendly'] { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_hover_friendly.png') 16 16, pointer; }
+#game[data-cursor='target'] { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_cast_target.png') 16 16, crosshair; }
+#game[data-cursor='build'] { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_build_valid.png') 16 16, crosshair; }
+#game[data-cursor='nobuild'] { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_build_invalid.png') 16 16, not-allowed; }
+#minimap canvas { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_move.png') 16 16, pointer; }
+#ui button:disabled { cursor: url('../../assets/ui/cursor/ui_cursor_pointer_invalid.png') 16 16, not-allowed; }
+
+/* Generic panels */
+.wc-frame {
+  background: none; outline: 0; border-radius: 0;
+  border: 2px solid transparent;
+  border-image: url('../../assets/ui/hud/ui_hud_context_panel_normal.webp') 24 fill / 14px / 8px stretch;
+  box-shadow: none; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+}
+#tooltip.wc-frame { border-image: url('../../assets/ui/kit/ui_kit_tooltip_frame_normal.webp') 24 fill / 14px / 8px stretch; }
+#objectives.wc-frame { border-image: url('../../assets/ui/hud/ui_hud_objective_tracker_frame_normal.webp') 16 fill / 12px / 6px stretch; }
+.popup.wc-frame { border-image: url('../../assets/ui/hud/ui_hud_talent_popup_frame_normal.webp') 32 fill / 20px / 10px stretch; }
+.overlay .card.wc-frame { border-image: url('../../assets/ui/kit/ui_kit_modal_frame_normal.webp') 32 fill / 22px / 6px stretch; }
+#pauseMenu .card.wc-frame { border-image: url('../../assets/ui/screen/ui_screen_pause_panel_normal.webp') 32 fill / 22px / 6px stretch; }
+.popup.fresh { animation: popIn 0.35s ease-out; }
+
+/* Top bar */
+.tb-left.wc-strip, .tb-right.wc-strip {
+  background: none; box-shadow: none; border: 2px solid transparent; border-radius: 0;
+  border-image: url('../../assets/ui/hud/ui_hud_resource_plate_normal.webp') 24 fill / 14px / 0 6px 6px stretch;
+}
+.wing { background: none; box-shadow: none; border: 2px solid transparent; border-radius: 0 !important;
+  border-image: url('../../assets/ui/hud/ui_hud_top_timer_frame_normal.webp') 24 fill / 12px / 0 4px 4px stretch; }
+.wbar { border: 1px solid transparent; border-image: url('../../assets/ui/hud/ui_hud_nexus_bar_frame_normal.webp') 16 fill / 4px / 2px stretch; background: none; }
+.tb-btn, .speed button {
+  background: none; border: 2px solid transparent; border-radius: 0; color: #f3dca0;
+  border-image: url('../../assets/ui/kit/ui_kit_button_secondary_normal.webp') 20 fill / 8px stretch;
+}
+.tb-btn:hover:not(:disabled), .speed button:hover:not(:disabled) { background: none; border-image-source: url('../../assets/ui/kit/ui_kit_button_secondary_hover.webp'); }
+.tb-btn:active, .speed button:active { border-image-source: url('../../assets/ui/kit/ui_kit_button_secondary_pressed.webp'); }
+.armbtn .arts { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+
+/* Painted icons inside buttons and lines */
+.cmd img.art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.06); }
+.cmd.dim img.art, .cmd.ult img.art { filter: grayscale(0.9) brightness(0.5); }
+img.arts { width: 1.5em; height: 1.5em; flex: none; border: 1px solid #6d5a33; border-radius: 2px; object-fit: cover; vertical-align: middle; }
+.iline img.arts { width: calc(22 * var(--u)); height: calc(22 * var(--u)); margin-top: -2px; }
+.popup .choices .dhead { display: flex; align-items: center; gap: 8px; }
+.popup .choices .dhead img.arts, .popup .choices.doctrines .dhead img { width: 40px; height: 40px; border-color: #8a6d33; }
+
+/* Command card: each slot gets its painted frame on top of the art */
+.cmd { border: 0; box-shadow: none; background: radial-gradient(circle at 50% 40%, #2a2f38, #0e1014 80%); }
+.cmd::after { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: url('../../assets/ui/hud/ui_hud_ability_slot_frame_ready.webp') center / 100% 100% no-repeat; }
+.cmd.empty::after { background-image: url('../../assets/ui/hud/ui_hud_ability_slot_frame_disabled.webp'); opacity: 0.5; }
+.cmd.cd::after { background-image: url('../../assets/ui/hud/ui_hud_ability_slot_frame_cooldown.webp'); }
+.cmd.dim::after { background-image: url('../../assets/ui/hud/ui_hud_ability_slot_frame_disabled.webp'); }
+.cmd.ult::after { background-image: url('../../assets/ui/hud/ui_hud_ability_slot_frame_ultimate_locked.webp'); }
+.cmd.bld::after { background: none; border: 8px solid transparent; border-image: url('../../assets/ui/hud/ui_hud_building_card_frame_affordable.webp') 16 / 8px stretch; }
+.cmd.bld.poor::after { border-image-source: url('../../assets/ui/hud/ui_hud_building_card_frame_unaffordable.webp'); }
+.cmd.bld.locked::after, .cmd.bld.dim::after { border-image-source: url('../../assets/ui/hud/ui_hud_building_card_frame_locked.webp'); }
+.cmd.bld.active::after { border-image-source: url('../../assets/ui/hud/ui_hud_building_card_frame_selected.webp'); }
+.cmd:hover:not(.empty) { border: 0; }
+.cmd.ab:not(.cd):not(.dim):not(.ult):not(.empty) { box-shadow: none; }
+.cmd.ab.active { box-shadow: 0 0 12px #ffe36b; }
+.cmd.ab.active::before { content: ''; position: absolute; inset: -10%; z-index: 5; pointer-events: none;
+  background: url('../../assets/ui/hud/ui_hud_ability_ready_glow_normal.webp') center / 100% 100% no-repeat; }
+.sweep { z-index: 3; }
+.cdnum { z-index: 5; }
+.cmd .hk, .cmd .cost, .cmd .lock, .cmd .tag { z-index: 6; }
+.cmd .hk { background: none; border: 2px solid transparent; border-image: url('../../assets/ui/hud/ui_hud_keycap_frame_normal.webp') 8 fill / 4px stretch; padding: 1px 4px; top: 3px; left: 3px; }
+
+/* Console: portrait ring, info panel and minimap frame */
+.pframe { position: relative; border: 0; outline: 0; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.7); }
+.pframe img { border-radius: 50%; }
+.portrait .pframe::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: url('../../assets/ui/hud/ui_hud_portrait_ring_normal.webp') center / 100% 100% no-repeat; }
+#heroIcon { border: 0; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #3a3f4a, #101216); overflow: visible; }
+#heroIcon img { border-radius: 50%; }
+#heroIcon::after { content: ''; position: absolute; inset: -3px; pointer-events: none;
+  background: url('../../assets/ui/hud/ui_hud_portrait_ring_normal.webp') center / 100% 100% no-repeat; }
+#heroIcon .hb { bottom: -6px; left: 6px; right: 6px; z-index: 2; border: 1px solid #000; }
+#heroIcon .dead { border-radius: 50%; z-index: 1; }
+.info { background: none; outline: 0; box-shadow: none; border: 2px solid transparent;
+  border-image: url('../../assets/ui/hud/ui_hud_context_panel_normal.webp') 24 fill / 12px / 4px stretch; }
+.c-map { outline: 0; border: 2px solid transparent; position: relative; box-shadow: none;
+  border-image: url('../../assets/ui/hud/ui_hud_minimap_frame_normal.webp') 24 / 14px / 10px stretch; }
+.progress, #loadingBar { border: 1px solid transparent; outline: 0;
+  border-image: url('../../assets/ui/hud/ui_hud_hp_track_normal.webp') 8 fill / 4px / 2px stretch; background: none; }
+
+/* Popups: talent / doctrine / blessing choices */
+.popup .choices button { background: none; border: 2px solid transparent; border-radius: 0;
+  border-image: url('../../assets/ui/hud/ui_hud_talent_choice_frame_normal.webp') 16 fill / 10px / 4px stretch; }
+.popup .choices button:hover { background: none; border-image-source: url('../../assets/ui/hud/ui_hud_talent_choice_frame_hover.webp'); }
+.popup .choices button:active { border-image-source: url('../../assets/ui/hud/ui_hud_talent_choice_frame_selected.webp'); }
+
+/* Buttons, tabs and form controls */
+.wc-btn { background: none; border: 2px solid transparent; border-radius: 0; box-shadow: none;
+  border-image: url('../../assets/ui/kit/ui_kit_button_primary_normal.webp') 20 fill / 12px stretch; }
+.wc-btn:hover:not(:disabled) { background: none; box-shadow: none; border-image-source: url('../../assets/ui/kit/ui_kit_button_primary_hover.webp'); }
+.wc-btn:active:not(:disabled) { border-image-source: url('../../assets/ui/kit/ui_kit_button_primary_pressed.webp'); }
+.wc-btn:disabled { border-image-source: url('../../assets/ui/kit/ui_kit_button_primary_disabled.webp'); }
+.wc-btn.alt { background: none; border-image-source: url('../../assets/ui/kit/ui_kit_button_secondary_normal.webp'); }
+.wc-btn.alt:hover:not(:disabled) { background: none; border-image-source: url('../../assets/ui/kit/ui_kit_button_secondary_hover.webp'); }
+.wc-btn.alt:active:not(:disabled) { border-image-source: url('../../assets/ui/kit/ui_kit_button_secondary_pressed.webp'); }
+.tabs button { background: none; border: 2px solid transparent; border-radius: 0; padding: 4px 14px;
+  border-image: url('../../assets/ui/kit/ui_kit_tab_normal.webp') 16 fill / 8px stretch; }
+.tabs button:hover { background: none; border-image-source: url('../../assets/ui/kit/ui_kit_tab_hover.webp'); }
+.tabs button.on { border-image-source: url('../../assets/ui/kit/ui_kit_tab_selected.webp'); }
+#ui input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 0; border: 0;
+  background: url('../../assets/ui/kit/ui_kit_checkbox_unchecked.webp') center / contain no-repeat; }
+#ui input[type=checkbox]:checked { background-image: url('../../assets/ui/kit/ui_kit_checkbox_checked.webp'); }
+#ui input[type=range] { -webkit-appearance: none; appearance: none; height: 18px; background: none; }
+#ui input[type=range]::-webkit-slider-runnable-track { height: 10px; background: url('../../assets/ui/kit/ui_kit_slider_track_normal.webp') center / 100% 100%; }
+#ui input[type=range]::-moz-range-track { height: 10px; background: url('../../assets/ui/kit/ui_kit_slider_track_normal.webp') center / 100% 100%; }
+#ui input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -5px; border: 0;
+  background: url('../../assets/ui/kit/ui_kit_slider_thumb_normal.webp') center / contain no-repeat; }
+#ui input[type=range]::-webkit-slider-thumb:hover { background-image: url('../../assets/ui/kit/ui_kit_slider_thumb_hover.webp'); }
+#ui input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; background: url('../../assets/ui/kit/ui_kit_slider_thumb_normal.webp') center / contain no-repeat; }
+#ui select, #ui input[type=number] { background: none; border: 2px solid transparent; border-radius: 0;
+  border-image: url('../../assets/ui/kit/ui_kit_text_input_normal.webp') 16 fill / 6px stretch; }
+#ui select option { background: #151a22; }
+.overlay .card::-webkit-scrollbar { width: 12px; }
+.overlay .card::-webkit-scrollbar-track { background: url('../../assets/ui/kit/ui_kit_scrollbar_track_normal.webp') center / 100% 100%; }
+.overlay .card::-webkit-scrollbar-thumb { background: url('../../assets/ui/kit/ui_kit_scrollbar_thumb_normal.webp') center / 100% 100%; }
+
+/* Lobby: faction crests and selectable cards */
+.choice { background: none; border: 2px solid transparent; border-radius: 0;
+  border-image: url('../../assets/ui/screen/ui_screen_select_card_normal.webp') 24 fill / 12px / 4px stretch; }
+.choice:hover { border-color: transparent; border-image-source: url('../../assets/ui/screen/ui_screen_select_card_hover.webp'); }
+.choice.sel { background: none; box-shadow: none; border-color: transparent; border-image-source: url('../../assets/ui/screen/ui_screen_select_card_selected.webp'); }
+.choice img { border: 0; border-radius: 50%; box-shadow: 0 0 0 2px #8a6d33, 0 2px 6px #000; }
+.choice img.crest { border-radius: 0; box-shadow: none; background: none; object-fit: contain; filter: drop-shadow(0 2px 4px #000); }
+
+/* Full-screen backgrounds */
+.overlay.bg-menu { background: linear-gradient(90deg, rgba(6, 7, 10, 0.55), rgba(6, 7, 10, 0.25) 60%, rgba(6, 7, 10, 0.55)), url('../../assets/ui/screen/ui_screen_main_menu_bg_normal.webp') center / cover; }
+.overlay[class*='bg-loading'] { background-position: center; background-size: cover; }
+.overlay.bg-loading-karrnath { background-image: linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.55)), url('../../assets/ui/screen/ui_screen_loading_karrnath_bg_normal.webp'); }
+.overlay.bg-loading-talenta { background-image: linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.55)), url('../../assets/ui/screen/ui_screen_loading_talenta_bg_normal.webp'); }
+.overlay.bg-loading-droaam { background-image: linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.55)), url('../../assets/ui/screen/ui_screen_loading_droaam_bg_normal.webp'); }
+.overlay.bg-loading-argonnessen { background-image: linear-gradient(rgba(0,0,0,0.25), rgba(0,0,0,0.55)), url('../../assets/ui/screen/ui_screen_loading_argonnessen_bg_normal.webp'); }
+.loading .loadcrest { display: block; width: 150px; height: 150px; margin: 0 auto 6px; object-fit: contain; filter: drop-shadow(0 4px 10px #000); }
+.loading .tipplate { padding: 10px 18px; border: 2px solid transparent;
+  border-image: url('../../assets/ui/screen/ui_screen_loading_tip_plate_normal.webp') 20 fill / 14px / 4px stretch; }
+.overlay.result-victory { background: linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.6)), url('../../assets/ui/screen/ui_screen_result_bg_victory.webp') center / cover; }
+.overlay.result-defeat { background: linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.6)), url('../../assets/ui/screen/ui_screen_result_bg_defeat.webp') center / cover; }
+.banner-victory, .banner-defeat { background: center / contain no-repeat; padding: 18px 0; }
+.banner-victory { background-image: url('../../assets/ui/screen/ui_screen_result_banner_victory.webp'); }
+.banner-defeat { background-image: url('../../assets/ui/screen/ui_screen_result_banner_defeat.webp'); }
+
+/* Accessibility: no glow pulses for players who ask for reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .cmd.ab.active::before { background-image: url('../../assets/ui/hud/ui_hud_ability_ready_glow_reduced_flash.webp'); }
+  .popup.fresh, .cmd.nudge, .tierbtn.ready, .dial.sudden { animation: none; }
+}
+.cmd.locked .cost { display: none; }
+.overlay { z-index: 50; }
