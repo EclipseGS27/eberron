@@ -81,7 +81,7 @@ export function entityModel(e: Entity): string | undefined {
   if (e.kind === 'structure') return `${e.structureType}_${e.faction}`;
   return UNITS[e.defId] ? e.defId : undefined;
 }
-/** Fallback model render for an entity whose id has no painted icon. */
+/** Fallback model render for an entity whose id has no emblem. */
 const entityFallback = (e: Entity): string | undefined => (e.kind === 'unit' ? UNITS[e.defId]?.model : undefined);
 
 function entityName(e: Entity): string {

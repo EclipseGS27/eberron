@@ -45,17 +45,24 @@ Forested plateaus rise behind cliffs to the north, west and east. To the south t
 
 ## Interface and sound
 
-The HUD follows Warcraft III: a bottom console with the minimap, a portrait and info panel, and a 4×3 command card
-(buildings 1–8 on the top two rows, Q W E R on the bottom row, with hotkey letters, costs, and clock-wipe cooldowns);
-tooltips in a fixed box above the command card; a top bar with gold, income, army and tier; a wave dial with both
-Nexus bars and gate pips; a Castle Fight-style multiboard; a hero icon; and WC3-style text messages. The console is
-themed per faction (iron and rivets for Karrnath, wood for Talenta). Troops, abilities, talents, doctrines, blessings and
-the champion portraits (`assets/source/portraits/`) use the painted icons in `assets/icons/painted/` (`iconUrl()` in `src/client/hud.ts` falls back to
-the model renders in `assets/icons/` and then to game-icons.net glyphs). Buildings, gates, towers and the Nexus keep the
-3D-model renders (`renderUrl()`). The painted UI pack in `assets/ui/` dresses the
-panels, command-card slots, tooltips, popups, buttons, tabs, sliders, the portrait rings and the minimap frame (9-slice
-`border-image` rules at the end of `src/client/style.css`), and supplies the cursors, minimap markers, faction crests, the
-menu, loading and result backgrounds, the victory/defeat banners, and the range, target and selection decals on the ground.
+The HUD follows classic RTS layouts (Warcraft III, StarCraft II, Age of Mythology): one bottom console plate holding
+the minimap, a portrait and info panel, and a 4×3 command card. The top row holds abilities 1–4 with clock-wipe
+cooldowns, and the rows below hold buildings 5–0, C (income) and G (keystone), with hotkeys and costs. Tooltips sit in a
+fixed box above the command card. There's also a top bar with gold, income, army and tier; a wave dial with both Nexus
+bars and gate pips; a Castle Fight-style multiboard; a hero icon; and text messages. Every panel shares one set of
+design tokens in `src/client/style.css`: dark slate plates, a thin gold line, gold corner brackets and a per-faction
+accent (red for Karrnath, green for Talenta). The HUD scales as a whole with `zoom: var(--k)`. Cursors are inline SVG.
+
+Icons come in two kinds:
+- **Emblems** for abilities, talents, doctrines, blessings and crests: `assets/icons/emblem/*.svg`, built by
+  `tools/icons/build_emblems.py` from game-icons.net glyphs (CC BY 3.0, credited in `assets/icons/emblem/CREDITS.md`).
+  Each emblem is a glyph on a coloured gradient badge.
+- **Portraits** for troops, buildings, structures and champions: `assets/icons/portrait/*.png`, rendered from the game's
+  own GLB models by `tools/icons/render_portraits.cjs`. Run it with the dev server up.
+
+`iconUrl()` in `src/client/hud.ts` tries the emblem first, then the portrait. `tools/icons/sheet.html` shows all the
+emblems on one page. `tools/lineup/` lays out every model at its in-game size (`sizes.ts` holds every scale) and shows
+animation strips.
 
 Sound is recorded effects and orchestral music from free packs (CC0, plus one CC-BY track), credited in
 `assets/audio/CREDITS.md` and rebuilt by `assets/source/audio/build_audio.py`. `src/client/audio.ts` mixes them on
@@ -130,7 +137,7 @@ After the second playtest round (headless sims, `tools/simulate.ts` plus scripte
 - `assets/source/Batch_C04`: the 20 ChatGPT models (heroes, soldiers, creatures, gadgets and A-batch buildings) rebuilt in Blender in the C03 style. These replace the A02–A04 GLBs.
 
 
-- `assets/icons/painted/` (86 painted icons, 256 px WebP) and `assets/ui/` (239 UI files: HUD, kit, screen, faction, minimap, world, floating, cursor; sizes and 9-slice insets in `assets/ui/manifest/ui_asset_manifest.csv`). `assets/source/icon_tools/import_ui.py` rebuilds both from the 1024 px masters and the UI pack. The UI files for Droaam and Argonnessen, the floating HP bars, telegraph cone/line/ring and build-grid cells are imported but not used yet.
+- `assets/icons/emblem/` (SVG emblems) and `assets/icons/portrait/` (model renders); see Interface above. `assets/ui/` keeps only the minimap markers and the ground decals (range, target and selection rings).
 
 `assets/models/` holds 20 GLB prototypes (Y-up, vertex colors, named animation clips). `assets/source/` holds the generation scripts and manifests, and `assets/previews/` holds contact sheets. The client gives every model a shared vertex-color material because the PBR materials render nearly black without an environment map.
 
