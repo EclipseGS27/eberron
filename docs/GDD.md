@@ -1,5 +1,5 @@
 # EBERRON: THE FRACTURED AGE
-## Game Design Document — v3 — browser-first production specification
+## Game Design Document — v4 — browser-first production specification
 **Owner:** George Sowidan | **Status:** proposed design, pre-production | **Target:** Desktop browsers first; Windows wrapper later, Babylon.js + TypeScript
 
 > Build your army. Lead your champion. Break the chains of fate.
@@ -35,7 +35,7 @@ Existing campaign players, nostalgic custom-map players, RTS players who dislike
 | Launch scope | 4 factions, 12 champions, 1 competitive map |
 | Expansion scope | additional factions and maps after release, cooperative scenarios |
 
-No manual control of ordinary soldiers. No worker harvesting, base raiding through unrestricted building placement, hero inventory courier, or freeform RTS technology tree. These are deliberate exclusions to reduce complexity and maintain focus.
+No manual control of ordinary soldiers. No worker harvesting, building outside your own territory, hero inventory courier, or freeform RTS technology tree. These are deliberate exclusions to reduce complexity and maintain focus.
 
 ## 3. Match loop
 
@@ -65,13 +65,17 @@ A Nexus reaching zero HP ends the match immediately. At 35 minutes compare Nexus
 
 ## 4. Map: The Fractured Crossing
 
-A symmetrical 96 × 64 logical-cell battlefield. Two team sanctuaries sit at opposite ends. Two parallel paths connect them, with central crossing routes available **only to champions**. Each team lane has one outer gate and one inner gate, with independent HP. Armies advance from a protected staging area to the opposite base. Production structures sit in clearly marked rear build grids, separate from the paths. Ordinary armies cannot be blocked by player structures.
+A symmetrical 96 × 64 logical-cell battlefield. Two team sanctuaries sit at opposite ends. Two parallel paths connect them, with central crossing routes available **only to champions**. Each team lane has one outer gate and one inner gate, with independent HP. Armies advance from a protected staging area to the opposite base. There are no build plots or build grids: each team's sanctuary, from its map edge up to its outer gate line (about 24 × 64 cells), is open ground on which its players may build anywhere legal. Ordinary armies cannot be blocked by player structures.
 
-Each player in 2v2 owns one 6 × 6 build grid and one primary lane; in 1v1 a player can select either lane for each building and must manage both. Gates cannot be repaired above 75% after first damage; no repairs during an active attack. A fallen gate stays destroyed. Towers threaten attackers but cannot shoot through intact enemy gates. Bases prohibit enemy champion entry behind the inner gate until it falls.
+**Free placement.** A structure may go anywhere inside its team's territory, provided it lies outside every no-build zone: the lane roads (marked, 6 cells wide), the 3-cell apron around each gate, the Nexus, the champion respawn platform, the lane staging areas and the 2-cell map border. Structures need 1 clear cell around them, so units can always leave and the base always stays walkable. Positions snap to the 1-cell logical grid used for simulation and validation; this keeps placement deterministic and is not a build grid the player sees. In 2v2 both teammates share the sanctuary on a first-come basis, and each structure flies its owner's banner color.
+
+**Where you build matters.** Units appear at their structure's exit, walk to their lane's staging point and then follow the lane. Each production structure feeds one lane, by default the lane with the shorter path from where it stands; the player can switch it in the building panel from the next pulse. To keep waves together, a player's units in one pulse wait at the staging point until the last of them arrives, or for 4 seconds, and then march together. Building near a lane mouth gets units into a fight sooner; building deep in the sanctuary keeps space by the lanes free for later structures and the Keystone. In 2v2 each player still has a primary lane, which sets the default for new structures, bot behavior and threatened-gate alerts, but any structure may feed either lane.
+
+Gates cannot be repaired above 75% after first damage; no repairs during an active attack. A fallen gate stays destroyed. Towers threaten attackers but cannot shoot through intact enemy gates. Bases prohibit enemy champion entry behind the inner gate until it falls.
 
 Anchors sit on the central crossings, reachable by champions without crossing the gates. First spawns at 4:00, then every 3 minutes, alternating sides. Channel 4 seconds while no enemy champion contests the radius. Captured Anchor grants 60 gold per allied player and a choice of a 20-second team-wide +10% movement speed or +10% attack speed. One buff per team; no stacking. Capture resumes at zero after interruption. Unclaimed Anchor despawns after 90 seconds.
 
-The deployment panel previews grid footprints and lane routing. Camera shortcuts jump to champion (Space), base (F1), and threatened gate (F2). Minimap displays armies, visible heroes, gates and Anchor state. Rear construction is visible only to its owner/team until scouting reveals it, with fog disabled for the earliest prototype.
+While placing a structure, the ghost shows its footprint, the lane it will feed, its route to the staging point and an estimated march time. Camera shortcuts jump to champion (Space), base (F1), and threatened gate (F2). Minimap displays armies, visible heroes, gates and Anchor state. Rear construction is visible only to its owner/team until scouting reveals it, with fog disabled for the earliest prototype.
 
 ### Later maps
 - **Siege of Gatherhold:** arid cliffs and ruins, dinosaur silhouettes, seasonal sandstorm slow fields.
@@ -96,7 +100,7 @@ All numbers below are initial tuning hypotheses, not tested balance.
 | Team gate bounty | 90 gold to each opposing player |
 | Max army | 60 population slots per player |
 | Champion attribute upgrades | None purchased separately at MVP |
-| Max building footprints | 36 cells/player |
+| Structure limit | 10 per player plus Keystone; free placement inside own territory |
 | Nexus / outer gate / inner gate HP | 12,000 / 3,500 / 5,000 |
 
 An income structure costs 220 gold and grants +1.5 gold/sec, maximum 3 per player. Simple break-even is about 147 seconds, ignoring opportunity cost. A player can sell structures but cannot reclaim gold in combat or while a structure is constructing. Construction may be canceled for a full refund before completion; once complete normal selling applies. Building upgrades retain the footprint and replace the existing production recipe. Automatic spawn has no per-wave cost. Reinforcements exceeding cap are skipped, not banked. Player sees a cap warning and can sell or pause buildings.
@@ -104,7 +108,7 @@ An income structure costs 220 gold and grants +1.5 gold/sec, maximum 3 per playe
 No kill snowball: gold primarily comes from time and objectives. Gates grant a limited one-off reward. A losing team retains full passive income, and its champions respawn closer to a pushed fight; no invisible damage bonuses. Players cannot transfer gold in MVP.
 
 ### Construction interaction
-Click blueprint → ghost follows cursor → green/red valid footprint → click confirms → reserve cells and subtract gold atomically → construction countdown → activated structure joins next eligible pulse. Right-click cancels selection. Structures are protected from enemy attacks; tactical decisions target armies and gates, not economic griefing. In endgame, pushing Nexus is decisive. A signature project occupies 2 × 2 and replaces rather than duplicates a faction's strategic centerpiece.
+Click blueprint → ghost follows cursor anywhere in your territory, snapping to logical cells → green/red footprint with the reason it is invalid (outside territory, no-build zone, overlap or missing clearance, structure limit, gold) plus lane and route preview → click confirms (the exit automatically faces the structure's lane route) → reserve cells and subtract gold atomically → construction countdown → activated structure joins next eligible pulse. Right-click cancels selection. Structures are protected from enemy attacks; tactical decisions target armies and gates, not economic griefing. In endgame, pushing Nexus is decisive. A signature project occupies 2 × 2 and replaces rather than duplicates a faction's strategic centerpiece.
 
 ## 6. Combat system
 
@@ -216,13 +220,29 @@ Only promote an expansion faction if its engine and visual identity are differen
 
 Each player controls one champion with right-click move/attack, Q/W/E/R skills, and a contextual interact key F. Skills have fixed cooldowns, no shared mana bar at launch; Lathan has his own personal purse. Basic attacks require range and respect cooldown. Hold Shift for queued movement (maximum five waypoints). Stop command S cancels current movement, not already resolved attacks. Cast indicator communicates range and area. Clicking friendly unit does not cause attack. Champions do not collide with allied units strongly enough to block their movement.
 
-Base level 1 HP 950, DPS 45, range 1.8 melee or 5.5 ranged, speed 4.4. Role variants: tank +25% HP/-15% DPS, assassin +15% speed/-15% HP, support -10% DPS, mage long range/-15% HP. All begin with Q/W/E; R unlocks at 4 min. Levels gained automatically every 2 minutes to level 10, +5% base HP and DPS per level; no individual last-hit XP. At 8 min choose one of two displayed talent modifiers, at 16 min choose second; choices cannot be changed. Numbers below are level-1 values; ability damage/healing scales +3% per level. Respawn at allied base after 12s + 0.8s per elapsed minute capped at 32s. No gold loss on hero death, no enemy hero kill bounty. Spawn invulnerability 3s, ends if attacking/casting.
+Base level 1 HP 950, DPS 45, range 1.8 melee or 5.5 ranged, speed 4.4. Role variants: tank +25% HP/-15% DPS, assassin +15% speed/-15% HP, support -10% DPS, mage long range/-15% HP. All begin with Q/W/E; R unlocks at 4 min. Levels gained automatically every 2 minutes to level 10, +5% base HP and DPS per level; no individual last-hit XP. At 8 min choose one of four Technique talents and at 16 min one of four Mastery talents (see Talent system); choices cannot be changed. Numbers below are level-1 values; ability damage/healing scales +3% per level. Respawn at allied base after 12s + 0.8s per elapsed minute capped at 32s. No gold loss on hero death, no enemy hero kill bounty. Spawn invulnerability 3s, ends if attacking/casting.
 
 **Cap:** hero abilities should contribute no more than roughly 25–35% of sustained team combat damage in normal tests. Hero ultimates cannot damage Nexus directly. Enemy champions take 70% of stated ability damage, buildings take no champion ability damage unless specifically stated; basic attacks may damage gates at 50% output.
 
+### Talent system
+Talents are each champion's mid-match identity choice. No talent is a plain stat increase. Each one changes what an ability does, how it is aimed or what it triggers, or gives the player's army a new automatic ability. Where a talent includes a number, it is there to make the new behavior work, not as a +X upgrade.
+
+| Tier | Unlock | The four options, always in this order |
+|---|---|---|
+| Technique | 8 min | Q rework · W rework · E rework · Warband |
+| Mastery | 16 min | R variant · R variant · passive rework · Warband |
+
+- **Choosing.** Pick one talent per tier; the pick lasts the whole match. When a choice is waiting, the talent button on the hero bar pulses; click it or press T (rebindable) to open four cards. The game keeps running and the choice waits until made. Teammates can see that it is pending. Bots pick from a preference table for their difficulty. Picking Warband at both tiers is allowed and gives the army two granted abilities.
+- **Reworks** change behavior, not the slot. The ability keeps its key, cooldown and level scaling unless the talent says otherwise. Its tooltip, cast indicator and effects switch to the new version, with a different shape or tint so opponents can tell which version is coming. Transformations (Mora, Khazarath, Ruehnar) use the reworked Q/W/E wherever the transformation keeps those skills.
+- **Warband talents** give automatic abilities to units produced by the champion owner's own structures: units already on the field receive them at once, and new units receive them as they spawn. They are defined by unit role (infantry, skirmisher, vanguard, artillery, caster, support, monster), so they work with every faction. They never apply to a teammate's units, or to champion summons unless stated. The unit's AI triggers them; the player never controls units by hand. Affected units show the champion's sigil on their banner or shoulder, and the hover tooltip lists the granted ability. The same Warband ability never stacks with itself.
+- **Temporary units** created by talents (shades, sketches, raptors, copies, hired guards, afterimages) share a cap of 8 per player with base-kit summons. They use no population, trigger no death-based effects (Soul Recycling, Martyr's Rite, Coin Pouches, Unquiet Ranks and similar), and can never be revived or copied.
+- **Allegiance changes** last at most 8 seconds and never affect champions, bosses or Keystone effects. The unit keeps its current HP and returns to its owner, and it counts toward neither player's caps.
+- **Death prevention** ("cannot drop below 1 HP", "set to 10% HP instead") is not resurrection and triggers at most once per unit per cast. Hard control from talents obeys the champion control cap.
+- **Budget.** Damage from Warband abilities is logged as its own talent category and counts toward the hero damage-share cap. Target: no more than about 8% of an army's total damage in tests.
+
 ### Launch kits — revised from the player's class descriptions
 
-All kits are original RTS interpretations. Stats and cooldowns are provisional. Q/W/E unlock at start, R at minute four; each champion has two talent choices at both minute eight and sixteen. Ability values are level-one before global scaling. CDs in seconds. Ordinary troop damage and healing follow the global rules. Every hero uses the same four-slot UI even when transformed.
+All kits are original RTS interpretations. Stats and cooldowns are provisional. Q/W/E unlock at start, R at minute four; each champion offers four Technique talents at minute eight and four Mastery talents at minute sixteen. Ability values are level-one before global scaling. CDs in seconds. Ordinary troop damage and healing follow the global rules. Every hero uses the same four-slot UI even when transformed.
 
 #### Vala — Ranger (ranged DPS / hunter)
 Passive: Hunter's Focus — every third basic arrow against the same target adds 35 damage; switching target resets count.
@@ -230,7 +250,16 @@ Passive: Hunter's Focus — every third basic arrow against the same target adds
 - W Snare Trap (13s): place trap within 6, lasts 12s, first enemy within 1.5 triggers 80 damage and 40% slow for 3s; max 2 traps.
 - E Woodland Step (12s): dash 4 units, next arrow slows by 25% for 2s.
 - R Wild Hunt (70s): mark up to 5 enemies in radius 5 for 8s; Vala gains 25% attack speed against marks; allies deal 10% more damage to them.
-- 8m talent: Q additional 2 targets OR W +3s lifetime. 16m: R +3s duration OR E cooldown -3s.
+- **Technique (8 min), pick 1 of 4:**
+  - *Fan of Arrows* (Q): Piercing Volley becomes a 50° cone of range 6 that hits every enemy inside for 90 instead of a 4-target line.
+  - *Tripwire* (W): two traps within 6 of each other are joined by a visible tripwire. An enemy crossing the wire springs both traps at once; troops are rooted for 1s, champions are slowed instead.
+  - *Vault and Loose* (E): Woodland Step ends with a free Piercing Volley in the dash direction at 50% damage. It does not start Q's cooldown.
+  - *Packhunters* (Warband): your skirmishers learn Hunter's Focus. Every third shot on the same target adds 20 damage, and they switch to enemies marked by Wild Hunt when one is in range.
+- **Mastery (16 min), pick 1 of 4:**
+  - *The Long Hunt* (R): Wild Hunt marks one enemy champion or elite unit for 12s. The mark reveals it and makes it take 20% more damage from every allied source. If it dies while marked, Wild Hunt's cooldown drops by 40s.
+  - *Arrow Storm* (R): Wild Hunt becomes a 3s channel. Vala roots herself and rains six volleys of 45 damage over radius 5. Every enemy hit is marked for 5s.
+  - *Predator's Patience* (passive): Hunter's Focus no longer resets when Vala switches targets. Each target keeps its own count for 6s, and the third-shot bonus also slows by 25% for 1.5s.
+  - *Trapper's Kit* (Warband): your infantry carry snares. When one dies, it leaves a snare where it fell for 8s (40 damage and a 30% slow for 2s on the first enemy to step in). Maximum 4 active per player.
 Art: bow, quiver, trap, arrow trail, marks; actual outfit from player reference. No permanent melee bruiser role.
 
 #### Mora — Dinosaur Druid (shapeshifting tank / summoner)
@@ -239,7 +268,16 @@ Passive: Primeval Instinct — healing a beast grants it 10% movement speed for 
 - W Ancient Grove (14s): area radius 3 heals allies 30/sec for 4s.
 - E Horned Charge (14s): briefly assume ceratopsian form and charge 5 units, 110 damage and 0.75s stun to troops.
 - R Apex Wild Shape (80s): transform into tyrannosaur for 12s, +35% max/current HP and melee cone attacks, Q/W/E retain cooldowns and use roar-themed visual equivalents. Restore remaining HP percentage on exit; death ends transformation.
-- 8m: Q raptor +80 HP OR W radius +1. 16m: R +3s OR E +40 damage.
+- **Technique (8 min), pick 1 of 4:**
+  - *Pack Call* (Q): Raptor Call summons two small raptors (130 HP, 15 DPS, 12s, max 2). On arrival each one leaps to the farthest enemy within 5.
+  - *Walking Grove* (W): Ancient Grove moves with Mora for its whole duration, at radius 2.5.
+  - *Stampede* (E): Horned Charge no longer stuns. It scoops up the first 3 troops it hits and drops them at the end of the charge for 110 damage; bosses and elites are only damaged. Allies Mora charges through gain 20% movement speed for 3s.
+  - *Primal Kinship* (Warband): your vanguards and monsters count as beasts for Primeval Instinct and gain Feral Surge. Once per life, at 40% HP, they heal 15% of max HP over 3s and gain 15% attack speed for 4s.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Matriarch* (R): Apex Wild Shape calls a tyrannosaur instead of becoming one: 1,400 HP, 80 DPS, 12s. It follows Mora, who stays in druid form, and her Ancient Grove heals it for double.
+  - *Extinction Roar* (R): transforming starts with a roar in radius 5. Enemy troops flee for 1.25s (counts as hard control); enemy champions are slowed by 40% for 2s.
+  - *Old Blood* (passive): Primeval Instinct now applies to every ally Mora heals, and beasts she heals also gain 15% attack speed for 4s.
+  - *Dino Wranglers* (Warband): each pulse, one of your infantry arrives mounted on a raptor. When the rider dies, the raptor fights on for 10s (150 HP, 18 DPS). It uses no population.
 Art: normal form, raptor companion, horned charge form, tyrannosaur form, leaves/dust and roar.
 
 #### Aaren — Artificer (gadgets / engineer support)
@@ -248,7 +286,16 @@ Passive: Workshop — every third gadget cast reduces next basic ability CD by 2
 - W Shield Projector (14s): deploy emitter, allies in radius 3 receive 100 shield once on entry, lasts 6s, max 1.
 - E Repair Drone (12s): target ally within 7, drone heals 120 over 3s; +30 for constructs.
 - R Tapestry Array (75s): activate network of gadgets in radius 5 for 8s, allies gain 15% attack speed and 40 shield every 3s.
-- 8m: turret +8 DPS OR projector shield +50. 16m: array +2s OR drone heal +60.
+- **Technique (8 min), pick 1 of 4:**
+  - *Walker Turret* (Q): the Arcbolt Turret grows legs and follows Aaren, staying within 4 of him (200 HP, 30 DPS, 12s).
+  - *Repulsor Dome* (W): Shield Projector raises a dome of radius 3 instead of granting shields. Ranged attacks and projectiles fired from outside the dome deal 40% less damage to allies inside it.
+  - *Drone Swarm* (E): Repair Drone splits into 3 drones. Each one latches onto the lowest-HP ally within 5 of the target and heals it 50 over 3s; the construct bonus still applies.
+  - *Field Retrofits* (Warband): your skirmishers carry a fold-out mini-turret. The first time each one enters combat in a life, it deploys the turret beside itself (80 HP, 10 DPS, 6s).
+- **Mastery (16 min), pick 1 of 4:**
+  - *Overclocked Array* (R): Tapestry Array stops buffing allies. Instead, lightning arcs between all of Aaren's active gadgets for 8s, dealing 40 arcane per second to enemies on each arc, and the turret attacks 50% faster.
+  - *Grand Workshop* (R): Tapestry Array places a stationary workshop within 6 for 10s. Every 2s it assembles a drone (120 HP, 18 DPS, max 5) that lasts until 6s after the workshop closes.
+  - *Salvage* (passive): when a gadget expires or is destroyed, it explodes for 60 arcane in radius 2 and takes 2s off that gadget's cooldown.
+  - *Construct Integration* (Warband): Aaren's healing treats all your units as constructs (+30 bonus). Each of your support units carries a tiny repair drone: every 8s its heal also lands on a second ally.
 Art: tool rig, turret, projector, repair drone, connecting energy cables. Deployables are not permanent buildings.
 
 #### Ruehnar — Lore Bard (mounted support / spear powerup)
@@ -257,7 +304,16 @@ Passive: Griffon Companion — persistent cosmetic/functional companion follows 
 - W Inspiring Ballad (13s): heal ally 115 and cleanse a slow.
 - E Griffon Dive (14s): target area within 8, griffon swoops for 115 damage and applies 25% slow for 2s.
 - R Spear of Resolve (75s): 12s melee powerup, +25% movement, +30% basic damage, spear thrusts cleave; Q becomes spear sweep, W/E retain support/griffon effects and all cooldowns persist.
-- 8m: Q range +2 OR W heal +50. 16m: spear duration +3s OR Griffon Dive radius +1.
+- **Technique (8 min), pick 1 of 4:**
+  - *Marching Cadence* (Q): Lore's Refrain becomes a 6s song around Rue (radius 4). Allies inside gain 10% attack speed and 10% movement speed. Each enemy that enters the song takes 30 arcane damage once.
+  - *Duet* (W): Inspiring Ballad heals its target for 115, then bounces to 2 more allies within 4 for 60% each. Only the first target is cleansed.
+  - *Griffon's Grip* (E): Griffon Dive grabs the first ordinary enemy troop it hits and drops it 4 units toward Rue. Champions, elites and bosses are slowed by 40% for 1.5s instead.
+  - *Battle Hymn* (Warband): when 4 or more of your units fight within 4 of each other, they sing a Rally Verse once every 15s: each heals 40 and deals 10% more damage for 4s.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Skyborne Lance* (R): Spear of Resolve mounts Rue on the griffon for 10s. She ignores unit collision and moves 40% faster, and her basic attacks become dive strikes that hit radius 1.5. Gate and base entry rules still apply.
+  - *War Banner* (R): Rue drives the spear into the ground within 8 instead of wielding it. For 10s, allied troops within 5 of the banner gain 25% movement speed and 20% damage, and their attacks cleave one extra target.
+  - *Bonded Wings* (passive): the griffon strikes on every ability cast (internal cooldown 3s). When Rue drops below 30% HP, it shields her for 150, once per 30s.
+  - *Heraldic Griffons* (Warband): each pulse, a spirit griffon escorts the highest-HP unit you release. It strikes the escorted unit's target for 25 every 4s and vanishes when that unit dies.
 Art: bard base pose and instrument reference, spear stance attacks, griffon ground/fly/dive, music notes.
 
 #### Rook — Blood of Vol Paladin (martyr / frontline guardian)
@@ -266,7 +322,16 @@ Passive: Sacred Life — first ally saved from lethal damage by Rook's shield ev
 - W Martyr's Bond (15s): link ally within 7 for 5s; Rook takes 25% redirected final damage (not re-mitigated), breaks beyond 9 or on death.
 - E Lay on Hands (14s): heal target 160, spends 8% current HP; self-target is allowed, cost paid first.
 - R Refusal of Death (85s): for 6s allied troops in radius 5 receive 130 shield and 15% mitigation; Rook loses 12% current HP on cast; no true resurrection.
-- 8m: W link range +2 OR E heal +55. 16m: R shield +60 OR Q cost waived.
+- **Technique (8 min), pick 1 of 4:**
+  - *Oath of Many* (Q): Blood Oath splits its shield across up to 3 nearest allies, 60 each. The HP cost is unchanged.
+  - *Chain of Martyrs* (W): Martyr's Bond links up to 3 allied troops within 5 instead of one ally, redirecting 20% from each. A link breaks when its troop dies.
+  - *Transfusion* (E): Lay on Hands becomes a 2s beam that heals 100 per second while Rook loses 4% of current HP per second. Rook can move at 50% speed while channeling.
+  - *Shieldbrothers* (Warband): your vanguards gain Bodyguard. Once every 10s, when an ally within 3 would take a single hit over 60 damage, the vanguard steps in and takes that hit with 30% mitigation instead.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Last Stand* (R): Refusal of Death centers on Rook instead of shielding troops. For 5s Rook cannot drop below 1 HP, and 50% of the damage taken by allied troops within 5 is redirected to him. When it ends, he heals 30% of the damage he absorbed.
+  - *Bloodline Covenant* (R): replaces the shield. For 6s, an allied troop within 5 that would die is set to 10% HP instead, once per unit per cast. This is death prevention, not resurrection.
+  - *Sanguine Font* (passive): 50% of all HP Rook spends is stored as Blood (cap 200). His next heal or shield adds the stored Blood to its amount.
+  - *Martyr's Rite* (Warband): when one of your units dies, the nearest allied unit within 4 gains a 60 shield for 4s. Each unit can receive this at most once every 6s.
 Art: paladin armor, shield/weapon based on player reference, blood-red sigils, sacrifice link. Martyr themes expressed as protection, not permanent self-destruction.
 
 #### Dior — Manifest Zone Cleric (zone controller)
@@ -275,7 +340,16 @@ Passive: planar attunement cycles Fernia, Mabar, Irian after each zone closure; 
 - W Close Manifest Zone (12s): collapse active zone within 10, triggering 100 area damage for Fernia, 1s troop stun for Mabar, 110 area heal for Irian. Without zone, cleanse self and nearest ally.
 - E Planar Passage (14s): short blink 5 units and 80 shield.
 - R Convergence (80s): open three adjacent small zones for 8s with corresponding effects at 70% strength; separate from Q and cannot be detonated by W.
-- 8m: Q duration +2s OR W radius +1. 16m: R duration +2s OR E shield +70.
+- **Technique (8 min), pick 1 of 4:**
+  - *Wandering Zone* (Q): Open Manifest Zone is cast on an allied champion or troop and travels with it at radius 2.5.
+  - *Planar Lance* (W): Close Manifest Zone hurls the zone's essence forward, applying its closing effect along a line of length 8 instead of in the zone's area.
+  - *Portal Pair* (E): Planar Passage leaves an entry portal at Dior's starting point and an exit up to 5 away for 4s. Allied champions and troops that walk into the entry come out of the exit. Portals cannot cross gates or lead into blocked areas.
+  - *Attuned Host* (Warband): your casters and supports share Dior's current plane. Fernia: their attacks burn for 10 per second for 3s. Mabar: their attacks slow by 10%. Irian: every 6s they heal the weakest ally within 4 for 30.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Coterminous* (R): Convergence becomes one large zone of radius 6 at full strength. For 8s it shifts plane every 2s: Fernia, Mabar, Irian, Fernia.
+  - *Planar Breach* (R): Convergence calls an outsider from Dior's current plane for 10s. Fernia: fire elemental (600 HP, 55 DPS, splashing burn). Mabar: shadow (400 HP, 40 DPS, attacks slow). Irian: angel (500 HP, heals allies in radius 3 for 40 per second).
+  - *Planar Choice* (passive): attunement stops cycling on its own. Hold Q to open a three-plane radial and release on the plane to open.
+  - *Manifest Ground* (Warband): when 3 of your units die within 4 of each other inside 5s, a small zone of Dior's current plane forms there (radius 2, 4s). At most once every 10s per player.
 Art: three planar portal types, opening/closing effects, zone sigils. Expiry advances attunement once; replaces also count as closure.
 
 #### Argo — Level 20 Wizard (paint / creation)
@@ -284,7 +358,16 @@ Passive: Living Canvas — constructs and painted spells persist 15% longer (not
 - W Ink Wall (14s): create a painted wall zone for 5s; slows enemy movement 35%, does not block lane navigation.
 - E Paint into Existence (16s): summon painted guardian (280 HP, 24 DPS, 10s), max 1.
 - R Masterpiece (85s): paint targeted landscape radius 5, after 1.5s manifests a creature that attacks for 8s (600 HP, 60 DPS); impact deals 120.
-- 8m: Q +40 damage OR W slow +10%. 16m: R summon +200 HP OR E summon lifetime +4s.
+- **Technique (8 min), pick 1 of 4:**
+  - *Splatter* (Q): Painted Bolt stops at the first enemy and bursts in radius 2.5 for 90. The splash leaves a puddle for 3s that slows enemies by 20%.
+  - *Decoy Canvas* (W): Ink Wall paints a flat decoy regiment (600 HP in total) instead of a wall. For 4s, enemy troops within 5 must attack the decoy.
+  - *Sketch Squad* (E): Paint into Existence paints three quick sketches (100 HP, 12 DPS, 8s) instead of one guardian. They copy the attack style, melee or ranged, of the nearest allied troop.
+  - *Palette Rotation* (Warband): each pulse your released units are painted the next color in a fixed cycle. Crimson: attacks burn for 8 per second for 3s. Cobalt: attacks slow by 10% for 2s. Gold: damage becomes arcane.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Sculpted in Ink* (R): Masterpiece copies the highest-HP enemy troop in the target area (never a champion or boss) and creates it on Argo's side at full stats for 10s. With no valid model, it paints the default creature.
+  - *Living Fresco* (R): Masterpiece paints the ground in radius 5 for 8s instead of creating one creature. Allied troops standing in it are painted; when a painted troop dies, it bursts into an ink copy that fights for 3s at 50% damage. Copies cannot be painted again.
+  - *Wet Paint* (passive): every painted effect leaves paint on the ground for 3s after it ends. Allies in paint move 15% faster; enemies in paint are slowed by 15%.
+  - *Ink-Born* (Warband): the first of your production buildings to release each pulse also paints a sketch copy of one of its units at 50% HP and damage, lasting 15s. It uses no population.
 Art: brush/staff and palette as supplied, paint strokes, ink wall, summoned silhouettes, materialization. No generic blue wizard particles.
 
 #### Nadia — Death Warlock (necromancy / damage)
@@ -293,7 +376,16 @@ Passive: Death Mark — each ability hit applies mark for 4s; second mark trigge
 - W Raise Echo (14s): summon temporary shade at targeted nearby troop death marker, 200 HP, 25 DPS, 12s, max 2; no corpses available, creates weaker shade at target with 100 HP. No permanent hero resurrection.
 - E Pact's Price (15s): spend 8% current HP for 160 shield, lasts 5s.
 - R Unbound Fate (85s): radius 4, 2s telegraph, 280 arcane; enemies under 20% HP take +50% (not instant execute).
-- 8m: Q applies two marks OR E shield +60. 16m: R radius +1 OR W stronger shade +100 HP.
+- **Technique (8 min), pick 1 of 4:**
+  - *Returning Scythe* (Q): Reaper's Line flies back to Nadia after reaching full length, hitting enemies again for 60%. The return does not add a second mark.
+  - *Echo Chorus* (W): Raise Echo raises up to 3 weaker shades (120 HP, 15 DPS) from the 3 most recent troop death markers within 6, allied or enemy.
+  - *Blood Price* (E): Pact's Price tethers an enemy within 5 for 4s instead of granting a shield. Nadia drains 40 per second from it (60% against champions) and heals by that amount. The 8% HP cost is paid first.
+  - *Deathless Discipline* (Warband): your units' attacks apply Death Mark, at most once per target every 8s. Only Nadia's ability hits can detonate marks.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Harvest* (R): Unbound Fate loses its low-HP bonus. Instead, each enemy that dies from it, or within 3s after it, rises as a 6s shade for Nadia (100 HP, 20 DPS, max 6).
+  - *Doom* (R): Unbound Fate targets a single enemy champion or elite and shows it a 4s countdown. When the countdown ends, it deals 280 plus 25% of all damage the target took during the countdown.
+  - *Reaper's Due* (passive): when a Death Mark detonates, it jumps to the nearest unmarked enemy within 3 and marks it.
+  - *Unquiet Ranks* (Warband): when one of your infantry dies, it rises once as a shade for 5s at 50% damage. Shades never trigger death effects and cannot rise again.
 Art: death magic, pacts, spectral summons, scythe/implement only if supplied character reference supports it.
 
 #### Khazarath — Bladesinger Wizard (mobile spellblade / dragon)
@@ -302,7 +394,16 @@ Passive: Bladesong — spell cast grants 10% attack speed for 4s, refreshes.
 - W Bladesong Ward (14s): 170 shield and 15% speed for 5s.
 - E Spellstep (12s): blink within 5; next basic attack adds 75 arcane.
 - R Dragon Ascension (85s): dragon form 12s, +30% max/current HP, cone breath basic attacks, Q becomes breath line, W/E retain ward and short movement. Preserve cooldowns and remaining HP percentage on return.
-- 8m: Q damage +35 OR W shield +60. 16m: R duration +3s OR E range +2.
+- **Technique (8 min), pick 1 of 4:**
+  - *Riposte* (Q): Arcane Flourish opens with a 0.75s parry stance before the sweep. If he is attacked during the stance, the sweep deals double damage and dashes toward the attacker.
+  - *Mirror Ward* (W): Bladesong Ward reflects 30% of the damage it absorbs back at melee attackers as arcane, and no longer grants speed.
+  - *Returning Step* (E): Spellstep can be recast within 3s to blink back to where Khazarath started.
+  - *Bladesinger Drill* (Warband): every 4th attack by your infantry is a flourish that hits all enemies in a 120° arc in front of them for 50% damage.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Wyrmblade* (R): Khazarath binds the dragon into his blade for 10s instead of transforming. His basic attacks become arcane breath lines of length 4, and his Q dash goes twice as far and leaves a 2s fire trail (30 per second).
+  - *Draconic Descent* (R): Dragon Ascension begins with a takeoff. Khazarath lands within 10 (never across gates) for 150 damage in radius 3, then stays in dragon form for the remaining 9s.
+  - *Unending Song* (passive): Bladesong stacks up to 3 times. At 3 stacks his next basic attack also releases a crescent wave along a line of length 5 for 80.
+  - *Dragonsworn* (Warband): your vanguards and monsters gain a breath attack every 14s: a cone of length 4 that deals 90 arcane after a 1s telegraph.
 Art: bladesinger sword, spell trails, entire separate dragon mesh/rig and breath effects.
 
 #### Nulne — Time Wizard (control / tempo)
@@ -311,7 +412,16 @@ Passive: Temporal Residue — every fourth skill cast reduces own basic cooldown
 - W Accelerate (14s): ally gains 25% attack and move speed for 5s.
 - E Rewind Step (16s): return to recorded position 3s earlier, restore up to 120 HP lost in that interval; cannot reverse death, costs, captures, cooldowns or cross closed gates.
 - R Borrowed Seconds (90s): 1s telegraph, radius 4; stasis ordinary enemies for 2s, champions slowed 50% for 2s, no global pause.
-- 8m: Q slow +15% OR W duration +2s. 16m: R radius +1 OR E heal cap +70.
+- **Technique (8 min), pick 1 of 4:**
+  - *Echo Bolt* (Q): Delay leaves a temporal echo where it lands. 2s later, the bolt fires again from that spot at 60% damage and slow.
+  - *Haste Field* (W): Accelerate becomes a zone of radius 3 for 5s. Allies inside gain 20% attack and movement speed, and enemies inside lose 15% attack speed.
+  - *Swap* (E): Rewind Step swaps Nulne with an allied troop or champion within 7 after a 0.5s delay instead of rewinding, and both gain a 60 shield.
+  - *Afterimages* (Warband): when one of your units dies, a fading afterimage replays its attacks from its last 2s at 50% damage, then disappears.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Time Loop* (R): Borrowed Seconds records allied troops and champions in radius 4. After 4s, each one that has lost HP returns to the HP it had at the cast. Dead units do not return.
+  - *Foretold Strike* (R): Borrowed Seconds lands 3s in the future with a 3s telegraph, but covers radius 6 and holds ordinary enemies in stasis for 3s.
+  - *Paradox* (passive): every 4th skill cast makes the next basic ability cast twice. The echo fires 1s later at the same target at 50% strength.
+  - *Stitch in Time* (Warband): once per life, when one of your units would drop below 25% HP, it rewinds to its HP from 3s earlier, restoring at most 150.
 Art: clocks, reversed particles, afterimages, freeze field; character silhouette from reference.
 
 #### Lathan — The Wealth Manifestor (economic caster)
@@ -320,7 +430,16 @@ Passive: Private Purse — regenerate 4 personal gold/sec, cap 100, starts 60; s
 - W Emergency Purchase (14s, 24 purse): immediately materialize shield for ally, 180 HP 5s.
 - E Hire Reinforcements (16s, 28 purse): summon 2 contracted guards (180 HP, 20 DPS each, 12s), max 2.
 - R Everything Has a Price (85s, 60 purse): purchase temporary bombardment, radius 4, 3 pulses of 95 siege-type damage to units over 4s, no structures.
-- 8m: W cost -5 OR Q damage +30. 16m: R cost -10 OR E guards +70 HP.
+- **Technique (8 min), pick 1 of 4:**
+  - *Bulk Order* (Q): Buy a Blade fires three blades in a fan of 60 damage each, for 24 purse.
+  - *Insurance Policy* (W): Emergency Purchase insures an ally for 8s instead of granting a shield. Lethal damage to that ally is prevented, and it heals 200. If the policy expires unused, half its purse cost is refunded.
+  - *Bodyguard Contract* (E): Hire Reinforcements hires one bodyguard (350 HP, 20 DPS, 12s) who follows an allied champion and steps in front of the first 3 basic attacks aimed at them.
+  - *Coin Pouches* (Warband): your units carry coin pouches. When one dies, its pouch heals the nearest allied unit for 40 and adds 2 to Lathan's purse; the purse cap still applies.
+- **Mastery (16 min), pick 1 of 4:**
+  - *Hostile Takeover* (R): Everything Has a Price buys an enemy vanguard or monster within 8 (never a champion or boss). It fights for Lathan's team for 8s, then returns to its owner with its current HP.
+  - *Market Crash* (R): the bombardment spends Lathan's whole purse (minimum 60). Each pulse deals 1.5 more damage for every gold spent above 60.
+  - *Debt* (passive): Lathan can cast without enough purse, down to −60. While the purse is negative, it regenerates at half speed.
+  - *Hazard Pay* (Warband): whenever Lathan spends purse, your units within 6 of him gain 15% attack speed for 3s.
 Art: coins, receipt/seal, golden materialization, hired guards, bought weapons. Personal purse preserves identity without sacrificing army viability or enabling an economic exploit.
 
 #### Nikita — Solar Sniper (long-range artillery)
@@ -329,7 +448,16 @@ Passive: Solar Focus — standing still for 2s grants next basic attack +30% ran
 - W Solar Sight (13s): reveal enemy units in target area for 5s, own range +1.5 for 4s.
 - E Reposition (12s): roll 4 units, brief 25% speed boost.
 - R Zenith Shot (85s): 1.5s wind-up line length 15, 320 arcane, damage falls 15% per target to minimum 60%; movement/interrupt cancels and sets 15s CD.
-- 8m: Q wind-up -0.2s OR W duration +2s. 16m: R line width +0.7 OR E cooldown -3s.
+- **Technique (8 min), pick 1 of 4:**
+  - *Prism* (Q): Sunbeam splits into three beams in a 30° fan, each with range 10, dealing 100 to up to 2 enemies.
+  - *Flare* (W): Solar Sight fires a flare that reveals the area and blinds enemy troops in radius 3 for 2s. Blinded troops deal 50% damage; there is no random miss chance.
+  - *Sun Mirror* (E): Reposition leaves a mirror at Nikita's starting point for 6s. While it stands, her Sunbeam also fires from the mirror toward the same target point.
+  - *Sun-Trained Gunners* (Warband): your artillery gain Solar Focus. After standing still for 2s, their next shot has 20% more range and deals 25 more damage.
+- **Mastery (16 min), pick 1 of 4:**
+  - *High Noon* (R): Zenith Shot becomes a strike from above on a circle of radius 3 anywhere within 20 that Nikita can see. It deals 300 with no fall-off after a 2.5s telegraph, and moving does not cancel it.
+  - *Sunfire Barrage* (R): Zenith Shot becomes three shots of 160 along a line of length 15, fired within 6s, each with a 0.8s wind-up. Nikita can move between shots.
+  - *Daylight* (passive): moving and Reposition no longer clear Solar Focus. Only taking damage from a champion clears it.
+  - *Sunlit Standards* (Warband): your casters and supports carry sun mirrors. Every 10s, the one with the most enemies within 4 flashes for 40 arcane in radius 2.5.
 Art: sniper weapon per character reference, muzzle charge, bright solar beam, reticle. No generic engineer kit.
 
 ### Reserve roster
@@ -337,7 +465,7 @@ Do not develop further playable characters until the twelve above pass acceptanc
 
 ## 9. Ascension, relics and signature mechanics
 
-Ascension 8/16-minute talents are deterministic and available equally to all players. A champion is never required to reach a level through kills. At 17 minutes, if Tier III is unlocked, purchase your faction's Keystone. Effects show targeted ground preview and cooldown next to champion bar; one activation per player per cooldown. No global full-screen instant kills. At minute 30 siege attacks deal +10% structure damage per minute, capped at +50% by minute 35.
+Ascension 8/16-minute talents (four options per tier, see Talent system) are deterministic and available equally to all players; no random offers. A champion is never required to reach a level through kills. At 17 minutes, if Tier III is unlocked, purchase your faction's Keystone. Effects show targeted ground preview and cooldown next to champion bar; one activation per player per cooldown. No global full-screen instant kills. At minute 30 siege attacks deal +10% structure damage per minute, capped at +50% by minute 35.
 
 Optional later unranked modifier: **The Unmaker.** Neutral relic spawns at 12 minutes. Capturing it offers one charge of a 5s radius anti-shield/anti-resurrection field, visible to both teams. It cannot instantly kill heroes or permanent characters. Optional alternate map modifiers: Fernia eruptions, Mabar shadows, Irian springs, Dal Quor nightmare lanes. All are announced 10s ahead, mirrored and tested separately; not in ranked initial release.
 
@@ -352,9 +480,9 @@ Optional later unranked modifier: **The Unmaker.** Neutral relic spawns at 12 mi
 ## 11. UX and presentation
 
 Main menu: Play, Champions, Factions, Settings, Credits. Play opens mode/room screen, then faction/champion select, then match. Codex shows locked/unreleased faction previews only after content is implemented.
-In-game HUD: top center match clock/pulse timer and team Nexus bars; top left gold, income, tier and cap; bottom left minimap; bottom center portrait, HP, QWER, talent choices and respawn timer; bottom right build panel (tier tabs, costs, footprints and recipe descriptions). Context panel on hover explains unit role, damage type, targets and numerical cooldown. No popups obscure battlefield center. Combat log and settings collapsible. End screen displays result, timeline, gold spent, damage categories, healing/shielding, structures and objective contributions, not just kills.
+In-game HUD: top center match clock/pulse timer and team Nexus bars; top left gold, income, tier and cap; bottom left minimap; bottom center portrait, HP, QWER, talent button (opens the four-card choice) and respawn timer; bottom right build panel (tier tabs, costs, footprints and recipe descriptions). Context panel on hover explains unit role, damage type, targets and numerical cooldown. No popups obscure battlefield center. Combat log and settings collapsible. End screen displays result, timeline, gold spent, damage categories, healing/shielding, structures and objective contributions, not just kills.
 
-Controls: right-click move/attack; left-click select/confirm; QWER skills; B building menu; 1–6 build shortcuts when menu open; Esc cancel/pause offline; Tab scoreboard; mouse wheel zoom; WASD camera pan optional (W conflicts with ability, so default camera uses edge-scroll/arrows); Space center hero. Rebind all gameplay keys. Tooltips state exact affected target, amount, duration and cooldown. Add color-blind palettes, text scaling, reduced flashes/shake, separate music/SFX/voice sliders, cursor scale and subtitles. Provide keyboard navigation for menus.
+Controls: right-click move/attack; left-click select/confirm; QWER skills; T talent choice; B building menu; 1–6 build shortcuts when menu open; Esc cancel/pause offline; Tab scoreboard; mouse wheel zoom; WASD camera pan optional (W conflicts with ability, so default camera uses edge-scroll/arrows); Space center hero. Rebind all gameplay keys. Tooltips state exact affected target, amount, duration and cooldown. Add color-blind palettes, text scaling, reduced flashes/shake, separate music/SFX/voice sliders, cursor scale and subtitles. Provide keyboard navigation for menus.
 
 ## 12. Art and audio direction
 Stylized 3D, hand-painted fantasy miniatures, orthographic isometric camera. No sprite-sheet pipeline. Blender source files and GLB runtime assets, shared humanoid rig, specialist creature rigs. Real-time material/shader and particle VFX. See 3D_ASSET_SPEC.md for complete budgets, asset IDs, animation contracts and acceptance tests. Use original or appropriately licensed audio, and character reference approval before final models.
@@ -362,30 +490,31 @@ Stylized 3D, hand-painted fantasy miniatures, orthographic isometric camera. No 
 ## 13. Technical design
 Browser-first Babylon.js renderer, TypeScript simulation, React DOM interface, Vite build tooling, Colyseus authoritative multiplayer server (after local vertical slice), optional Electron Windows packaging. Pin installed dependency versions via lockfile during bootstrap. WebGL2 is baseline; optional WebGPU feature-tested, same gameplay. The simulation never imports Babylon, React or networking APIs. Use XZ ground plane, abstract logical units, integer tick counter at 20Hz and seeded RNG; presentation interpolates immutable snapshots at display rate. Match commands are validated at authority before applying. Local authority runs same pure simulation as server. Web worker optional after profiling; no mandatory worker or cross-origin isolation.
 
-Packages: sim (state, command processor, spatial hash, economy, grid, combat, abilities, AI, objectives), content (typed data and validation), protocol (commands/snapshots/version), client (Babylon scene, asset loader, HUD, input, interpolation), server (Colyseus rooms and security), tools (asset validation), tests (unit, integration, browser). Use npm workspaces, Vitest, Playwright where installed, ESLint and TypeScript strict mode. No secrets in browser environment variables. Static client deployment on HTTPS; multiplayer server separately hosted with WSS, restricted origins, rate limits and validated room membership. No paid deployment until approved.
+Packages: sim (state, command processor, spatial hash, economy, placement (territory, no-build zones, clearance), combat, abilities, talents, AI, objectives), content (typed data and validation), protocol (commands/snapshots/version), client (Babylon scene, asset loader, HUD, input, interpolation), server (Colyseus rooms and security), tools (asset validation), tests (unit, integration, browser). Use npm workspaces, Vitest, Playwright where installed, ESLint and TypeScript strict mode. No secrets in browser environment variables. Static client deployment on HTTPS; multiplayer server separately hosted with WSS, restricted origins, rate limits and validated room membership. No paid deployment until approved.
 
-Data contracts: UnitDef, BuildingDef, ChampionDef, AbilityDef (operations damage/heal/shield/status/dash/summon/displace/cleanse), MapDef and MatchState with monotonic entity IDs. Each definition uses stable snake_case ID. Commands: build, sell, upgrade, tier_unlock, move, attack, cast, capture, lane_assignment, talent_pick, activate_keystone. Validate ownership, funds, cooldowns, positions, targets and phase; never trust client damage or HP. Fixed tick order: accepted commands → income/tier → spawns → movement → target acquisition → cast/attack events → damage/healing → deaths/cleanup → objectives → win state. Log seed and accepted command stream. Validate determinism on same build/runtime, not guarantee cross-platform bit equality.
+Data contracts: UnitDef, BuildingDef, ChampionDef, AbilityDef (operations damage/heal/shield/status/dash/summon/displace/cleanse/taunt/tether/redirect/record-restore/allegiance), TalentDef (tier, slot, operations modify_params | replace_ability | add_trigger | grant_unit_ability with role filter), UnitAbilityDef for Warband grants, MapDef (territories, no-build zones, lane roads and staging points) and MatchState with monotonic entity IDs. Each definition uses stable snake_case ID. Commands: build (any legal position), set_building_lane, sell, upgrade, tier_unlock, move, attack, cast, capture, lane_assignment, talent_pick, activate_keystone. Validate ownership, funds, cooldowns, positions, targets and phase; never trust client damage or HP. Fixed tick order: accepted commands → income/tier → spawns → movement → target acquisition → cast/attack events → damage/healing → deaths/cleanup → objectives → win state. Log seed and accepted command stream. Validate determinism on same build/runtime, not guarantee cross-platform bit equality.
 
 Networking: authoritative server ticks at 20Hz, snapshots 10–15Hz, ordered commands with sequence numbers, interpolation and conservative own-hero prediction. Reconnect reservation 90s, bot takeover, content/protocol hash compatibility. Never send unfogged enemy state if fog enabled. Private room codes first; no ranked until evidence of reliability. Offline pause allowed, online no pause. Browser visibility changes must not stop server authority; reconnect/resync on resume.
 
 Performance: 240 troops plus heroes at 1080p, aim 60 FPS on nominated test PC, 30 FPS low tier; measure frame time, draw calls, skeleton updates and memory under actual gameplay. Use pooled meshes/VFX, instancing for static props and validated animation sharing, LOD and offscreen animation throttling. Client asset loading has progress, failure/retry and disposal on match exit. No WebGPU-only shader in baseline. Test context-loss and fallback. 
 
 ## 14. Production plan
-See DEVELOPMENT_BACKLOG.md for ordered stages and acceptance gates. First slice is Karrnath vs Talenta, Vala and Aaren, three early units per faction, one map, one bot. Do not implement multiplayer, remaining hero kits or final art before a local complete match. Start asset proof in parallel only after approved references. All durations are estimates; no promise of GPT-6.3 performance. 
+See DEVELOPMENT_BACKLOG.md for ordered stages and acceptance gates. First slice is Karrnath vs Talenta, Vala and Aaren with all of their talents, three early units per faction, one map with free placement, one bot. Do not implement multiplayer, remaining hero kits or final art before a local complete match. Start asset proof in parallel only after approved references. All durations are estimates; no promise of GPT-6.3 performance. 
 ## 15. QA and acceptance
 
 ### Automated
 - Same seed and accepted command sequence produces same server-side score and state hash on same build/platform.
-- Gold never negative; invalid/double purchase rejected; refund correct; no overlapping footprints.
+- Gold never negative; invalid/double purchase rejected; refund correct; no overlapping footprints; no placement outside own territory, in a no-build zone or without clearance; every exit and lane route stays reachable after any legal placement sequence.
 - Pulse interval exactly 400 ticks at 20 Hz; no spawn beyond cap; dead entity removed; temporary units expire.
 - Damage type coefficients, shields, status refresh, control cap, healing cap and death ordering verified.
 - No soul charge from summons, no infinite resurrection, no cooldown bypass from respawn.
 - Champion blink cannot cross gate restrictions or leave legal map.
 - Anchor capture blocked by enemy champion; reward granted once; overtime draw/tiebreak deterministic.
 - Bot only uses legal commands; all faction/champion data validates on load.
+- Every champion has exactly four talents per tier in the fixed slot order; no talent is a pure stat change; Warband grants reach only the owner's units; temporary-unit cap, allegiance limits and death-trigger exclusions hold.
 
 ### Playtest matrix
-Run 4 factions × 4 factions × 3 bot seeds (48 matches) initially; alternate sides and mirror map. Record win rate, match length, unit production, hero damage share, gate loss timestamps, Anchor choices, build distribution and resource waste. A sample of 48 is a smoke test, not statistical balance proof. For human testing, run at least 10 mixed-skill matches per core matchup before major balance judgments. Investigate persistent faction win rates outside 45–55%, average match length outside 20–30 minutes, dominant build reaching >60% usage, and heroes exceeding 35% sustained army-plus-hero damage. Evaluate fun and agency qualitatively alongside metrics.
+Run 4 factions × 4 factions × 3 bot seeds (48 matches) initially; alternate sides and mirror map. Record win rate, match length, unit production, hero damage share, gate loss timestamps, Anchor choices, build distribution, building placement heatmaps, talent pick rates and resource waste. A sample of 48 is a smoke test, not statistical balance proof. For human testing, run at least 10 mixed-skill matches per core matchup before major balance judgments. Investigate persistent faction win rates outside 45–55%, average match length outside 20–30 minutes, dominant build reaching >60% usage, any talent above 45% or below 10% pick rate within its tier, and heroes exceeding 35% sustained army-plus-hero damage. Evaluate fun and agency qualitatively alongside metrics.
 
 Multiplayer tests: 50/100/200 ms latency, 1–5% packet loss, disconnect during cast/build, restart/rematch, duplicate command sequences, mismatch content hash, simultaneous team attacks and overnight bot soak. UI tests at 1280×720, 1920×1080 and ultrawide; keyboard rebinding; color-blind palettes; rig/clip/pivot checks. Test minimap, tooltips and end screen for truthful state.
 
@@ -401,6 +530,7 @@ Player can start local match, build legal structures, recruit automatic waves, c
 - **Snowball:** no kill gold, capped economy and timed tiers help but require validation.
 - **Networking:** not a minor add-on; design authoritative state early, implement after offline loop.
 - **Art:** recognizable silhouettes matter more than oversized 3D models; test animation before scaling production.
+- **Building vulnerability (open):** in Castle Fight, enemy units attack your buildings, so where you place them is also a defensive choice. Here structures stay invulnerable, and placement only affects routing and tempo. Recommendation: playtest free placement first, then try a variant where army units (never champion abilities) can damage structures once that lane's inner gate has fallen.
 - **Unresolved:** final title, exact character roster, online service, budget, and commercial intent. Defaults here are recommendations, not user-approved commitments.
 
 ## 17. Definition of success
@@ -411,4 +541,4 @@ Primary design inspiration: user-supplied campaign recap, Pasted text(1).txt, se
 
 
 ## 18. Locked decisions
-Four playable factions (Karrnath incorporates Cannith), 12 named heroes, 24 units, 32 faction buildings. No Abyss faction or Theo. Browser is first platform; downloadable Windows wrapper is later. Stylized 3D is the approved direction, subject to the technical art proof. All balance numbers provisional. Lathan personal purse remains a proposed gameplay adaptation.
+Four playable factions (Karrnath incorporates Cannith), 12 named heroes, 24 units, 32 faction buildings. No Abyss faction or Theo. Browser is first platform; downloadable Windows wrapper is later. Stylized 3D is the approved direction, subject to the technical art proof. All balance numbers provisional. Lathan personal purse remains a proposed gameplay adaptation. Talents offer four options per tier and change behavior rather than stats. Buildings are placed freely within your own territory; there are no build grids.
