@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eberron · Dusk study</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#100f10;color:#e3c392;font:16px system-ui}main{max-width:1440px;margin:auto;padding:1.5vw}header,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font:normal clamp(20px,2vw,36px) Georgia;letter-spacing:.04em;margin:0 auto 0 0}button{background:#211e1b;border:1px solid #765432;color:#f2d7ab;font:inherit;cursor:pointer;padding:.45em .8em}button[aria-pressed=true]{background:#682914;border-color:#f8c175}figure{position:relative;aspect-ratio:8/5;margin:14px 0;outline:1px solid #815e39;--x:45%}img,input{position:absolute;inset:0;width:100%;height:100%;margin:0}#before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}input{opacity:0;cursor:ew-resize}figure:focus-within{outline:2px solid white}i{position:absolute;background:#f2d7ab;top:0;bottom:0;width:2px;left:var(--x);pointer-events:none}i:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);background:#211e1b;border:1px solid;border-radius:50%;padding:7px;font:22px Georgia}footer{justify-content:space-between;font-size:14px}small{color:#c4b8a6}
+</style>
+<main>
+<header><h1>Eberron · Dusk study</h1><button value="gate" aria-pressed="true">West gate</button><button value="base" aria-pressed="false">Courtyard</button></header>
+<figure><img id="after" alt="Prototype" src="gate-after.png"><img id="before" alt="Current game" src="gate-before.png"><i></i><input type="range" value="45" aria-label="Percentage of current game visible"></figure>
+<footer>Current game <small>Drag or use arrow keys</small> Phase 3A + 3B</footer>
+</main>
+<script>
+const slider=document.querySelector('input')
+slider.oninput=()=>slider.parentElement.style.setProperty('--x',slider.value+'%')
+for(const btn of document.querySelectorAll('button'))btn.onclick=()=>{
+ for(const el of document.querySelectorAll('button')) el.setAttribute('aria-pressed',String(el===btn))
+ for(const img of document.images)img.src=btn.value+'-'+img.id+'.png'
+}
+</script>
+</html>

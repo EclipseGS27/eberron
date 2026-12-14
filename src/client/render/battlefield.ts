@@ -22,7 +22,7 @@ import '@babylonjs/loaders/glTF';
 import { MAP_H, MID_X } from '../../sim/map';
 import { modelExt } from './assets';
 import layoutJson from '../../../assets/env/layout.json';
-import coreTexUrl from '../../../assets/env/terrain_core.webp?url';
+import coreTexUrl from '../../../assets/env/dusk.webp?url';
 import outerTexUrl from '../../../assets/env/terrain_outer.webp?url';
 import detailUrl from '../../../assets/env/detail.png?url';
 
@@ -162,7 +162,7 @@ export class Battlefield {
       m.backFaceCulling = false;
       m.detailMap.texture = detail;
       m.detailMap.isEnabled = true;
-      m.detailMap.diffuseBlendLevel = 0.35;
+      m.detailMap.diffuseBlendLevel = 0.045;
       m.detailMap.bumpLevel = 0;
       detail.uScale = detail.vScale = tiles;
       return m;
@@ -262,9 +262,9 @@ export class Battlefield {
         this.glow?.addIncludedOnlyMesh(m);
         (m as Mesh & { _glowColor?: Color3 })._glowColor = gc;
       } else {
-        mat.diffuseColor = Color3.White();
+        mat.diffuseColor = /^(tree|pine|bush|tuft)/.test(name) ? new Color3(.76,.70,.83) : Color3.White();
         mat.specularColor = new Color3(0.04, 0.04, 0.04);
-        mat.emissiveColor = new Color3(0.1, 0.1, 0.1);
+        mat.emissiveColor = new Color3(.055,.065,.105);
       }
       m.material = mat;
       m.isPickable = false;
