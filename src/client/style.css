@@ -1,3 +1,5 @@
+@import "@fontsource/alegreya-sans/latin-500.css";
+@import "@fontsource/alegreya-sans/latin-700.css";
 /* Eberron: The Fractured Age — interface.
    One material everywhere: dark slate glass with a hairline bronze rim, gold corner brackets and Cinzel titles.
    Colour carries meaning, not decoration: blue = you, red = the enemy, gold = gold and choices, green = ready / good.
@@ -234,8 +236,6 @@ button.res:hover:not(:disabled) { background: rgba(233, 196, 111, 0.08); }
 #console { position: absolute; left: 0; right: 0; bottom: 0; height: 190px; display: grid; grid-template-columns: 330px minmax(0, 1fr) 300px; pointer-events: auto;
   background: linear-gradient(180deg, rgba(22, 28, 38, 0.97) 0%, rgba(10, 12, 17, 0.98) 100%);
   border-top: 1px solid var(--line); box-shadow: 0 -1px 0 #000, 0 -10px 30px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.05); }
-#console::before { content: ''; position: absolute; left: 50%; top: -6px; width: 11px; height: 11px; transform: translateX(-50%) rotate(45deg); background: var(--bg1); border: 1px solid var(--gold); box-shadow: 0 0 0 2px var(--bg0); }
-#console::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent) 70%, transparent); opacity: 0.35; pointer-events: none; }
 .c-mapwrap, .c-mid, .c-card { position: relative; min-width: 0; }
 .c-mapwrap { padding: 12px 12px 12px 12px; display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--line-soft); }
 .c-map { width: 100%; background: #000; border: 1px solid #000; box-shadow: 0 0 0 1px var(--line), 0 0 0 3px #07090c, inset 0 0 10px #000; }
@@ -452,6 +452,153 @@ input[type=checkbox] { accent-color: var(--gold); width: 15px; height: 15px; }
 .theme-talenta { --accent: #44c38f; }
 .cmd.locked .cost { display: none; }
 
+/* Skirmish setup */
+.bg-menu .card { max-width: 1140px; padding: 24px 32px; }
+.bg-menu .lobby { grid-template-columns: 1.9fr 1fr; gap: 28px; }
+.bg-menu .choice { position: relative; display: flex; align-items: center; gap: 13px; padding: 12px; min-height: 144px; font-size: 13px; line-height: 1.45; color: #d3cdc1; }
+.bg-menu .choice img:first-child { width: clamp(68px, 7vw, 104px); height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 3px; }
+.bg-menu .choice strong { font: 700 18px var(--display); color: #fff0ce; display: block; }
+.bg-menu .choice em { display: block; color: #e0bd73; font-size: 12px; margin-bottom: 7px; }
+.bg-menu .choice img.crest { position: absolute; width: 40px; height: 44px; left: 5px; bottom: 9px; }
+.bg-menu .choice.sel { box-shadow: inset 0 0 32px #d8983426; }
+.bg-menu .opponent { display: flex; gap: 8px; }
+.bg-menu .opponent label { flex: 1; text-align: left; color: #ccc3b1; font-size: 12px; }
+.bg-menu .opponent select { display: block; width: 100%; margin-top: 5px; }
+.bg-menu details { margin: 14px 0; text-align: left; font-size: 13px; color: #dac89c; }
+.bg-menu summary { cursor: pointer; margin-bottom: 8px; }
+.bg-menu #start { width: 100%; color: #ffdc80; font-size: 19px; }
+.bg-menu .startRow .alt { font-size: 13px; padding: 7px 14px; }
+@media (max-width: 1050px) {
+  .bg-menu .lobby { grid-template-columns: 1fr; }
+  .bg-menu .mapcard { width: min(100%, 420px); margin: auto; }
+}
+@media (max-width: 630px) { .choiceRow { grid-template-columns: 1fr; } }
+
+
+/* Match HUD */
+#hud {
+  --grain: url("../../assets/hud/grain.svg");
+  --fill: var(--grain), linear-gradient(#302a24fa, #131212fc);
+  --muted: #c9bfae;
+  --line: #917044;
+  --line-soft: #765c3f85;
+}
+.tb-center { position: absolute; left: 50%; transform: translateX(-50%); }
+.wing { width: 210px; }
+#elapsed { margin-left: 10px; font: 600 14px var(--sans); font-variant-numeric: tabular-nums; color: var(--gold-hi); }
+.c-mapwrap, .c-card { flex-direction: column; gap: 8px; }
+.c-mapwrap { padding: 10px 14px; }
+#lanes { position: static; width: 100%; transform: none; border: none; background: none; box-shadow: none; padding: 0; flex-direction: row; gap: 12px; }
+#lanes .lane { flex: 1; gap: 4px; }
+#lanes .lc { min-width: 0; }
+#lanes .lv { width: 40px; }
+.life { width: 112px; height: 6px; background: #100e0c; overflow: hidden; }
+.life i { display: block; height: 100%; background-image: linear-gradient(#ffffff40, #0002); }
+#quick-lanes { display: flex; gap: 4px; width: 261px; align-items: center; }
+#quick-lanes span { flex: 1; font: 700 14px var(--display); color: var(--gold); }
+#quick-lanes button { width: 73px; height: 25px; background: #111113; border: 1px solid var(--line-soft); color: #cec5b7; font: 600 13px var(--sans); cursor: pointer; }
+#quick-lanes button:hover, #quick-lanes button[aria-pressed=true], .speed button[aria-pressed=true] { background: linear-gradient(#57432a,#322517); border-color: var(--gold); color: #fff1c6; }
+#hud.inspecting-building #quick-lanes, #objectives.opening .ob-row:not(#opening), #objectives:not(.opening) #opening { display: none; }
+#opening { font-size: 14px; line-height: 1.45; }
+#multiboard .docs { line-height: 1.3; white-space: normal; }
+img.arts { width: 20px; height: 20px; vertical-align: middle; }
+#hud button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 1px; }
+#console .pframe { border-bottom: 2px solid var(--accent); }
+#opening small { display: block; font-size: 13px; margin-top: 4px; }
+.abar { position: relative; }
+.abar::before { content: 'Champion abilities'; position: absolute; top: 6px; left: 16px; right: 14px; text-align: center; font: 600 13px var(--display); letter-spacing: 1px; color: var(--gold); }
+
+/* Bronze rails and enamel inlay */
+#console {
+  background: var(--grain), radial-gradient(ellipse at top, #342e28, #181718 75%);
+  border-top: 3px ridge #b88a50;
+  box-shadow: inset 0 3px 6px #000c, inset 0 -3px #493523, 0 -2px 0 #170e09;
+}
+#console::before, #console::after {
+  content: ''; position: absolute; left: 50%; top: -2px;
+  transform: translate(-50%, -50%); pointer-events: none; z-index: 1;
+}
+#console::before {
+  width: 20px; height: 20px; transform: translate(-50%, -50%) rotate(45deg);
+  background: radial-gradient(at 30% 30%, white, var(--accent) 24%, #100b07 75%);
+}
+#console::after { width: 200px; height: 32px; background: url('../../assets/hud/inlay.svg'); }
+.c-map, #console .pframe {
+  outline: 1px solid #c19758; outline-offset: 2px;
+  box-shadow: 0 0 0 2px #0d0a08, 0 0 0 5px #211810, 0 3px 8px 4px #080604;
+}
+.pframe::after {
+  --cap: linear-gradient(135deg, #ffe5a7, #926331 48%, #271910 50%, transparent 52%);
+  background: var(--cap) left top / 14px 14px no-repeat;
+}
+.portrait { gap: 6px; }
+.life { border-radius: 1px; box-shadow: 0 0 0 1px #100c08, 0 1px 0 1px #765c40; }
+.cmd:not(.empty)::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 1px #170e08, inset 0 0 7px #000b;
+  border: 2px solid; border-color: #c69b61 #785331 #55361e #a67a43;
+}
+.cmd:hover:not(.empty)::after { border-color: #ffe4a2; }
+.cmd.locked::after { border-color: #574d40; }
+.cmd .hk, .cmd .cost { font-size: 12px; }
+.cmd .lock { font-size: 11px; bottom: 3px; }
+.aslot { margin-top: 33px; }
+.abar::before { top: 7px; font-size: 14px; }
+.info, #objectives .ob-row, .aname {
+  font: 500 15px/1.2 'Alegreya Sans', var(--sans); text-shadow: 0 1px 2px #000;
+}
+.info { background: linear-gradient(90deg, #09070590, #14100e55); border-block: 1px solid #82603680; padding: 9px 12px; gap: 12px; }
+.iname { color: #ffdf9f; font-size: 21px; }
+.isub { font-size: 14px; color: #e5d6bd; }
+.stats { display: grid; grid-template-columns: 1.12fr 1fr; gap: 7px; }
+.stat { gap: 4px; }
+.stat small { white-space: nowrap; }
+.pframe img { display: block; }
+.stat .gi { flex: none; width: 26px; height: 26px; }
+.stat b { font-size: 16px; }
+.stat small, #objectives .ob-row small { font-size: 13px; }
+.iline { line-height: 1.15; }
+.icol2 .iline b { color: #f5ce89; }
+.aname { font-size: 14px; font-weight: 700; color: #ffe3af; line-height: 1.08; }
+
+/* The player's champion and four commands share one continuous tray. */
+.hero-summary { grid-column: 1 / -1; min-width: 0; overflow-y: auto; scrollbar-width: thin; }
+.hero-heading { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; }
+.hero-heading .isub { margin: 0; }
+.hero-summary .iline b { color: #f5ce89; }
+.hero-selected .c-mid { gap: 0; padding-right: 14px; }
+.hero-selected .portrait { margin-right: 14px; }
+.hero-selected .info, .hero-selected .abar {
+  background: #110e0c99; border: 1px solid #735634; border-radius: 0; box-shadow: none;
+}
+.hero-selected .info { border-right: 0; padding: 10px 6px 8px 16px; font-size: 16px; }
+.hero-selected .abar { border-left: 0; padding: 0 12px; gap: 10px; }
+.hero-selected .abar::before { content: none; }
+.hero-selected .aslot { width: 94px; margin-top: 14px; gap: 8px; }
+.hero-selected .aslot .cmd { width: 86px; height: 86px; }
+.hero-selected .aname { font-size: 15px; }
+
+/* Brass-edged command tabs and a matching playback strip. */
+.tb-left { gap: 6px; height: 46px; padding: 0 9px; }
+.tb-btn, .speed button {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; height: 32px; padding: 0 7px; letter-spacing: .04em;
+  background: var(--grain), linear-gradient(#483725, #292019 52%, #201a16);
+  border-color: #c49a61 #75502d #694525 #a07946;
+  box-shadow: 0 0 0 1px #090604, inset 0 0 0 2px #18110aa6;
+  color: #ffe5b5; font-size: 12px; text-shadow: 0 1px 2px #000;
+}
+.tb-btn .gi { width: 17px; height: 17px; fill: #edc17d; filter: drop-shadow(0 1px 1px #090602); }
+.tb-btn .hk { font: 700 12px 'Alegreya Sans', var(--sans); text-transform: none; color: #ddc8aa; }
+.speed { margin-left: 1px; gap: 3px; }
+.speed button { width: 34px; padding: 0; font-size: 13px; }
+.tb-left button:hover, .tb-left button[aria-pressed=true] {
+  background: var(--grain), linear-gradient(#77532b, #372312);
+  color: #fff5ce; border-color: #ffdc90;
+}
+.tb-left button:active { transform: translateY(1px); }
+#elapsed { margin-left: 2px; min-width: 42px; }
+
 /* ── Online play ─────────────────────────────────────────────────────── */
 #netWait { position: absolute; left: 50%; top: 150px; transform: translateX(-50%); padding: 10px 22px; font-family: var(--display); font-size: 16px; letter-spacing: 0.04em; color: var(--gold-hi); z-index: 15; pointer-events: none; animation: netpulse 1.4s ease-in-out infinite; }
 @keyframes netpulse { 50% { opacity: 0.6; } }
@@ -473,3 +620,4 @@ input[type=checkbox] { accent-color: var(--gold); width: 15px; height: 15px; }
 .waitline { text-align: center; animation: netpulse 1.6s ease-in-out infinite; }
 .netstatus { margin: 12px 0 4px; padding: 8px 10px; border-left: 2px solid var(--gold); background: rgba(0,0,0,0.3); font-size: 13px; line-height: 1.4; }
 .netstatus.bad { border-color: var(--bad); color: #ffb3a8; }
+.bg-menu #online { width: 100%; font-size: 16px; }

@@ -8,12 +8,12 @@ import { audio, type AudioSettings } from './audio';
 import { Game, type MatchSummary } from './game';
 import { cleanCode, hostRoom, joinRoom, type Link, type Room } from './net/link';
 import { BUILD, PROTOCOL, cleanName, escapeHtml, type NetMsg, type Seat } from './net/protocol';
-import { emblemUrl, fmtTime, iconUrl } from './hud';
+import { fmtTime, iconUrl } from './hud';
 
-const crestUrl = (f: string): string => emblemUrl('crest_' + f);
 import { AssetLibrary } from './render/assets';
 import { World } from './render/world';
 
+const crestUrl = (f: string): string => iconUrl('crest_' + f);
 
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -51,14 +51,14 @@ let lobbyCleanup: (() => void) | null = null;
 
 const HELP = `
   <b>Goal</b>: destroy the enemy Nexus. Break an outer gate, then the inner gate, to expose it.<br>
-  <b>Build</b>: 5–0 for troop structures, C for income, G for the keystone, or click a structure on the command card, then click anywhere on your base plaza (not right next to the Nexus). Structures in the northern half of your base feed the north lane, those in the southern half the south lane; change a structure's lane any time with L. Hold Shift to place several. Press the hotkey twice to quick-build near the front of your base without moving the camera.<br>
+  <b>Build</b>: 5–0 for troops, C for income, G for the keystone, or click a structure on the command card, then click anywhere on your base plaza (not right next to the Nexus). Structures in the northern half of your base feed the north lane, those in the southern half the south lane; change a structure's lane any time with L. Hold Shift to place several. Press the hotkey twice to quick-build near the front of your base in the selected lane. Click North or South above the command card to choose it. The clock starts on your first order. The first wave marches faster for eight seconds. Tab toggles the scoreboard.<br>
   <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
   <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, H stop. Abilities 1 2 3 4; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
   <b>Objectives panel</b> (top left, O to fold it): your next tier, the Manifest Anchor, the enemy gates and the next match milestone. Hover a row for the full rules.<br>
   <b>Tiers</b>: T buys the next tier (Tier II ${C.TIER2_COST} gold, Tier III ${C.TIER3_COST}) whenever you can afford it: new structures, stronger troops and a bigger retinue. Teching early means fewer structures now. Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
   <b>Retinue</b>: your champion is escorted by faction troops that follow it and join its fights: a bodyguard from the start, a support troop from Tier II (it heals or shields), both promoted at Tier III. They cost no population and return at your shrine ${C.RETINUE_RESPAWN / C.TICK_RATE}s after falling.<br>
-  <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (click, or Shift+1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: hover the icons.<br>
+  <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (click, or Shift+1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: press Tab to see them.<br>
   <b>Armory</b>: F researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), V researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your army is near the population cap.<br>
   <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
   <b>Manifest Zones</b> (optional rule, ticked on the main menu): every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes from ${fmtTime(C.ZONE_FIRST)} a plane opens a zone mid-field for ${C.ZONE_DURATION / C.TICK_RATE}s (${C.ZONE_WARNING / C.TICK_RATE}s warning). Its rules apply to both armies inside it, never to structures, and it surges for the last ${C.ZONE_SURGE / C.TICK_RATE}s: ${Object.values(PLANES).map((d) => `<i>${d.plane}</i> (${d.effect})`).join(', ')}.<br>
@@ -125,17 +125,19 @@ function mapPreview(): HTMLCanvasElement {
 
 function factionCard(f: FactionId, selected: boolean): string {
   const d = FACTIONS[f];
-  return `<div class="choice ${selected ? 'sel' : ''}" data-faction="${f}"><img class="crest" src="${crestUrl(f) || iconUrl('nexus_' + f)}" alt=""><div>
-    <h3 style="color:${d.color}">${d.name}</h3><div class="sub">${d.subtitle}</div>
-    <p><b>${d.passive.name}:</b> <span class="muted">${d.passive.description}</span></p></div></div>`;
+  const iron = f === 'karrnath';
+  return `<button class="choice ${selected ? 'sel' : ''}" aria-pressed="${selected}" data-faction="${f}">
+    <img src="${iconUrl(iron ? 'rhodar_colossus' : 'tyrant_beast')}" alt="">
+    <span><strong>${d.name}</strong><em>${d.subtitle}</em>
+    ${iron ? 'Mass your ranks. Fallen soldiers shield the survivors.' : 'Charge in packs. Send raptors after ranged troops.'}</span>
+    <img class="crest" src="${crestUrl(f)}" alt=""></button>`;
 }
 
 function championCard(c: ChampionId, selected: boolean): string {
   const d = CHAMPIONS[c];
-  return `<div class="choice ${selected ? 'sel' : ''}" data-champion="${c}"><img src="${iconUrl(c)}" alt=""><div>
-    <h3>${d.name}</h3><div class="sub">${d.title} · ${d.range > 3 ? 'ranged' : 'melee'} · ${d.hp} HP</div>
-    <p><b>${d.passive.name}:</b> <span class="muted">${d.passive.description}</span></p>
-    <ul>${d.abilities.map((a) => `<li><b>${a.key} ${a.name}</b> <span class="muted">(${a.cooldown}s) ${a.description}</span></li>`).join('')}</ul></div></div>`;
+  return `<button class="choice ${selected ? 'sel' : ''}" aria-pressed="${selected}" data-champion="${c}">
+    <img src="${iconUrl(c)}" alt=""><span><strong>${d.name}</strong><em>${d.title}</em>
+    ${c === 'aaren' ? 'Deploy turrets and shield your front line.' : 'Heal allies with song and call your griffon into battle.'}</span></button>`;
 }
 
 function showMenu(): void {
@@ -149,29 +151,28 @@ function showMenu(): void {
       <div class="subtitle">Build your army. Lead your champion. Break the chains of fate.</div>
       <div class="lobby">
         <div>
-          <div class="wc-h">Players</div>
-          <table class="slots"><tr><th>Slot</th><th>Faction</th><th>Champion</th><th>Team</th></tr>
-            <tr><td><i class="dot" style="background:var(--ally)"></i><b>You</b></td><td>${FACTIONS[sel.faction].name}</td><td>${CHAMPIONS[sel.champion].name}</td><td>1</td></tr>
-            <tr><td><i class="dot" style="background:var(--enemy)"></i>Computer <select id="diff">${(['easy', 'normal', 'hard'] as BotDifficulty[]).map((d) => `<option value="${d}" ${sel.difficulty === d ? 'selected' : ''}>(${d[0].toUpperCase() + d.slice(1)})</option>`).join('')}</select></td>
-              <td><select id="ef">${(['karrnath', 'talenta'] as FactionId[]).map((f) => `<option value="${f}" ${sel.enemyFaction === f ? 'selected' : ''}>${FACTIONS[f].name}</option>`).join('')}</select></td>
-              <td><select id="ec">${(['aaren', 'ruehnar'] as ChampionId[]).map((c) => `<option value="${c}" ${sel.enemyChampion === c ? 'selected' : ''}>${CHAMPIONS[c].name}</option>`).join('')}</select></td><td>2</td></tr>
-          </table>
           <div class="wc-h">Your faction</div><div class="choiceRow">${(['karrnath', 'talenta'] as FactionId[]).map((f) => factionCard(f, sel.faction === f)).join('')}</div>
           <div class="wc-h">Your champion</div><div class="choiceRow">${(['aaren', 'ruehnar'] as ChampionId[]).map((c) => championCard(c, sel.champion === c)).join('')}</div>
         </div>
         <div class="mapcard">
           <div class="wc-h">Map: The Fractured Crossing</div>
           <div id="mapSlot"></div>
-          <div class="desc">Two lanes, two bases. Production structures send waves down their lane every ${C.PULSE_TICKS / C.TICK_RATE} seconds; your champion fights beside them. Break both gates on a lane to reach the enemy Nexus.<br><br>
-            Seed <input id="seed" type="number" value="${sel.seed || ''}" placeholder="random" style="width:100px"></div>
-          <div class="wc-h">Optional rules</div>
+          <p class="desc">Break both gates in one lane. Destroy the enemy Nexus.</p>
+          <div class="wc-h">Opponent</div>
+          <div class="opponent">
+            <label>Faction<select id="ef">${(['karrnath','talenta'] as FactionId[]).map((d) => `<option value="${d}" ${sel.enemyFaction === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
+            <label>Champion<select id="ec">${(['aaren','ruehnar'] as ChampionId[]).map((d) => `<option value="${d}" ${sel.enemyChampion === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
+            <label>Difficulty<select id="diff">${(['easy','normal','hard'] as BotDifficulty[]).map((d) => `<option value="${d}" ${sel.difficulty === d ? 'selected' : ''}>${d[0].toUpperCase() + d.slice(1)}</option>`).join('')}</select></label>
+          </div>
+          <details><summary>Match settings</summary>
+          <label>Seed <input id="seed" type="number" value="${sel.seed || ''}" placeholder="random" style="width:100px"></label>
           <label class="ruleOpt" title="From ${fmtTime(C.ZONE_FIRST)}, every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes a plane grows coterminous and a zone opens on the field for ${C.ZONE_DURATION / C.TICK_RATE}s. Its rules apply to both armies inside it."><input type="checkbox" id="zones" ${sel.zones ? 'checked' : ''}> <b>Manifest Zones</b><small>Planar zones open mid-field every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes and change the rules of the fight inside them.</small></label>
+          </details>
           <div class="startRow"><button class="wc-btn" id="start">Play vs Computer</button></div>
           <div class="startRow"><button class="wc-btn online" id="online">Play Online with a Friend</button></div>
           <div class="startRow"><button class="wc-btn alt" id="opts">Options</button><button class="wc-btn alt" id="how">How to Play</button></div>
         </div>
       </div>
-      <p class="muted" style="font-size:11px;margin-top:12px;text-align:center">Vertical slice · Karrnath vs Talenta · all balance values provisional.</p>
     </div>`;
     o.querySelector('#mapSlot')!.appendChild(mapPreview());
     o.querySelectorAll<HTMLElement>('[data-faction]').forEach((el) => (el.onclick = () => { sel.faction = el.dataset.faction as FactionId; sel.enemyFaction = sel.faction === 'karrnath' ? 'talenta' : 'karrnath'; audio.ui('ui_select'); render(); }));
