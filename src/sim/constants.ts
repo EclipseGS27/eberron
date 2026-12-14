@@ -136,7 +136,8 @@ export const ANCHOR_CHOICE_TIMEOUT = sec(10);
 
 export const DAMAGE_MULT: Record<DamageType, Record<ArmorType, number>> = {
   // Wider spreads than the GDD draft so counter-building matters (playtest: 0.8–1.15 was too flat).
-  kinetic: { light: 1.25, heavy: 0.75, structure: 0.6, hero: 1.0 },
-  arcane: { light: 0.8, heavy: 1.25, structure: 0.7, hero: 1.0 },
-  siege: { light: 0.6, heavy: 0.9, structure: 1.5, hero: 0.6 },
+  kinetic: { light: 1.25, heavy: 0.75, structure: 0.6, hero: 1.0, warded: 1.0 },
+  arcane: { light: 0.8, heavy: 1.25, structure: 0.7, hero: 1.0, warded: 1.0 },
+  siege: { light: 0.6, heavy: 0.9, structure: 1.5, hero: 0.6, warded: 1.0 },
+  true: { light: 1, heavy: 1, structure: 1, hero: 1, warded: 1 },
 };

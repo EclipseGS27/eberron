@@ -4,8 +4,8 @@ export type Team = 0 | 1;
 export type Lane = 0 | 1; // 0 = north, 1 = south
 export type FactionId = 'karrnath' | 'talenta';
 export type ChampionId = 'aaren' | 'ruehnar';
-export type DamageType = 'kinetic' | 'arcane' | 'siege';
-export type ArmorType = 'light' | 'heavy' | 'structure' | 'hero';
+export type DamageType = 'kinetic' | 'arcane' | 'siege' | 'true';
+export type ArmorType = 'light' | 'heavy' | 'structure' | 'hero' | 'warded';
 export type Role = 'infantry' | 'skirmisher' | 'vanguard' | 'artillery' | 'caster' | 'support' | 'monster';
 export type EntityKind = 'unit' | 'champion' | 'structure';
 export type StructureType = 'nexus' | 'gate' | 'tower' | 'building';
@@ -146,6 +146,8 @@ export interface Entity {
   ignoreUntil?: number;
   /** Player structure (structureType 'building'): the Building it stands for. */
   buildingId?: number;
+  /** Holdfast: a flying creature. Only ranged attackers can hit it. */
+  flying?: boolean;
 }
 
 export interface Building {
@@ -352,7 +354,8 @@ export type Command =
   | { type: 'activate_keystone'; player: number; x: number; y: number }
   | { type: 'anchor_buff'; player: number; choice: AnchorChoice }
   | { type: 'recall'; player: number }
-  | { type: 'summon_commander'; player: number };
+  | { type: 'summon_commander'; player: number }
+  | import('./holdfast/types').HfCommand;
 
 export type AnchorChoice = 'attack' | 'reinforce';
 
@@ -368,7 +371,7 @@ export interface MatchConfig {
   duoRole?: 'hero' | 'base';
 }
 
-export type GameMode = 'classic' | 'commander' | 'duo';
+export type GameMode = 'classic' | 'commander' | 'duo' | 'holdfast';
 
 export interface ManifestZone {
   plane: import('../content/planes').PlaneId;
@@ -414,4 +417,6 @@ export interface MatchState {
   nextAnchorTick: number;
   anchorSide: number;
   mode: GameMode;
+  /** Holdfast mode state (lane defense). Absent in the Castle Fight modes. */
+  hf?: import('./holdfast/types').HfState;
 }

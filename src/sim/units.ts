@@ -152,7 +152,7 @@ function escort(state: MatchState, hash: SpatialHash, e: Entity, def: UnitDef): 
   if (D.hypot(fx - e.x, fy - e.y) > 0.7) moveToward(state, e, fx, fy, D.hypot(fx - e.x, fy - e.y) > 3 ? catchUp : e.speed);
 }
 
-function moveToward(state: MatchState, e: Entity, gx: number, gy: number, baseSpeed: number): void {
+export function moveToward(state: MatchState, e: Entity, gx: number, gy: number, baseSpeed: number): void {
   const dx = gx - e.x;
   const dy = gy - e.y;
   const dist = D.hypot(dx, dy);
@@ -203,7 +203,7 @@ function march(state: MatchState, e: Entity): void {
   }
 }
 
-function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: Entity, def: UnitDef): void {
+export function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: Entity, def: UnitDef): void {
   e.attackCd = Math.max(1, Math.round(e.attackInterval / attackSpeedMult(state, e)));
   e.lastAttackTick = state.tick;
   e.lastCombatTick = state.tick;
@@ -285,7 +285,7 @@ function performAttack(state: MatchState, hash: SpatialHash, e: Entity, target: 
   }
 }
 
-function updateUnitAbility(state: MatchState, hash: SpatialHash, e: Entity, def: UnitDef): void {
+export function updateUnitAbility(state: MatchState, hash: SpatialHash, e: Entity, def: UnitDef): void {
   const ab = def.ability;
   if (!ab || state.tick < e.abilityReadyAt) return;
   switch (ab.kind) {

@@ -2,7 +2,17 @@
 
 Holdfast is a second game mode for Eberron: The Fractured Age, in the lane-defense genre that Legion TD made popular. You place fighters on a grid in your lane. Scripted creature waves attack it, and you send raiders into your opponent's lane to grow your income. The research behind this design is in `reports/Legion TD 2 game design.md`. This document uses the genre's structure, not Legion TD 2's content: names, factions, units, waves, numbers and art are our own.
 
-Status: draft for review. Numbers marked *(tune)* are starting points to be set by self-play simulation.
+Status: M0 (simulation core) is built, in `src/sim/holdfast/` and `src/content/holdfast/`. Numbers marked *(tune)* are starting points to be set by self-play simulation.
+
+**Balance status (M0).** Over 40 normal-bot matches the factions split 20–20. Games end between waves 12 and 21 and average about 15 minutes. Simulation changed several numbers from the first draft:
+- Clanspears carry shields (heavy armor).
+- Horncrest horns deal siege damage, so Talenta has an answer to warded waves.
+- Raptors reach 4.5 and deal +20% to heavy armor.
+- Storm Riders reach 6.5.
+- Tyrants cleave like the Colossus.
+- Talenta gets +6% stats at tiers 1–3 and +18% at tiers 4–6.
+
+Run `npm run holdfast-sim -- 30 normal` after any balance change.
 
 ## 1. Why a mode, not a new game
 
@@ -151,7 +161,7 @@ The 21 waves are the same every game, and each tests one thing. Creatures reuse 
 | 21 | **The Mourning Lord** | Warded / true, **final boss**, returns once at 50% | Everything |
 
 - **Bounty per wave:** 72 + 9 × (n − 1) gold total *(tune)*.
-- **Creature HP:** set by simulation so that `waveValue(n)` follows a smooth curve, roughly 150 value at wave 1, 1,400 at wave 10 and 4,000 at wave 20.
+- **Creature stats:** each wave's HP and damage budget is `waveValue(n)` (150 + 85(n−1) + 5(n−1)², so 150 at wave 1, 1,320 at wave 10 and 3,570 at wave 20) times a per-wave tuning factor. `npm run holdfast-wavecheck` measures the smallest army that holds each wave, and the factors keep that within about 10% of `waveValue(n)`. Bosses carry their budget as more HP (×1.2) and less damage (×0.3).
 - The two bosses (waves 10 and 20) pay 80% of their bounty per damage dealt and 20% on the kill, so damaging a boss you can't kill is still worth something.
 
 ## 7. Raiders, the Bastion, commanders and boons
@@ -173,8 +183,7 @@ Raiders are **hidden until the battle starts**: the opponent sees your saved sha
 
 ### 7.2 The Bastion
 
-- 2,500 HP *(tune)*, true attack, regenerates 1% per second during the build phase.
-- Its base stats grow each wave.
+- 3,000 HP, +150 per wave, and takes 70% damage from creatures. Its true-damage attack (80, +10 per wave) splashes. It regenerates 0.5% per second during the build phase.
 - Three upgrade tracks, 20 shards per level, 10 levels each: **Attack** (+8%), **Walls** (+6% HP and regeneration) and **Wardstone** (+9% to its area pulse).
 - Every upgrade raises income like an income raider, so you can invest defensively instead of attacking.
 

@@ -311,7 +311,8 @@ describe('manifest zones', () => {
 describe('architecture', () => {
   it('keeps the simulation free of renderer and DOM imports', () => {
     const dir = join(__dirname, '../src/sim');
-    for (const f of readdirSync(dir)) {
+    for (const f of readdirSync(dir, { recursive: true }) as string[]) {
+      if (!f.endsWith('.ts')) continue;
       const src = readFileSync(join(dir, f), 'utf8');
       expect(src, f).not.toMatch(/@babylonjs|from ['"]\.\.\/client|\bdocument\.|\bwindow\./);
     }
