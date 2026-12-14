@@ -18,23 +18,23 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 
 ## Controls
 
-The skirmish clock waits for your first order. Choose North or South above the command card, then press 1 twice and 2 twice to send infantry and ranged support together. The first wave leaves at 0:12 and marches at 1.8× speed for its first eight seconds. Later waves march normally.
+The skirmish clock waits for your first order. Choose North or South above the command card, then press 5 twice and 6 twice to send infantry and ranged support together. The first wave leaves at 0:12 and marches at 1.8× speed for its first eight seconds. Later waves march normally.
 
 | Input | Action |
 |---|---|
 | Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
-| Q W E R | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
-| S | Stop |
-| 1–8 | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base in the selected lane |
+| 1 2 3 4 | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
+| H | Stop |
+| 5–0, C, G | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base in the selected lane |
 | Tab | Toggle the scoreboard |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
 | T | Buy the next tier (Tier II 450 gold, Tier III 800) |
-| A / D | Armory research: Weapons / Armor (army-wide, three levels each) |
-| 1 / 2 / 3 (popup open) | Pick a doctrine, talent or Anchor blessing (auto-picks after a timeout) |
+| F / V | Armory research: Weapons / Armor (army-wide, three levels each) |
+| Shift+1 / 2 / 3 (popup open) | Pick a doctrine, talent or Anchor blessing (auto-picks after a timeout) |
 | G | Faction keystone power (the keystone's command-card slot turns into it once built) |
 | Space (tap / hold) / Y / F1 / F2 | Centre on hero / follow hero while held / lock camera to hero / base / last structure under attack |
-| Arrows, screen edge, middle-drag, mouse wheel, minimap | Camera: pans accelerate and glide, middle-drag grabs the ground, the wheel zooms toward the cursor (right-click the minimap to move the champion). Pan/zoom speed and edge scrolling are in Options |
+| WASD, arrows, screen edge, middle-drag, mouse wheel, minimap | Camera: pans accelerate and glide, middle-drag grabs the ground, the wheel zooms toward the cursor (right-click the minimap to move the champion). Pan/zoom speed and edge scrolling are in Options |
 | P · F10 · F9 · Esc | Pause · game menu (Help, Options with volume sliders, Credits) · help · cancel / deselect |
 
 ## The battlefield
@@ -48,11 +48,11 @@ Forested plateaus rise behind cliffs to the north, west and east. To the south t
 
 ## Interface and sound
 
-The HUD follows Warcraft III: a bottom console with the minimap, a portrait and info panel, and a 4×3 command card
-(buildings 1–8 on the top two rows, Q W E R on the bottom row, with hotkey letters, costs, and clock-wipe cooldowns);
-tooltips in a fixed box above the command card; a top bar with gold, income, army and tier; a wave dial with both
-Nexus bars and gate pips; a Castle Fight-style multiboard; a hero icon; and WC3-style text messages. The console is
-themed per faction (iron and rivets for Karrnath, wood for Talenta). The [40 painted icons](docs/painted-icons.png) in `assets/icons/painted/` cover troops, champions, abilities, companions, faction crests and passives, research, blessings and the Manifest Anchor.
+[Opening HUD](docs/hud-opening.png) · [In-match HUD](docs/hud-match.png)
+
+The HUD keeps the wave countdown between both Nexus bars. Lane pressure appears beside the minimap.
+The console groups the selection portrait and stats, champion abilities (1–4) and production controls (5–0, C, G). The console is
+accented in red for Karrnath and jade for Talenta. The [40 painted icons](docs/painted-icons.png) in `assets/icons/painted/` cover troops, champions, abilities, companions, faction crests and passives, research, blessings and the Manifest Anchor.
 Production buttons show the troops they train. Income buttons use faction crests and keystones show their powers. Talent and doctrine options use text.
 Open `/tools/icon-review.html` on the Vite dev server to compare ready, locked and cooldown states.
 The painted UI pack in `assets/ui/` dresses the
@@ -133,7 +133,7 @@ After the second playtest round (headless sims, `tools/simulate.ts` plus scripte
 - `assets/source/Batch_C04`: the 20 ChatGPT models (heroes, soldiers, creatures, gadgets and A-batch buildings) rebuilt in Blender in the C03 style. These replace the A02–A04 GLBs.
 
 
-- `assets/icons/painted/` (40 painted icons, 256 px WebP) and `assets/ui/` (239 UI files: HUD, kit, screen, faction, minimap, world, floating, cursor; sizes and 9-slice insets in `assets/ui/manifest/ui_asset_manifest.csv`). `assets/source/icon_tools/import_ui.py` imports legacy assets. Running it on old icon masters can overwrite these paintings and reintroduce retired icons. The UI files for Droaam and Argonnessen, the floating HP bars, telegraph cone/line/ring and build-grid cells are imported but not used yet.
+- `assets/icons/painted/` contains 40 painted WebP icons at 256 px.
 
 `assets/models/` holds 20 GLB prototypes (Y-up, vertex colors, named animation clips). `assets/source/` holds the generation scripts and manifests, and `assets/previews/` holds contact sheets. The client gives every model a shared vertex-color material because the PBR materials render nearly black without an environment map.
 

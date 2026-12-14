@@ -10,7 +10,7 @@ import type { ArmorType, Building, Entity, Lane, MatchState, Player } from '../s
 import { audio } from './audio';
 import { icon } from './icons';
 
-const ICON_URLS = import.meta.glob('../../assets/icons/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+const ICON_URLS = import.meta.glob('../../assets/icons/portrait/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const PAINTED_URLS = import.meta.glob('../../assets/icons/painted/*.webp', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 /** Content ids whose painted icon has a different name. */
 const PAINTED_ALIAS: Record<string, string> = { aaren_turret: 'arcbolt_turret_unit' };
@@ -19,7 +19,7 @@ export const paintedUrl = (id: string | undefined): string => (id && PAINTED_URL
 /** Icon art for the first key that has any: painted icons win, then the rendered model icons. */
 export const iconUrl = (...keys: Array<string | undefined>): string => {
   for (const k of keys) if (paintedUrl(k)) return paintedUrl(k);
-  for (const k of keys) if (k && ICON_URLS[`../../assets/icons/${k}.png`]) return ICON_URLS[`../../assets/icons/${k}.png`];
+  for (const k of keys) if (k && ICON_URLS[`../../assets/icons/portrait/${k}.png`]) return ICON_URLS[`../../assets/icons/portrait/${k}.png`];
   return '';
 };
 /** Show the result of a purchase in the command card and selection panel. */
@@ -33,7 +33,7 @@ export const art = (id: string, glyph = id, cls = 'gi big'): string => {
   const url = paintedUrl(id);
   return url ? `<img class="art" src="${url}" alt="">` : icon(glyph, cls);
 };
-/** Small inline painted icon (info lines, popups), falling back to a glyph. */
+/** Small inline emblem (info lines, popups), falling back to a glyph. */
 export const artSmall = (id: string, glyph = id): string => {
   const url = paintedUrl(id);
   return url ? `<img class="arts" src="${url}" alt="">` : icon(glyph);
@@ -82,7 +82,7 @@ export function entityModel(e: Entity): string | undefined {
   if (e.kind === 'structure') return `${e.structureType}_${e.faction}`;
   return UNITS[e.defId] ? e.defId : undefined;
 }
-/** Fallback model render for an entity whose id has no painted icon. */
+/** Fallback model render for an entity whose id has no emblem. */
 const entityFallback = (e: Entity): string | undefined => (e.kind === 'unit' ? UNITS[e.defId]?.model : undefined);
 
 function entityName(e: Entity): string {
@@ -104,6 +104,7 @@ export class Hud {
   readonly minimapSlot: HTMLElement;
   private els: Record<string, HTMLElement> = {};
   private slots: Slot[] = [];
+  private abLabels: HTMLElement[] = [];
   private tooltip: HTMLElement;
   private tipFn: (() => string) | null = null;
   private tipEl: HTMLElement | null = null;
@@ -177,7 +178,7 @@ export class Hud {
       <div class="tb-left wc-strip">
         <button class="tb-btn" id="tbMenu">Menu <span class="hk">F10</span></button>
         <button class="tb-btn" id="tbHelp">Help <span class="hk">F9</span></button>
-        <div class="speed"><button id="sp1">1×</button><button id="sp2">2×</button><button id="tbPause" title="Pause (P)">❚❚</button></div>
+        <button id="scores" class="tb-btn">Score <span class="hk">Tab</span></button><div class="speed"><button id="sp1">1×</button><button id="sp2">2×</button><button id="tbPause" title="Pause / resume (P)">❚❚</button></div><time id="elapsed">0:00</time>
       </div>
       <div class="tb-center">
         <div class="wing ally"><div class="wlabel">${icon('crown')} <span>Your Nexus</span> <b id="nexA"></b></div><div class="wbar"><div id="nexAbar"></div></div><div class="pips" id="gatesA"></div></div>
@@ -190,16 +191,24 @@ export class Hud {
         <div class="res" id="resIncome">${icon('income', 'gi inc')}<b id="income">+0</b><small>/s</small></div>
         <div class="res" id="resArmy">${icon('army', 'gi army')}<b id="pop">0/0</b></div>
         <button class="res tierbtn" id="tierBtn">${icon('tier', 'gi tier')}<b id="tierLabel">Tier I</b></button>
-        <button class="res armbtn" id="armW">${artSmall('armory_weapons', 'damage')}<b id="armWl">0</b><small>A</small></button>
-        <button class="res armbtn" id="armA">${artSmall('armory_armor', 'armor')}<b id="armAl">0</b><small>D</small></button>
+        <button class="res armbtn" id="armW">${artSmall('armory_weapons', 'damage')}<b id="armWl">0</b><small>F</small></button>
+        <button class="res armbtn" id="armA">${artSmall('armory_armor', 'armor')}<b id="armAl">0</b><small>V</small></button>
       </div>`;
     this.root.appendChild(top);
-    for (const id of ['clock', 'clockSub', 'dialRing', 'nexA', 'nexB', 'nexAbar', 'nexBbar', 'gatesA', 'gatesB', 'gold', 'income', 'pop', 'tierLabel', 'tierBtn', 'resGold', 'resIncome', 'resArmy', 'dial', 'armW', 'armA', 'armWl', 'armAl'])
+    for (const id of ['elapsed', 'tbPause', 'clock', 'clockSub', 'dialRing', 'nexA', 'nexB', 'nexAbar', 'nexBbar', 'gatesA', 'gatesB', 'gold', 'income', 'pop', 'tierLabel', 'tierBtn', 'resGold', 'resIncome', 'resArmy', 'dial', 'armW', 'armA', 'armWl', 'armAl'])
       this.els[id] = top.querySelector('#' + id)!;
     (top.querySelector('#tbMenu') as HTMLElement).onclick = () => this.cb.showMenu();
     (top.querySelector('#tbHelp') as HTMLElement).onclick = () => this.cb.showHelp();
-    (top.querySelector('#sp1') as HTMLElement).onclick = () => this.cb.setSpeed(1);
-    (top.querySelector('#sp2') as HTMLElement).onclick = () => this.cb.setSpeed(2);
+    const speeds = top.querySelectorAll<HTMLButtonElement>('#sp1, #sp2');
+    speeds.forEach((button, index) => {
+      button.setAttribute('aria-pressed', String(index === 0));
+      button.onclick = () => {
+        this.cb.setSpeed(index + 1);
+        speeds.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      };
+    });
+    this.els.scores = top.querySelector('#scores')!;
+    this.els.scores.onclick = () => this.toggleScoreboard();
     (top.querySelector('#tbPause') as HTMLElement).onclick = () => this.cb.togglePauseGame();
     this.els.tierBtn.onclick = () => this.cb.tierUnlock();
     this.els.armW.onclick = () => this.cb.armory('weapons');
@@ -210,7 +219,7 @@ export class Hud {
       const per = kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 100)}% damage` : `+${Math.round(C.ARMORY_HP * 100)}% HP`;
       if (lvl >= C.ARMORY_MAX) return `<h4>${name} III</h4>Fully researched: all your new troops have ${kind === 'weapons' ? `+${Math.round(C.ARMORY_DAMAGE * 300)}% damage` : `+${Math.round(C.ARMORY_HP * 300)}% HP`}.`;
       const err = armoryError(this.player, kind);
-      return `<h4>Research ${name} ${['I', 'II', 'III'][lvl]} <span class="hk">(${kind === 'weapons' ? 'A' : 'D'})</span></h4>${this.cost(armoryCost(lvl))}Army-wide: every troop you send from now on gets ${per} per level (now level ${lvl}).\n<span class="muted">Level ${lvl + 1} needs Tier ${['I', 'II', 'III'][lvl]}. The best use of spare gold once your army is near the population cap.</span>${err && err !== 'not enough gold' ? `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>` : ''}`;
+      return `<h4>Research ${name} ${['I', 'II', 'III'][lvl]} <span class="hk">(${kind === 'weapons' ? 'F' : 'V'})</span></h4>${this.cost(armoryCost(lvl))}Army-wide: every troop you send from now on gets ${per} per level (now level ${lvl}).\n<span class="muted">Level ${lvl + 1} needs Tier ${['I', 'II', 'III'][lvl]}. The best use of spare gold once your army is near the population cap.</span>${err && err !== 'not enough gold' ? `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>` : ''}`;
     };
     this.tip(this.els.armW, armTip('weapons'));
     this.tip(this.els.armA, armTip('armor'));
@@ -218,7 +227,7 @@ export class Hud {
     this.tip(this.els.lanes, () => '<h4>Lane strength</h4>Your troops (blue) against the enemy\'s (red) in each lane, weighted by health and damage. The icons are the enemy\'s main troop types there: check a troop\'s tooltip to see what beats it.\nA lane leaning red is losing: send troops there (select a structure, L) or help with your champion.');
     const p = this.player;
     this.tip(this.els.resGold, () => `<h4>Gold</h4>Spent on structures, upgrades and tiers.\nEach enemy gate you break pays <b class="goldtxt">${C.GATE_BOUNTY}</b>.`);
-    this.tip(this.els.resIncome, () => `<h4>Income</h4>Gold flows in automatically every second.\nIncome structures (hotkey 7) add more.`);
+    this.tip(this.els.resIncome, () => `<h4>Income</h4>Gold flows in automatically every second.\nIncome structures (hotkey C) add more.`);
     this.tip(this.els.resArmy, () => `<h4>Army</h4>Troops alive / cap. At the cap, waves are skipped until troops die.`);
     this.tip(this.els.tierBtn, () => (p.tier >= 3 ? '<h4>Tier III</h4>All tiers unlocked.' : `<h4>Unlock Tier ${p.tier + 1} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Buy it whenever you can afford it.\nUnlocks Tier ${p.tier + 1} structures and upgrade level ${p.tier}.\n${this.retinueNote(p.tier + 1)}`));
     this.tip(this.els.dial, () => `<h4>Reinforcement waves</h4>Every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops down its lane. The ring fills up to the next wave.`);
@@ -254,7 +263,7 @@ export class Hud {
     const roman = ['', 'I', 'II', 'III'];
     this.els.obTier.onclick = () => this.cb.tierUnlock();
     this.tip(this.els.obTier, () => {
-      if (p.tier >= 3) return `<h4>Tiers</h4>All three tiers unlocked. Spend spare gold on upgrades (U), the Armory (A / D) and your Keystone.`;
+      if (p.tier >= 3) return `<h4>Tiers</h4>All three tiers unlocked. Spend spare gold on upgrades (U), the Armory (F / V) and your Keystone.`;
       const next = factionBuildings(p.faction).filter((b) => b.tier === p.tier + 1);
       return `<h4>Unlock Tier ${roman[p.tier + 1]} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Tiers are how your army grows stronger. Build a front line first. Early research leaves less gold for troops. Press T, or click the tier button at the top right or this row.\n<b>Tier ${roman[p.tier + 1]} unlocks:</b>\n${next.map((b) => `· ${b.name}${b.kind === 'keystone' ? ` (keystone, from ${fmtTime(C.KEYSTONE_TIME)})` : b.kind === 'income' ? ' (income)' : b.unit ? `: ${UNITS[b.unit].name}` : ''}`).join('\n')}\n· Structure upgrade level ${p.tier} (U on a selected structure)\n· Armory level ${p.tier + 1}\n· ${this.retinueNote(p.tier + 1)}`;
     });
@@ -309,7 +318,7 @@ export class Hud {
     if (opening) {
       const producers = p.buildings.filter(b => BUILDINGS[b.defId].kind === 'production');
       const first = producers[0];
-      const next = factionBuildings(p.faction).find(d => d.hotkey === (first && BUILDINGS[first.defId].hotkey === '1' ? '2' : '1'))!;
+      const next = factionBuildings(p.faction).find(d => d.hotkey === (first && BUILDINGS[first.defId].hotkey === '5' ? '6' : '5'))!;
       const lane = this.quickLane === 0 ? 'north' : 'south';
       const heading = !first ? 'Raise your first wave' : 'Reinforce your line';
       const instruction = p.gold < next.cost ? `Save ${Math.ceil(next.cost - p.gold)} gold for ${next.name}.`
@@ -384,6 +393,7 @@ export class Hud {
 
   toggleScoreboard(): void {
     this.els.board.hidden = !this.els.board.hidden;
+    this.els.scores.setAttribute('aria-pressed', String(!this.els.board.hidden));
   }
 
   private buildMultiboard(): void {
@@ -401,7 +411,7 @@ export class Hud {
 
   private buildHeroIcon(): void {
     const def = CHAMPIONS[this.player.champion];
-    const hi = h('button', { id: 'heroIcon' });
+    const hi = h('button', { id: 'heroIcon', 'aria-label': 'Center on ' + def.name });
     hi.innerHTML = `<img src="${iconUrl(this.player.champion)}" alt=""><span class="lvl" id="hiLvl">1</span><div class="hb"><div id="hiHp"></div></div><div class="dead" id="hiDead"></div>`;
     hi.onclick = () => this.cb.centerHero();
     const faction = FACTIONS[this.player.faction];
@@ -423,13 +433,14 @@ export class Hud {
     con.innerHTML = `
       <div class="c-mapwrap"><div class="c-map"></div></div>
       <div class="c-mid">
-        <div class="portrait"><div class="pframe"><img id="pImg" alt=""></div><div class="phealth" id="pHp"></div><div class="pmana" id="pSub"></div></div>
+        <div class="portrait"><div class="pframe"><img id="pImg" alt=""></div><div class="life"><i></i></div><div class="phealth" id="pHp"></div><div class="pmana" id="pSub"></div></div>
         <div class="info" id="info"></div>
+        <div class="abar" id="abar"></div>
       </div>
       <div class="c-card"><div class="cmdcard" id="card"></div></div>`;
     this.root.appendChild(con);
     const lanes = h('div', { id: 'quick-lanes' });
-    lanes.innerHTML = 'Quick build <button aria-pressed="true">North</button><button aria-pressed="false">South</button>';
+    lanes.innerHTML = '<span>Quick build</span><button aria-pressed="true">North</button><button aria-pressed="false">South</button>';
     const buttons = lanes.querySelectorAll('button');
     buttons.forEach((button, index) => {
       button.onclick = () => {
@@ -437,14 +448,26 @@ export class Hud {
         buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
       };
     });
-    con.appendChild(lanes);
+    con.querySelector('.c-card')!.prepend(lanes);
+    con.querySelector('.c-mapwrap')!.appendChild(this.els.lanes);
     const card = con.querySelector('#card') as HTMLElement;
+    // Slots 0–7: the command card (structures, or the selected structure's orders).
+    // Slots 8–11: the champion's abilities 1–4, in their own bar beside the hero info.
+    const abar = con.querySelector('#abar') as HTMLElement;
     for (let i = 0; i < 12; i++) {
       const btn = h('button', { class: 'cmd empty' });
       this.slots.push({ btn, key: '' });
-      card.appendChild(btn);
+      if (i < 8) card.appendChild(btn);
+      else {
+        const wrap = h('div', { class: 'aslot' });
+        const label = h('div', { class: 'aname' });
+        wrap.append(btn, label);
+        abar.appendChild(wrap);
+        this.abLabels.push(label);
+      }
     }
     this.els.pImg = con.querySelector('#pImg')!;
+    this.els.life = con.querySelector('.life i')!;
     this.els.pHp = con.querySelector('#pHp')!;
     this.els.pSub = con.querySelector('#pSub')!;
     this.els.info = con.querySelector('#info')!;
@@ -538,14 +561,18 @@ export class Hud {
       if (this.tooltip.innerHTML !== t) this.tooltip.innerHTML = t;
     }
 
-    this.els.clock.textContent = fmtTime(state.tick);
+    this.els.clock.textContent = state.tick ? Math.ceil(pulseIn / C.TICK_RATE) + 's' : 'Ready';
+    this.els.elapsed.textContent = fmtTime(state.tick);
+    this.els.tbPause.textContent = this.paused ? '▶' : '❚❚';
+    this.els.tbPause.setAttribute('aria-label', this.paused ? 'Resume' : 'Pause');
     const sd = state.tick >= C.OVERTIME_START;
     this.els.dial.classList.toggle('sudden', sd);
     if (sd) {
       this.els.clockSub.dataset.sd = `×${+overtimeMult(state.tick).toFixed(2)} dmg`;
     }
     this.els.mbTime.textContent = fmtTime(state.tick);
-    this.els.clockSub.textContent = state.tick === 0 ? 'Planning' : now < this.waveFlashUntil ? this.waveFlashText : sd ? this.els.clockSub.dataset.sd! : state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;
+    this.els.clockSub.textContent = this.paused ? 'Paused' : state.tick === 0 ? 'Planning' :
+      now < this.waveFlashUntil ? this.waveFlashText : sd ? this.els.clockSub.dataset.sd! : 'Next wave';
     this.els.lanes.style.display = state.tick < C.PREP_TICKS ? 'none' : '';
     this.updateLanes(state);
     const nexus = [0, 1].map((t) => state.entities.find((e) => e.structureType === 'nexus' && e.team === t)!);
@@ -578,7 +605,7 @@ export class Hud {
       tierBtn.classList.remove('ready');
     } else {
       const ready = p.gold >= tierUnlockCost(p);
-      const lbl = `Tier ${roman[p.tier]} <small>▲ ${roman[p.tier + 1]}: ${tierUnlockCost(p)}g (T)</small>`;
+      const lbl = `Tier ${roman[p.tier]}<small>Next ${tierUnlockCost(p)}g · T</small>`;
       if (this.els.tierLabel.innerHTML !== lbl) this.els.tierLabel.innerHTML = lbl;
       tierBtn.disabled = false;
       tierBtn.classList.toggle('ready', ready);
@@ -678,6 +705,8 @@ export class Hud {
       img.style.visibility = url ? 'visible' : 'hidden';
     }
     const pct = maxHp > 0 ? hp / maxHp : 0;
+    this.els.life.style.width = Math.min(100, Math.max(0, pct * 100)) + '%';
+    this.els.life.style.backgroundColor = pct > 0.6 ? '#76bf83' : pct > 0.3 ? '#e9bd69' : '#ed7065';
     this.els.pHp.textContent = alive ? `${Math.ceil(hp)} / ${Math.round(maxHp)}` : 'Fallen';
     this.els.pHp.style.color = pct > 0.6 ? '#3cff4f' : pct > 0.3 ? '#ffe23a' : '#ff3a2a';
     if (this.els.pSub.innerHTML !== sub) this.els.pSub.innerHTML = sub;
@@ -723,6 +752,8 @@ export class Hud {
     const unit = def.unit ? UNITS[def.unit] : null;
     const build = b.completed ? 1 : Math.max(0, Math.min(1, (state.tick - b.startTick) / Math.max(1, b.doneTick - b.startTick)));
     this.setPortrait(purchaseArtId(def), 1, 1, '');
+    this.els.life.style.width = (build * 100) + '%';
+    this.els.life.style.backgroundColor = b.paused ? '#e9bd69' : '#76bf83';
     this.els.pHp.textContent = b.completed ? (b.paused ? 'Holding' : 'Active') : `${Math.round(build * 100)}%`;
     this.els.pHp.style.color = b.paused ? '#ffe23a' : '#3cff4f';
     const pulseIn = nextPulseTick(state.tick) - state.tick;
@@ -744,13 +775,14 @@ export class Hud {
 
   private updateCard(state: MatchState, p: Player, champ: Entity): void {
     const b = p.buildings.find((x) => x.id === this.selectedBuilding);
+    this.root.classList.toggle('inspecting-building', !!b);
     if (b) this.cardBuilding(p, b);
-    else this.cardDefault(state, p, champ);
+    else this.cardDefault(state, p);
+    this.updateAbilities(state, p, champ);
   }
 
-  private cardDefault(state: MatchState, p: Player, champ: Entity): void {
-    const ch = champ.champ!;
-    const defs = factionBuildings(p.faction).sort((a, b) => a.hotkey.localeCompare(b.hotkey));
+  private cardDefault(state: MatchState, p: Player): void {
+    const defs = factionBuildings(p.faction);
     const ks = KEYSTONES[p.faction];
     defs.forEach((def, i) => {
       // Once the keystone structure stands, its slot becomes the keystone power.
@@ -780,7 +812,7 @@ export class Hud {
       this.setSlot(
         i,
         k,
-        `<img src="${iconUrl(purchaseArtId(def))}" alt=""><span class="hk">${def.hotkey}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? fmtTime(C.KEYSTONE_TIME) : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
+        `<img src="${iconUrl(purchaseArtId(def))}" alt=""><span class="hk">${def.hotkey.toUpperCase()}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? fmtTime(C.KEYSTONE_TIME) : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
         () => this.cb.selectBlueprint(def.id),
         () => buildingTooltip(def, this.player, state),
       );
@@ -792,6 +824,10 @@ export class Hud {
       btn.classList.toggle('active', this.activeBlueprint === def.id);
       btn.classList.toggle('nudge', this.nudgeBuild && (!err || err === 'invalid placement') && def.kind === 'production' && this.activeBlueprint === null && p.buildings.length * 4 < 36);
     });
+  }
+
+  private updateAbilities(state: MatchState, p: Player, champ: Entity): void {
+    const ch = champ.champ!;
     const abilities = CHAMPIONS[p.champion].abilities;
     abilities.forEach((a, j) => {
       const i = 8 + j;
@@ -819,6 +855,7 @@ export class Hud {
       btn.classList.toggle('dim', dead);
       btn.classList.toggle('ult', locked);
       btn.classList.toggle('cd', !locked && frac > 0);
+      if (this.abLabels[j].textContent !== a.name) this.abLabels[j].textContent = a.name;
     });
   }
 
@@ -827,7 +864,7 @@ export class Hud {
     const upErr = upgradeError(p, b);
     const refund = b.completed ? Math.floor(b.invested * C.SELL_REFUND) : b.invested;
     const prod = def.kind === 'production';
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 8; i++) {
       let k = `e${i}`;
       let html = '';
       let click: (() => void) | null = null;
@@ -851,12 +888,12 @@ export class Hud {
         html = `<span class="glyph">${b.paused ? '▶' : '❚❚'}</span><span class="hk">Z</span>`;
         click = () => this.cb.togglePause(b.id);
         tip = () => `<h4>${b.paused ? 'Resume' : 'Hold'} production <span class="hk">(Z)</span></h4>${b.paused ? 'Send troops again each wave.' : 'Stop sending troops (frees army space).'}`;
-      } else if (i === 10) {
+      } else if (i === 6) {
         k = `sell|${b.id}|${refund}|${b.completed}`;
         html = `${icon('sell', 'gi big')}<span class="hk">X</span><span class="cost plus">+${refund}</span>`;
         click = () => this.cb.sell(b.id);
         tip = () => `<h4>${b.completed ? 'Sell' : 'Cancel construction'} <span class="hk">(X)</span></h4>Refund <b class="goldtxt">${refund}</b> gold${b.completed ? ` (${Math.round(C.SELL_REFUND * 100)}%)` : ''}.`;
-      } else if (i === 11) {
+      } else if (i === 7) {
         k = 'back';
         html = `${icon('cancel', 'gi big')}<span class="hk">Esc</span>`;
         click = () => this.cb.deselect();
@@ -896,7 +933,7 @@ export class Hud {
       popup.innerHTML = `<h3>${icon('talent')} Choose a talent <span class="muted">(permanent)</span></h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
       opts.forEach((t, i) => {
-        const b = h('button', {}, `<div class="dhead"><b><span class="hk">${i + 1}</span> ${t.name}</b></div><span class="muted">${t.description}</span>`);
+        const b = h('button', {}, `<div class="dhead"><b><span class="hk">⇧${i + 1}</span> ${t.name}</b></div><span class="muted">${t.description}</span>`);
         b.onclick = () => this.cb.talent(i);
         row.appendChild(b);
       });
@@ -908,16 +945,16 @@ export class Hud {
       opts.forEach((d, i) => {
         const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : -1;
         const fit = d.building ? (own > 0 ? `<span class="goodtxt">You have ${own} ${BUILDINGS[d.building].name}${own > 1 ? 's' : ''}</span>` : `<span class="muted">For ${BUILDINGS[d.building].name} (Tier ${['', 'I', 'II', 'III'][BUILDINGS[d.building].tier]})</span>`) : '<span class="muted">Army-wide</span>';
-        const b = h('button', {}, `<div class="dhead"><b><span class="hk">${i + 1}</span> ${d.name}</b></div><span>${d.description}</span>${fit}`);
+        const b = h('button', {}, `<div class="dhead"><b><span class="hk">⇧${i + 1}</span> ${d.name}</b></div><span>${d.description}</span>${fit}`);
         b.onclick = () => this.cb.doctrine(i);
         row.appendChild(b);
       });
     } else {
       popup.innerHTML = `<h3>${artSmall('manifest_anchor', 'anchor')} Manifest Anchor captured: choose a blessing</h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
-      const a = h('button', {}, `<div class="dhead">${artSmall('blessing_fury', 'swords')}<b><span class="hk">1</span> Fury</b></div><span class="muted">+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for your whole army for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s</span>`);
+      const a = h('button', {}, `<div class="dhead">${artSmall('blessing_fury', 'swords')}<b><span class="hk">⇧1</span> Fury</b></div><span class="muted">+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for your whole army for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s</span>`);
       a.onclick = () => this.cb.anchorBuff('attack');
-      const m = h('button', {}, `<div class="dhead">${artSmall('blessing_warhorn', 'army')}<b><span class="hk">2</span> War-horn</b></div><span class="muted">Every troop structure sends one extra troop on the next wave</span>`);
+      const m = h('button', {}, `<div class="dhead">${artSmall('blessing_warhorn', 'army')}<b><span class="hk">⇧2</span> War-horn</b></div><span class="muted">Every troop structure sends one extra troop on the next wave</span>`);
       m.onclick = () => this.cb.anchorBuff('reinforce');
       row.append(a, m);
     }
@@ -933,7 +970,7 @@ export class Hud {
     const left = limit - (performance.now() - this.popupAt) / 1000;
     const el = this.els.popup.querySelector('.ptimer') as HTMLElement | null;
     if (el) {
-      const t = `Press ${key.startsWith('doctrine') ? '1, 2 or 3' : '1 or 2'} · picks <b>${key === 'anchor' ? 'Fury' : 'the first'}</b> in ${Math.max(0, Math.ceil(left))}s`;
+      const t = `Click or Shift+${key.startsWith('doctrine') ? '1/2/3' : '1/2'} · picks <b>${key === 'anchor' ? 'Fury' : 'the first'}</b> in ${Math.max(0, Math.ceil(left))}s`;
       if (el.innerHTML !== t) el.innerHTML = t;
     }
     if (left <= 0) {
@@ -995,7 +1032,7 @@ export function matchupLine(u: { damageType: keyof typeof C.DAMAGE_MULT; armor: 
 
 function buildingTooltip(def: BuildingDef, p: Player, state: MatchState): string {
   const short = p.gold < def.cost;
-  let s = `<h4>Build ${def.name} <span class="hk">(${def.hotkey})</span></h4><div class="tcost ${short ? 'short' : ''}">${icon('gold', 'gi gold')} ${def.cost}<span class="muted"> · ${def.kind === 'keystone' ? `Keystone · ${fmtTime(C.KEYSTONE_TIME)}, Tier III` : 'Tier ' + def.tier}</span></div>${def.description}`;
+  let s = `<h4>Build ${def.name} <span class="hk">(${def.hotkey.toUpperCase()})</span></h4><div class="tcost ${short ? 'short' : ''}">${icon('gold', 'gi gold')} ${def.cost}<span class="muted"> · ${def.kind === 'keystone' ? `Keystone · ${fmtTime(C.KEYSTONE_TIME)}, Tier III` : 'Tier ' + def.tier}</span></div>${def.description}`;
   if (def.unit) {
     const u = UNITS[def.unit];
     s += `\n\n<b>${u.name}</b> <span class="muted">(${u.role})</span>\n${icon('damage')} ${u.damage} ${DMG_NAME[u.damageType]} every ${u.interval}s · range ${u.range}\n${icon('armor')} ${u.hp} HP · ${ARMOR_NAME[u.armor]} armor · speed ${u.speed}\n${matchupLine(u)}\n<span class="muted">${u.description}</span>`;
@@ -1010,6 +1047,6 @@ function buildingTooltip(def: BuildingDef, p: Player, state: MatchState): string
   }
   const err = buildError(state, p, def.id, -1, -1);
   if (err && err !== 'invalid placement') s += `\n<span class="bad">${err[0].toUpperCase() + err.slice(1)}</span>`;
-  else s += `\n<span class="muted">Press ${def.hotkey} twice to quick-build in the next free slot.</span>`;
+  else s += `\n<span class="muted">Press ${def.hotkey.toUpperCase()} twice to quick-build in the next free slot.</span>`;
   return s;
 }

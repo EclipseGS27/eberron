@@ -31,7 +31,8 @@ const LIMITS: Record<string, { voices: number; gap: number }> = {
   spirit: { voices: 2, gap: 160 },
   lightning: { voices: 2, gap: 200 },
   arcane_hit: { voices: 2, gap: 120 },
-  hurt: { voices: 2, gap: 160 },
+  hurt: { voices: 1, gap: 400 },
+  raptor_die: { voices: 1, gap: 500 },
   bones: { voices: 2, gap: 140 },
   undead: { voices: 1, gap: 400 },
   raptor: { voices: 1, gap: 600 },
@@ -39,7 +40,7 @@ const LIMITS: Record<string, { voices: number; gap: number }> = {
   roar_big: { voices: 1, gap: 1500 },
   giant: { voices: 1, gap: 1500 },
   alarm: { voices: 1, gap: 8000 },
-  heal: { voices: 2, gap: 250 },
+  heal: { voices: 1, gap: 900 },
   shield: { voices: 2, gap: 250 },
   ui_hover: { voices: 1, gap: 60 },
 };

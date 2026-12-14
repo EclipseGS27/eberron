@@ -19,15 +19,9 @@ These are self-contained pieces of work for a coding agent with repository acces
 
 ---
 
-## 1. Painted icon integration (small, do first)
+## 1. Painted icon integration (dropped)
 
-Painted icons are being made from `docs/ICON_BRIEF.md` and will land in `assets/icons/painted/<id>.png`.
-
-- Load them with `import.meta.glob`, the same way `hud.ts` loads `assets/icons/*.png`.
-- Wherever the HUD shows an icon (command-card ability buttons, build buttons, the hero portrait, talent and doctrine choice popups, scoreboard doctrine badges, armory, anchor blessings and tooltips), use the painted icon if one exists for that id. Otherwise fall back to the current silhouette (`icons.ts`) or model render (`assets/icons/`).
-- Give doctrines and talents their own icon ids (see the brief) instead of reusing unit pictures.
-- Full-bleed painted icons need different CSS from the inset silhouettes: no inset, `object-fit: cover`, and the existing gold frame on top.
-- **Done when:** with an empty `painted/` folder nothing changes; with any subset present, those buttons switch over; and it is verified with a Playwright screenshot.
+Replaced by the emblem and portrait icons described in the README ("Interface and sound").
 
 ## 2. Settings menu (medium)
 

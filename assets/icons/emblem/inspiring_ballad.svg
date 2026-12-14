@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+<defs>
+<radialGradient id="f" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#24774a"/><stop offset="1" stop-color="#04170c"/></radialGradient>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#d4ffe2"/><stop offset="1" stop-color="#86ffb2"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0a4"/><stop offset="0.5" stop-color="#2a2622"/><stop offset="1" stop-color="#8fd0a4" stop-opacity="0.6"/></linearGradient>
+<filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/><feFlood flood-color="#86ffb2" flood-opacity="0.6"/><feComposite in2="b" operator="in" result="glow"/><feOffset in="SourceAlpha" dy="6" result="o"/><feGaussianBlur in="o" stdDeviation="5" result="ob"/><feFlood flood-color="#000" flood-opacity="0.75"/><feComposite in2="ob" operator="in" result="shadow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="128" height="128" fill="#04170c"/>
+<rect x="3" y="3" width="122" height="122" rx="3" fill="url(#f)"/>
+<g opacity="0.10" stroke="#fff" stroke-width="1" fill="none"><circle cx="64" cy="64" r="54"/><circle cx="64" cy="64" r="44"/></g>
+<rect x="3" y="3" width="122" height="122" rx="3" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="10"/>
+<g transform="translate(17 15) scale(0.1836)" filter="url(#d)"><path fill="url(#g)" d="M98.05 18.54c-11.46-.08-23.59 1.28-36.08 3.99L130.1 261.1c-14.2-5.1-31.18-6.2-48.09-3.2c-39.17 6.9-67.15 33.8-62.52 59.8c4.64 26.1 40.14 41.7 79.33 34.7c39.08-6.9 67.08-33.7 62.38-59.8c-22.1-80.8-44.4-163-66.39-244.21c50.69 3.59 72.59 31.58 90.59 60.31c-.5-62.33-37.7-89.81-87.35-90.16m310.65 30.7c-13.9.1-28.8 2.59-44.1 7.22l87.1 232.44c-14.6-3.9-31.6-3.7-48.3.7c-38.4 10-64.2 39-57.5 64.6c6.7 25.7 43.4 38.3 81.8 28.2c38.5-10 64.2-39 57.5-64.6c-28.6-78.8-57.3-158.9-85.8-238.2c50.8-.5 74.9 25.7 95.2 52.9c-5.2-58.55-40.4-83.61-85.9-83.26M258.4 163.5l1.8 248.1c-12.3-8.6-28.4-14.3-45.6-15.9c-39.4-3.8-73.7 14.5-76.2 41c-2.5 26.3 27.7 50.8 67.1 54.5c39.7 3.9 73.7-14.5 76.3-40.9c.2-83.8.8-168.9 1.3-253.1c47.9 17 61.6 49.8 71.2 82.4c19.9-74.1-27.9-112.3-95.9-116.1"/></g>
+<rect x="3.5" y="3.5" width="121" height="121" rx="3" fill="none" stroke="url(#r)" stroke-width="2"/>
+<path d="M8 5.5 H120" stroke="#fff" stroke-opacity="0.22" stroke-width="1"/>
+</svg>

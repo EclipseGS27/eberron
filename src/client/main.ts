@@ -7,6 +7,7 @@ import * as C from '../sim/constants';
 import { audio, type AudioSettings } from './audio';
 import { Game, type MatchSummary } from './game';
 import { fmtTime, iconUrl } from './hud';
+
 import { AssetLibrary } from './render/assets';
 import { World } from './render/world';
 
@@ -44,23 +45,23 @@ let game: Game | null = null;
 
 const HELP = `
   <b>Goal</b>: destroy the enemy Nexus. Break an outer gate, then the inner gate, to expose it.<br>
-  <b>Build</b>: 1–8 or click a structure on the command card, then click anywhere on your base plaza (not right next to the Nexus). Structures in the northern half of your base feed the north lane, those in the southern half the south lane; change a structure's lane any time with L. Hold Shift to place several. Press the hotkey twice to quick-build near the front of your base in the selected lane. Click North or South above the command card to choose it. The clock starts on your first order. The first wave marches faster for eight seconds. Tab toggles the scoreboard.<br>
+  <b>Build</b>: 5–0 for troops, C for income, G for the keystone, or click a structure on the command card, then click anywhere on your base plaza (not right next to the Nexus). Structures in the northern half of your base feed the north lane, those in the southern half the south lane; change a structure's lane any time with L. Hold Shift to place several. Press the hotkey twice to quick-build near the front of your base in the selected lane. Click North or South above the command card to choose it. The clock starts on your first order. The first wave marches faster for eight seconds. Tab toggles the scoreboard.<br>
   <b>Waves</b>: every ${C.PULSE_TICKS / C.TICK_RATE}s each production structure sends its troops. The ring around the clock fills up to the next wave.<br>
   <b>Structures</b>: click one of yours: U upgrade · L switch lane · Z hold production · X sell · Esc back.<br>
-  <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, S stop. Abilities Q W E R; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
+  <b>Champion</b>: right-click to move or attack, Shift+right-click to queue moves, H stop. Abilities 1 2 3 4; targeted skills: press the key, then left-click (right-click cancels). Press an ally skill twice to cast it on yourself.<br>
   <b>Objectives panel</b> (top left, O to fold it): your next tier, the Manifest Anchor, the enemy gates and the next match milestone. Hover a row for the full rules.<br>
   <b>Tiers</b>: T buys the next tier (Tier II ${C.TIER2_COST} gold, Tier III ${C.TIER3_COST}) whenever you can afford it: new structures, stronger troops and a bigger retinue. Teching early means fewer structures now. Keystone structures from ${fmtTime(C.KEYSTONE_TIME)}; once built, G activates its power.<br>
   <b>Retinue</b>: your champion is escorted by faction troops that follow it and join its fights: a bodyguard from the start, a support troop from Tier II (it heals or shields), both promoted at Tier III. They cost no population and return at your shrine ${C.RETINUE_RESPAWN / C.TICK_RATE}s after falling.<br>
-  <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: hover the icons.<br>
-  <b>Armory</b>: A researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), D researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your army is near the population cap.<br>
+  <b>Doctrines</b>: at ${C.DOCTRINE_TIMES.map(fmtTime).join(', ')} choose one of three faction doctrines (click, or Shift+1 / 2 / 3). Each gives one troop type a new ability (Legionaries that rise again, stunning Colossi, Raptors that pounce, Storm Riders whose lightning jumps further…) or opens an economy or keystone plan. Build around them. The scoreboard shows both sides' doctrines: press Tab to see them.<br>
+  <b>Armory</b>: F researches Weapons (+${Math.round(C.ARMORY_DAMAGE * 100)}% troop damage per level), V researches Armor (+${Math.round(C.ARMORY_HP * 100)}% troop HP). Three levels each (${C.ARMORY_COST.join(' / ')} gold), level n needs Tier n. Spend spare gold here once your army is near the population cap.<br>
   <b>Anchors</b>: from ${fmtTime(C.ANCHOR_FIRST)} a Manifest Anchor appears mid-map. Stand in it for 4s with no enemy champion nearby for ${C.ANCHOR_GOLD} gold and a blessing: Fury (+${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s) or War-horn (one extra troop per structure next wave).<br>
   <b>Manifest Zones</b> (optional rule, ticked on the main menu): every ${C.ZONE_INTERVAL / C.TICK_RATE / 60} minutes from ${fmtTime(C.ZONE_FIRST)} a plane opens a zone mid-field for ${C.ZONE_DURATION / C.TICK_RATE}s (${C.ZONE_WARNING / C.TICK_RATE}s warning). Its rules apply to both armies inside it, never to structures, and it surges for the last ${C.ZONE_SURGE / C.TICK_RATE}s: ${Object.values(PLANES).map((d) => `<i>${d.plane}</i> (${d.effect})`).join(', ')}.<br>
   <b>Gates &amp; Nexus</b>: each gate you break knocks ${Math.round(C.NEXUS_CHIP_GATE * 100)}% off the enemy Nexus, each tower ${Math.round(C.NEXUS_CHIP_TOWER * 100)}%.<br>
   <b>Pace</b>: matches last 10–15 minutes. Sudden death starts at ${fmtTime(C.OVERTIME_START)} (structures take more damage every minute); at ${fmtTime(C.MATCH_CAP_TICKS)} the side with more Nexus health wins.<br>
   <b>Inspect</b>: left-click any unit or structure to see its stats in the console.<br>
   <b>Counters</b> (damage dealt, %):<table class="dmgtab"><tr><th></th><th>Light</th><th>Heavy</th><th>Buildings</th><th>Champion</th></tr>${(['kinetic', 'arcane', 'siege'] as const).map((d) => `<tr><td>${{ kinetic: 'Normal', arcane: 'Magic', siege: 'Siege' }[d]}</td>${(['light', 'heavy', 'structure', 'hero'] as const).map((a) => `<td class="${C.DAMAGE_MULT[d][a] >= 1.1 ? 'hi' : C.DAMAGE_MULT[d][a] <= 0.85 ? 'lo' : ''}">${Math.round(C.DAMAGE_MULT[d][a] * 100)}</td>`).join('')}</tr>`).join('')}</table>Troop tooltips show each unit's matchups, including bonuses like the Clanspear's +30% against heavy armor.<br>
-  <b>Camera</b>: arrows or screen edges to pan (speed and edge scrolling in Options), hold the middle mouse button and drag to grab the map, wheel to zoom toward the cursor, tap Space to centre on your champion or hold it to follow them, Y to lock the camera to your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
-  <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left). Talent and blessing choices: 1 / 2.`;
+  <b>Camera</b>: WASD, arrows or screen edges to pan (speed and edge scrolling in Options), hold the middle mouse button and drag to grab the map, wheel to zoom toward the cursor, tap Space to centre on your champion or hold it to follow them, Y to lock the camera to your champion, F1 base, F2 last damaged structure, click the minimap (right-click there moves your champion).<br>
+  <b>Game</b>: P pause · F10 menu · Esc cancel / deselect · F9 help · 1×/2× speed (top left). Talent and blessing choices: click, or Shift+1 / 2 / 3.`;
 
 const TIPS = [
   'Income structures pay for themselves in under two and a half minutes. Build one early.',
@@ -261,7 +262,7 @@ function bindOptions(root: HTMLElement): void {
 const CREDITS = `<div class="credits">
   <b>Sound effects</b> (CC0 unless noted), from OpenGameArt.org: Kenney (RPG Audio, Interface Sounds, Music Jingles) · rubberduck (80 CC0 creature SFX, 80 CC0 RPG SFX, 100 CC0 SFX) · untamedpixels (150 combat sound effects) · artisticdude (RPG Sound Pack, Swishes) · StarNinjas (sword sounds) · Vehicle (Fantasy weapons &amp; apparel, tinysized SFX) · remaxim (melee sounds) · JaggedStone (magic spell SFX) · Joth, pauliuw (explosions) · StumpyStrust (horn) · Spring Spring (fanfares).<br>
   <b>Music</b>: RandomMind, "Medieval: Exploration" (CC0) · cynicmusic, "Battle Theme A" (CC0) · Alexandr Zhelanov, "Fantasy Armies" (CC-BY 3.0) · Umplix, "Call to War" (CC0) · DST, "GrassLands Theme" (CC0).<br>
-  <b>Painted icons and interface art</b>: made for this project (assets/icons/painted, assets/ui). <b>Glyphs</b>: game-icons.net by Lorc and Delapouite (CC BY 3.0). <b>Font</b>: Cinzel by Natanael Gama (SIL OFL).<br>
+  <b>Icons</b>: glyphs from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0), composed for this project; troop and structure portraits are rendered from the game's models. <b>Font</b>: Cinzel by Natanael Gama (SIL OFL).<br>
   Full list: assets/audio/CREDITS.md.</div>`;
 
 /** Lobby dialogs (options / help) shown over the main menu. */

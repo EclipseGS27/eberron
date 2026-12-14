@@ -111,7 +111,7 @@ function rippleTexture(scene: Scene, name: string, streaks: boolean): DynamicTex
   return t;
 }
 
-function dotTexture(scene: Scene): DynamicTexture {
+export function dotTexture(scene: Scene): DynamicTexture {
   const t = new DynamicTexture('mist', { width: 64, height: 64 }, scene, false);
   const g = t.getContext() as CanvasRenderingContext2D;
   const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);

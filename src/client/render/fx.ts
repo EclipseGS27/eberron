@@ -1,5 +1,6 @@
 // Transient visual effects driven by sim events, plus projectile rendering.
-import { Color3, Mesh, MeshBuilder, StandardMaterial, Vector3, type Scene } from '@babylonjs/core';
+import { Color3, Color4, Mesh, MeshBuilder, ParticleSystem, StandardMaterial, Vector3, type Scene, type Texture } from '@babylonjs/core';
+import { dotTexture } from './battlefield';
 import type { GameEvent, MatchState } from '../../sim/types';
 import type { EntityView } from './entities';
 import { toWorld } from './world';
@@ -36,13 +37,74 @@ const IMPACT_COLORS: Record<string, string> = {
   refrain_echo: '#ffd86b',
 };
 
+interface BurstLook {
+  c1: Color4;
+  c2: Color4;
+  dead: Color4;
+  size: [number, number];
+  life: [number, number];
+  power: [number, number];
+  up: [number, number];
+  gravity: number;
+  box: number;
+  additive: boolean;
+}
+
+const BURST: Record<'spark' | 'dust' | 'arcane' | 'heal' | 'blood', BurstLook> = {
+  spark: { c1: new Color4(1, 0.85, 0.45, 1), c2: new Color4(1, 0.6, 0.2, 1), dead: new Color4(1, 0.3, 0, 0), size: [0.1, 0.22], life: [0.15, 0.35], power: [3, 6], up: [0.6, 2.2], gravity: -14, box: 0.15, additive: true },
+  blood: { c1: new Color4(0.75, 0.12, 0.08, 1), c2: new Color4(0.5, 0.06, 0.04, 1), dead: new Color4(0.3, 0.02, 0.02, 0), size: [0.12, 0.26], life: [0.2, 0.4], power: [2, 4], up: [0.4, 1.6], gravity: -12, box: 0.15, additive: false },
+  arcane: { c1: new Color4(0.55, 0.9, 1, 1), c2: new Color4(0.7, 0.55, 1, 1), dead: new Color4(0.4, 0.3, 1, 0), size: [0.15, 0.35], life: [0.3, 0.6], power: [1.2, 3], up: [0.8, 2.4], gravity: -1, box: 0.3, additive: true },
+  heal: { c1: new Color4(0.6, 1, 0.6, 1), c2: new Color4(0.9, 1, 0.6, 1), dead: new Color4(0.3, 1, 0.3, 0), size: [0.15, 0.3], life: [0.5, 0.9], power: [0.5, 1.2], up: [1.5, 3], gravity: 0.5, box: 0.4, additive: true },
+  dust: { c1: new Color4(0.62, 0.56, 0.47, 0.7), c2: new Color4(0.45, 0.41, 0.36, 0.55), dead: new Color4(0.4, 0.37, 0.33, 0), size: [0.5, 1.3], life: [0.5, 1.1], power: [1, 2.6], up: [0.2, 1.2], gravity: -0.6, box: 0.5, additive: false },
+};
+
 export class FxView {
   private fx: Fx[] = [];
   private projectiles = new Map<number, Mesh>();
   private materials = new Map<string, StandardMaterial>();
   private projBase = new Map<string, Mesh>();
 
-  constructor(private scene: Scene, private entities: EntityView) {}
+  /** Round-robin pool of one-shot particle emitters for hit sparks, death dust and spawn glints. */
+  private bursts: ParticleSystem[] = [];
+  private burstIdx = 0;
+  private dot: Texture;
+
+  constructor(private scene: Scene, private entities: EntityView) {
+    this.dot = dotTexture(scene);
+    for (let i = 0; i < 14; i++) {
+      const ps = new ParticleSystem(`burst${i}`, 60, scene);
+      ps.particleTexture = this.dot;
+      ps.emitter = new Vector3(0, -50, 0);
+      ps.emitRate = 0;
+      ps.manualEmitCount = 0;
+      ps.isLocal = false;
+      ps.start();
+      this.bursts.push(ps);
+    }
+  }
+
+  /** One burst of n particles at a world point. */
+  private burst(x: number, y: number, z: number, n: number, kind: 'spark' | 'dust' | 'arcane' | 'heal' | 'blood'): void {
+    const ps = this.bursts[this.burstIdx++ % this.bursts.length];
+    (ps.emitter as Vector3).set(x, y, z);
+    const look = BURST[kind];
+    ps.color1 = look.c1;
+    ps.color2 = look.c2;
+    ps.colorDead = look.dead;
+    ps.minSize = look.size[0];
+    ps.maxSize = look.size[1];
+    ps.minLifeTime = look.life[0];
+    ps.maxLifeTime = look.life[1];
+    ps.minEmitPower = look.power[0];
+    ps.maxEmitPower = look.power[1];
+    ps.direction1.set(-1, look.up[0], -1);
+    ps.direction2.set(1, look.up[1], 1);
+    ps.gravity.set(0, look.gravity, 0);
+    ps.minEmitBox.set(-look.box, 0, -look.box);
+    ps.maxEmitBox.set(look.box, look.box * 0.6, look.box);
+    ps.blendMode = look.additive ? ParticleSystem.BLENDMODE_ADD : ParticleSystem.BLENDMODE_STANDARD;
+    ps.manualEmitCount = n;
+  }
 
   private mat(color: string, alpha = 1): StandardMaterial {
     const key = color + alpha;
@@ -220,8 +282,25 @@ export class FxView {
         });
         break;
       }
+      case 'hit': {
+        const t = state.entityById.get(ev.id);
+        const p = this.entities.positionOf(ev.id);
+        if (!t || !p || ev.amount <= 0) break;
+        const big = ev.amount >= 60;
+        if (t.kind === 'structure') this.burst(p.x, Math.min(3, p.h * 0.4), p.z, big ? 10 : 5, 'dust');
+        else this.burst(p.x, p.h * 0.55, p.z, big ? 9 : 4, ev.ability ? 'arcane' : t.construct ? 'spark' : 'blood');
+        break;
+      }
+      case 'spawn': {
+        const e = state.entityById.get(ev.id);
+        if (!e) break;
+        const p = toWorld(e.x, e.y);
+        this.burst(p.x, 0.2, p.z, 8, 'arcane');
+        break;
+      }
       case 'death': {
         const p = toWorld(ev.x, ev.y);
+        this.burst(p.x, 0.3, p.z, ev.kind === 'structure' ? 50 : 16, 'dust');
         this.ring(p.x, p.z, ev.kind === 'structure' ? 6 : 1.2, ev.kind === 'structure' ? '#ffb15a' : '#c8c0b0', ev.kind === 'structure' ? 1.2 : 0.5);
         break;
       }

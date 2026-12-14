@@ -1,6 +1,6 @@
 // GLB loading. Each model loads once into an AssetContainer and is instantiated per entity with its own
 // animation groups. Models without art fall back to procedural placeholder silhouettes (see placeholders.ts).
-import { Color3, LoadAssetContainerAsync, StandardMaterial, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
+import { Color3, LoadAssetContainerAsync, Mesh, StandardMaterial, TransformNode, Vector3, VertexBuffer, type AnimationGroup, type AssetContainer, type Scene } from '@babylonjs/core';
 import '@babylonjs/loaders/glTF';
 import clipSidecar from '../../../assets/animation/clips.json';
 
@@ -53,6 +53,8 @@ export interface ModelInstance {
   play(name: string, loop?: boolean, speed?: number, fromFrame?: number): boolean;
   /** True while a one-shot started by play() has not reached its last frame. */
   busy(): boolean;
+  /** Meshes that can take a hit-flash overlay (instanced meshes can't). */
+  flashMeshes: Mesh[];
 }
 
 export class AssetLibrary {
@@ -121,11 +123,17 @@ export class AssetLibrary {
   instantiate(name: string, size: number, byWidth = false): ModelInstance | null {
     const info = this.models.get(name);
     if (!info) return null;
+    return this.instantiateScaled(name, size / Math.max(0.001, byWidth ? info.width : info.height));
+  }
+
+  /** Instantiate a model at `scale` world units per model unit (keeps the authored relative sizes). */
+  instantiateScaled(name: string, scale: number): ModelInstance | null {
+    const info = this.models.get(name);
+    if (!info) return null;
     const inst = info.container.instantiateModelsToScene((n) => n, false);
     const gltfRoot = inst.rootNodes[0] as TransformNode;
     const holder = new TransformNode(`${name}_holder`, this.scene);
     gltfRoot.parent = holder;
-    const scale = size / Math.max(0.001, byWidth ? info.width : info.height);
     gltfRoot.scaling.scaleInPlace(scale);
     gltfRoot.position = new Vector3(0, -info.minY * scale, 0);
     for (const m of gltfRoot.getChildMeshes()) {
@@ -135,8 +143,12 @@ export class AssetLibrary {
     const anims = new Map<string, AnimationGroup>();
     for (const g of inst.animationGroups) {
       g.stop();
+      // Cross-fade between clips instead of snapping from one pose to the next.
+      g.enableBlending = true;
+      g.blendingSpeed = 0.12;
       anims.set(g.name.replace(/^Clone of /, ''), g);
     }
+    const flashMeshes = gltfRoot.getChildMeshes().filter((m): m is Mesh => m instanceof Mesh);
     const clips = SIDECAR[name]?.clips ?? {};
     let busyUntil = 0;
     let looping = false;
@@ -150,6 +162,7 @@ export class AssetLibrary {
         inst.skeletons.forEach((s) => s.dispose());
         holder.dispose(false, false);
       },
+      flashMeshes,
       has: (anim) => anims.has(anim),
       info: (anim) => clips[anim],
       duration(anim) {

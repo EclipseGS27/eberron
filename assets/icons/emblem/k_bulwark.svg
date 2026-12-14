@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+<defs>
+<radialGradient id="f" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#1f5c8f"/><stop offset="1" stop-color="#050f1f"/></radialGradient>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#cfe9ff"/><stop offset="1" stop-color="#7cc8ff"/></linearGradient>
+<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb8d8"/><stop offset="0.5" stop-color="#2a2622"/><stop offset="1" stop-color="#8fb8d8" stop-opacity="0.6"/></linearGradient>
+<filter id="d" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="10" result="b"/><feFlood flood-color="#7cc8ff" flood-opacity="0.6"/><feComposite in2="b" operator="in" result="glow"/><feOffset in="SourceAlpha" dy="6" result="o"/><feGaussianBlur in="o" stdDeviation="5" result="ob"/><feFlood flood-color="#000" flood-opacity="0.75"/><feComposite in2="ob" operator="in" result="shadow"/><feMerge><feMergeNode in="glow"/><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="128" height="128" fill="#050f1f"/>
+<rect x="3" y="3" width="122" height="122" rx="3" fill="url(#f)"/>
+<g opacity="0.10" stroke="#fff" stroke-width="1" fill="none"><circle cx="64" cy="64" r="54"/><circle cx="64" cy="64" r="44"/></g>
+<rect x="3" y="3" width="122" height="122" rx="3" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="10"/>
+<g transform="translate(17 15) scale(0.1836)" filter="url(#d)"><path fill="url(#g)" d="m256 21.938l-4.025 2.01c-96 48-93.455 47.175-189.455 63.175l-8.592 1.432l1.15 8.634c16.125 120.934 48.338 217.868 85.022 285.12c18.34 33.627 37.776 59.85 57.263 78.022C216.85 478.502 236.625 489 256 489s39.15-10.497 58.637-28.668s38.922-44.395 57.263-78.02c36.684-67.254 68.897-164.188 85.022-285.123l1.15-8.635l-8.592-1.432c-96-16-93.455-15.174-189.455-63.174zM224 64c16 0 16 0 32 16c16-16 16-16 32-16c-16 16-16 16-16 32l2.666 48h109.158S400 144 416 128c0 16 0 16-16 32c16 16 16 16 16 32c-16-16-32.176-16-32.176-16h-107.38L288 384s0 32 16 64c-16 0-48 0-48-16c0 16-32 16-48 16c16-32 16-64 16-64l11.555-208H128.13S112 176 96 192c0-16 0-16 16-32c-16-16-16-16-16-32c16 16 32.13 16 32.13 16h109.204L240 96c0-16 0-16-16-32"/></g>
+<rect x="3.5" y="3.5" width="121" height="121" rx="3" fill="none" stroke="url(#r)" stroke-width="2"/>
+<path d="M8 5.5 H120" stroke="#fff" stroke-opacity="0.22" stroke-width="1"/>
+</svg>
