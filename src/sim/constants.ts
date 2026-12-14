@@ -18,7 +18,6 @@ export const OVERTIME_MAX = 1; // capped at ×2
 export const STARTING_GOLD = 600;
 export const BASE_INCOME = 6.5; // gold/sec
 export const INCOME_BUILDING_BONUS = 1.5;
-export const MAX_INCOME_BUILDINGS = 3;
 // Tiers are bought, not timed: going up early means fewer structures now (Castle Fight's tech-vs-army choice).
 // Opening gold is 600, so a Tier II rush skips the first waves; most players buy it at 1:15–2:00.
 export const TIER2_COST = 450;

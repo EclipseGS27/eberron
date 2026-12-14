@@ -45,7 +45,7 @@ add({ id: 't_pounce', faction: 'talenta', tier: 0, name: 'Pounce', building: 'ra
 add({ id: 't_spearwall', faction: 'talenta', tier: 0, name: 'Spear Wall', building: 'hunter_camp', icon: 'clanspear',
   description: 'Clanspear hits on heavy-armored enemies deal +30% damage and slow them by 45% for 2s.' });
 add({ id: 't_caravans', faction: 'talenta', tier: 0, name: 'Trade Caravans', icon: 'trade_encampment',
-  description: 'Income structures pay +0.75 gold/s more each, and you may build one extra.' });
+  description: 'Income structures pay +0.75 gold/s more each.' });
 
 add({ id: 't_stampede', faction: 'talenta', tier: 1, name: 'Stampede', building: 'beast_enclosure', icon: 'horncrest_charger',
   description: 'A Horncrest Charger\'s charge also stuns its target for 1s.' });

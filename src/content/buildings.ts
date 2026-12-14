@@ -35,7 +35,7 @@ add({ id: 'obsidian_foundry', name: 'Obsidian Foundry', faction: 'karrnath', kin
 add({ id: 'relay_lab', name: 'Relay Lab', faction: 'karrnath', kind: 'production', tier: 2, cost: 320, unit: 'harmony_technician', model: 'ledger_annex', size: 2, hotkey: '8', description: '1 Harmony Technician per wave.' });
 add({ id: 'siege_laboratory', name: 'Siege Laboratory', faction: 'karrnath', kind: 'production', tier: 3, cost: 460, unit: 'obsidian_artillery', model: 'siege_laboratory', size: 2, hotkey: '9', description: '1 Obsidian Artillery per wave.' });
 add({ id: 'prototype_vault', name: 'Prototype Vault', faction: 'karrnath', kind: 'production', tier: 3, cost: 520, unit: 'rhodar_colossus', model: 'prototype_vault', size: 2, hotkey: '0', description: '1 Rhodar-pattern Colossus per wave.' });
-add({ id: 'ashen_refinery', name: 'Ashen Refinery', faction: 'karrnath', kind: 'income', tier: 1, cost: 220, model: 'ashen_refinery', size: 2, hotkey: 'c', description: '+1.5 gold/sec (max 3).' });
+add({ id: 'ashen_refinery', name: 'Ashen Refinery', faction: 'karrnath', kind: 'income', tier: 1, cost: 220, model: 'ashen_refinery', size: 2, hotkey: 'c', description: '+1.5 gold/sec. Build as many as you like.' });
 add({ id: 'nexus_core', name: 'Nexus Core', faction: 'karrnath', kind: 'keystone', tier: 3, cost: 900, model: 'nexus_core', size: 2, hotkey: 'g', description: 'Keystone. Unlocks Overclock.' });
 
 // Talenta
@@ -45,7 +45,7 @@ add({ id: 'beast_enclosure', name: 'Beast Enclosure', faction: 'talenta', kind: 
 add({ id: 'spirit_lodge', name: 'Spirit Lodge', faction: 'talenta', kind: 'production', tier: 2, cost: 320, unit: 'tribal_mender', model: 'spirit_lodge', size: 2, hotkey: '8', description: '1 Tribal Mender per wave.' });
 add({ id: 'thunder_roost', name: 'Thunder Roost', faction: 'talenta', kind: 'production', tier: 3, cost: 460, unit: 'storm_rider', model: 'thunder_roost', size: 2, hotkey: '9', description: '1 Storm Rider per wave.' });
 add({ id: 'great_beast_reserve', name: 'Great Beast Reserve', faction: 'talenta', kind: 'production', tier: 3, cost: 520, unit: 'tyrant_beast', model: 'great_beast_reserve', size: 2, hotkey: '0', description: '1 Tyrant Beast per wave.' });
-add({ id: 'trade_encampment', name: 'Trade Encampment', faction: 'talenta', kind: 'income', tier: 1, cost: 220, model: 'trade_encampment', size: 2, hotkey: 'c', description: '+1.5 gold/sec (max 3).' });
+add({ id: 'trade_encampment', name: 'Trade Encampment', faction: 'talenta', kind: 'income', tier: 1, cost: 220, model: 'trade_encampment', size: 2, hotkey: 'c', description: '+1.5 gold/sec. Build as many as you like.' });
 add({ id: 'worm_shrine', name: 'Worm Shrine', faction: 'talenta', kind: 'keystone', tier: 3, cost: 900, model: 'worm_shrine', size: 2, hotkey: 'g', description: 'Keystone. Unlocks Sandworm Emergence.' });
 
 export const KEYSTONES: Record<FactionId, KeystoneDef> = {

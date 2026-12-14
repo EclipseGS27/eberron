@@ -125,7 +125,8 @@ function buildableAt(x: number, y: number): boolean {
   const qy = Math.abs(y - PLAZA.cy) - PLAZA.hh + PLAZA.r;
   const sd = D.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - PLAZA.r;
   if (sd > -0.9) return false;
-  if (D.hypot(x - NEXUS_POS[0].x, y - NEXUS_POS[0].y) < 4.8) return false;
+  // only the Nexus's own footprint (radius 3) and a thin walkway around it are kept clear
+  if (D.hypot(x - NEXUS_POS[0].x, y - NEXUS_POS[0].y) < 3.7) return false;
   if (D.hypot(x - 10, y - 24) < 2.4) return false; // champion spawn (CHAMPION_SPAWN[0])
   return true;
 }
