@@ -1,3 +1,4 @@
+import { withLandmarks } from './landmarks';
 import { propUV } from './propUV';
 import timberUrl from '../../../assets/env/timber.webp?url';
 // The Fractured Crossing battlefield (Batch C05): textured terrain, Blender-built props placed with thin instances,
@@ -40,7 +41,8 @@ interface Layout {
   ext: [number, number, number, number];
   props: Record<string, [number, number, number, number, number, number, number][]>;
 }
-const layout = layoutJson as unknown as Layout;
+const baseLayout = layoutJson as unknown as Layout;
+const layout = { ...baseLayout, props: withLandmarks(baseLayout.props) };
 
 /** URL of the painted ground texture and the sim rectangle it covers (the minimap uses it as its background). */
 export const GROUND_TEXTURE = { url: coreTexUrl, rect: layout.core };
@@ -133,7 +135,7 @@ export class Battlefield {
   private masonry?: Texture;
   private timber?: Texture;
   private waterMats: { mat: StandardMaterial; du: number; dv: number }[] = [];
-  private glowMats: { mat: StandardMaterial; base: number; phase: number }[] = [];
+  private fires: { mat: StandardMaterial; phase: number }[] = [];
   private t = 0;
   glow: GlowLayer | null = null;
 
@@ -264,7 +266,9 @@ export class Battlefield {
       if (glowing) {
         mat.disableLighting = true;
         mat.emissiveColor = Color3.Black();
-        this.glowMats.push({ mat, base: 1, phase: Math.random() * 6 });
+        if (name === 'kbrazier' || name === 'tfire') {
+          this.fires.push({ mat, phase: name === 'tfire' ? 1.7 : 0 });
+        }
         const gc = GLOW[name] ?? Color3.White();
         this.glow?.addIncludedOnlyMesh(m);
         (m as Mesh & { _glowColor?: Color3 })._glowColor = gc;
@@ -347,6 +351,11 @@ export class Battlefield {
       const tex = w.mat.diffuseTexture as Texture;
       tex.uOffset = (tex.uOffset + w.du * dt) % 1;
       tex.vOffset = (tex.vOffset + w.dv * dt) % 1;
+    }
+    for (const { mat, phase } of this.fires) {
+      const t = this.t + phase;
+      const heat = .87 + .09 * Math.sin(9 * t) + .04 * Math.sin(17 * t);
+      mat.emissiveColor.set(1.4 * heat, .96 * heat, .4 * heat);
     }
     if (this.glow) this.glow.intensity = 0.65 + 0.12 * Math.sin(this.t * 1.7);
   }
