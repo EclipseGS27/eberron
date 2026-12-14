@@ -5,8 +5,9 @@ import type { Link } from './link';
 import { Lockstep } from './lockstep';
 import type { NetMsg } from './protocol';
 
-/** Input delay in ticks (50 ms each). */
-export const INPUT_DELAY = 3;
+/** Input delay in ticks (50 ms each). 4 = 200 ms: room for an ordinary internet round trip plus jitter, so neither side stalls
+ * (playtest: 150 ms made matches between distant players stutter). */
+export const INPUT_DELAY = 4;
 /** Compare state digests every this many ticks. */
 const HASH_EVERY = 40;
 

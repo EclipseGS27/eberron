@@ -162,6 +162,16 @@ export function placeholderBuilding(scene: Scene, id: string, faction: FactionId
       parts.push(box(scene, 1.0, 0.7, 1.0, 0.25, pal.trim));
       return finish(scene, id, parts);
     }
+    case 'legion_barracks': {
+      // Stone bunkhouse with a pitched slate roof and a standard by the door.
+      const roof = cyl(scene, 0, 1.35, 2.5, 1.45, '#3a3d44', 0, 0, 3);
+      roof.rotation.z = Math.PI / 2; // a triangular prism lying along the ridge
+      roof.scaling.x = 0.6;
+      roof.position.y = 1.75;
+      return finish(scene, id, [base(), box(scene, 2.3, 1.2, 1.7, 0.25, pal.base), roof, cyl(scene, 0.05, 0.05, 2.4, 0.25, '#2b2b2b', 1.2, -0.95), box(scene, 0.04, 0.7, 0.5, 1.8, pal.accent, 1.2, -0.7)]);
+    }
+    case 'clan_longhouse':
+      return finish(scene, id, [base(), cyl(scene, 2.3, 2.5, 0.9, 0.25, '#7a4a28', 0, 0, 10), cyl(scene, 0, 2.5, 1.3, 1.15, '#d8b27a', 0, 0, 10), cyl(scene, 0.12, 0.12, 0.5, 2.3, '#5b3a1e')]);
     case 'nexus_core':
     case 'worm_shrine':
       return finish(scene, id, [base(), cyl(scene, 1.6, 2.2, 0.6, 0.25, pal.trim, 0, 0, 6), cyl(scene, 0.3, 0.9, 2.4, 0.85, pal.base, 0, 0, 4), crystal(scene, 0.55, 3.8, pal.glow)]);

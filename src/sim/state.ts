@@ -1,7 +1,7 @@
 import { BUILDINGS, CHAMPIONS, UNITS, type UnitDef } from '../content';
 import * as C from './constants';
-import { CHAMPION_SPAWN, GATE_X, LANE_Y, NEXUS_POS, TOWER_POS, entryWaypoint } from './map';
-import type { Entity, Lane, MatchConfig, MatchState, Player, Team, TeamState } from './types';
+import { CELL, CHAMPION_SPAWN, GATE_X, LANE_Y, NEXUS_POS, TOWER_POS, cellCenter, entryWaypoint } from './map';
+import type { Building, Entity, Lane, MatchConfig, MatchState, Player, Team, TeamState } from './types';
 
 function baseEntity(state: MatchState, partial: Partial<Entity> & Pick<Entity, 'kind' | 'defId' | 'team' | 'x' | 'y'>): Entity {
   const e: Entity = {
@@ -155,10 +155,50 @@ export function spawnChampion(state: MatchState, playerIdx: number): Entity {
       lastCastSlot: -1,
       lastCastTick: -9999,
       deaths: 0,
+      recallStart: -1,
+      power: p.heroPower,
     },
   });
   p.championEntity = e.id;
+  if (p.heroPower !== 1) {
+    e.maxHp = e.hp = Math.round(def.hp * p.heroPower);
+    e.damage = def.damagePerHit * championDamagePower(p.heroPower);
+  }
+  if (p.commander) {
+    // Commander mode: the champion waits at the shrine, unsummoned, until it is bought.
+    e.alive = false;
+    e.hp = 0;
+    e.champ!.respawnAt = Infinity;
+  }
   return e;
+}
+
+/** Damage scales a little less than health with champion power, so stronger champions last longer rather than
+ * deleting waves outright. */
+export function championDamagePower(power: number): number {
+  return 1 + (power - 1) * 0.8;
+}
+
+/** The attackable body of a player structure: it stands on the structure's footprint and never moves or attacks. */
+export function spawnBuildingEntity(state: MatchState, p: Player, b: Building): Entity {
+  const def = BUILDINGS[b.defId];
+  const c = cellCenter(p.team, b.cellX, b.cellY, def.size);
+  const hp = Math.round(C.BUILDING_HP_BASE + def.cost * C.BUILDING_HP_PER_GOLD);
+  return baseEntity(state, {
+    kind: 'structure',
+    structureType: 'building',
+    defId: def.id,
+    team: p.team,
+    owner: p.index,
+    faction: p.faction,
+    x: c.x,
+    y: c.y,
+    radius: (def.size * CELL) / 2 - 0.2,
+    hp,
+    maxHp: hp,
+    armor: 'structure',
+    buildingId: b.id,
+  });
 }
 
 function spawnStructures(state: MatchState, team: Team): void {
@@ -231,6 +271,11 @@ function newTeam(): TeamState {
 
 export function createMatch(config: MatchConfig): MatchState {
   if (config.players.length !== 2) throw new Error('The vertical slice supports exactly 2 players (1v1).');
+  const mode = config.mode ?? 'classic';
+  // Each faction fights from its own home ground: Karrnath's flagstone sanctuary is in the west (team 0) and the
+  // Talenta camp in the east (team 1). A mirror match keeps the player order.
+  const [fa, fb] = config.players.map((p) => p.faction);
+  const teams: Team[] = fa !== fb ? (fa === 'karrnath' ? [0, 1] : [1, 0]) : [0, 1];
   const state: MatchState = {
     tick: 0,
     seed: config.seed,
@@ -256,11 +301,12 @@ export function createMatch(config: MatchConfig): MatchState {
     result: null,
     nextAnchorTick: C.ANCHOR_FIRST,
     anchorSide: 0,
+    mode,
   };
   config.players.forEach((pc, i) => {
     const p: Player = {
       index: i,
-      team: i as Team,
+      team: teams[i],
       faction: pc.faction,
       champion: pc.champion,
       championEntity: -1,
@@ -275,6 +321,9 @@ export function createMatch(config: MatchConfig): MatchState {
       armory: { weapons: 0, armor: 0 },
       retinue: [],
       doctrines: [],
+      commander: mode === 'commander',
+      commanderReadyAt: 0,
+      heroPower: mode === 'commander' ? C.COMMANDER_POWER : mode === 'duo' ? C.DUO_POWER : 1,
       stats: {
         goldSpent: 0,
         goldEarned: 0,
@@ -294,6 +343,8 @@ export function createMatch(config: MatchConfig): MatchState {
   });
   spawnStructures(state, 0);
   spawnStructures(state, 1);
+  // Structures belong to their side; their faction (models, the minimap) is that side's player's.
+  for (const e of state.entities) if (e.kind === 'structure') e.faction = teamPlayer(state, e.team).faction;
   state.players.forEach((p) => spawnChampion(state, p.index));
   return state;
 }
@@ -307,6 +358,18 @@ export function unitDef(id: string): UnitDef {
   const d = UNITS[id];
   if (!d) throw new Error(`Unknown unit ${id}`);
   return d;
+}
+
+/** The player fighting for `team` (sides have one player each). */
+export function teamPlayer(state: MatchState, team: Team): Player {
+  return state.players.find((p) => p.team === team) ?? state.players[team];
+}
+
+/** Army cap: the base cap plus housing structures, up to POP_MAX. */
+export function popCap(p: Player): number {
+  let n = 0;
+  for (const b of p.buildings) if (b.completed && BUILDINGS[b.defId].kind === 'housing') n++;
+  return Math.min(C.POP_MAX, C.POP_CAP + n * C.POP_PER_HOUSE);
 }
 
 export function popUsed(state: MatchState, player: number): number {

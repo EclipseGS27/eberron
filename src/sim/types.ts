@@ -8,7 +8,7 @@ export type DamageType = 'kinetic' | 'arcane' | 'siege';
 export type ArmorType = 'light' | 'heavy' | 'structure' | 'hero';
 export type Role = 'infantry' | 'skirmisher' | 'vanguard' | 'artillery' | 'caster' | 'support' | 'monster';
 export type EntityKind = 'unit' | 'champion' | 'structure';
-export type StructureType = 'nexus' | 'gate' | 'tower';
+export type StructureType = 'nexus' | 'gate' | 'tower' | 'building';
 
 export interface Vec2 {
   x: number;
@@ -66,6 +66,10 @@ export interface ChampionState {
   lastCastSlot: number;
   lastCastTick: number;
   deaths: number;
+  /** Strength multiplier (HP, damage, abilities): 1, higher in Commander and Duo modes. */
+  power: number;
+  /** Recall to the shrine: the tick the channel started (-1 when not recalling). */
+  recallStart: number;
 }
 
 export type ChampionOrder =
@@ -134,6 +138,14 @@ export interface Entity {
   champ?: ChampionState;
   /** Retinue troop: the champion entity it follows (undefined for lane troops). */
   escort?: number;
+  /** Where a lane troop left its march to chase a target; it gives up a chase that drags it too far back. */
+  leashX?: number;
+  leashY?: number;
+  /** A target given up on (out-chased), ignored until ignoreUntil. */
+  ignoreId?: number;
+  ignoreUntil?: number;
+  /** Player structure (structureType 'building'): the Building it stands for. */
+  buildingId?: number;
 }
 
 export interface Building {
@@ -149,6 +161,10 @@ export interface Building {
   paused: boolean;
   invested: number; // gold spent on purchase + upgrades
   lastSpawnTick: number;
+  /** Queued: placed without the gold for it; construction starts (and the gold is spent) once it can be paid. */
+  queued: boolean;
+  /** The structure entity enemies can attack (-1 while queued). */
+  entityId: number;
 }
 
 export interface PlayerStats {
@@ -184,6 +200,12 @@ export interface Player {
   doctrines: string[];
   /** Armory research: army-wide weapon / armor levels (0..3). */
   armory: { weapons: number; armor: number };
+  /** Commander mode: the champion fights on its own and is summoned with gold. */
+  commander: boolean;
+  /** Commander mode: earliest tick the commander can be summoned again (after a death). */
+  commanderReadyAt: number;
+  /** Champion strength multiplier (HP, damage, ability power): 1, more in Commander and Duo modes. */
+  heroPower: number;
   /** Champion retinue slots: which troop, its entity (-1 none) and when a fallen one returns. */
   retinue: { defId: string; entityId: number; respawnAt: number }[];
   stats: PlayerStats;
@@ -304,6 +326,8 @@ export type GameEvent =
   | { t: 'zone_surge' }
   | { t: 'zone_close' }
   | { t: 'building_done'; player: number; buildingId: number }
+  | { t: 'building_lost'; player: number; defId: string; x: number; y: number; bounty: number }
+  | { t: 'commander'; player: number; x: number; y: number }
   | { t: 'pulse'; tick: number }
   | { t: 'level_up'; id: number; level: number }
   | { t: 'bounty'; player: number; gold: number; x: number; y: number }
@@ -326,7 +350,9 @@ export type Command =
   | { type: 'skill_up'; player: number; slot: number }
   | { type: 'doctrine_buy'; player: number; id: string }
   | { type: 'activate_keystone'; player: number; x: number; y: number }
-  | { type: 'anchor_buff'; player: number; choice: AnchorChoice };
+  | { type: 'anchor_buff'; player: number; choice: AnchorChoice }
+  | { type: 'recall'; player: number }
+  | { type: 'summon_commander'; player: number };
 
 export type AnchorChoice = 'attack' | 'reinforce';
 
@@ -335,7 +361,14 @@ export interface MatchConfig {
   players: Array<{ faction: FactionId; champion: ChampionId; isBot: boolean; botDifficulty?: BotDifficulty }>;
   /** Manifest Zones (a main-menu option, off by default). */
   manifestZones?: boolean;
+  /** Classic (you steer your champion), Commander (your champion fights on its own and is summoned with gold),
+   * or Duo (two people share a side: one steers the champion, one builds; champions are much stronger). */
+  mode?: GameMode;
+  /** Duo against the computer: which half of your side you play (the computer plays the other). Client only. */
+  duoRole?: 'hero' | 'base';
 }
+
+export type GameMode = 'classic' | 'commander' | 'duo';
 
 export interface ManifestZone {
   plane: import('../content/planes').PlaneId;
@@ -380,4 +413,5 @@ export interface MatchState {
   result: MatchResult | null;
   nextAnchorTick: number;
   anchorSide: number;
+  mode: GameMode;
 }

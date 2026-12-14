@@ -11,6 +11,9 @@ import * as D from './dmath';
 const MELEE_LIMIT = 2.6;
 const SPLASH_FALLOFF = 0.5;
 const BACKLINE = new Set(['skirmisher', 'caster', 'support', 'artillery']);
+/** How far back toward its own base a lane troop will chase an out-of-range target before giving up on it. */
+const CHASE_BACK = 4;
+const CHASE_LEASH = 9;
 
 export function acquireTarget(state: MatchState, hash: SpatialHash, e: Entity): Entity | null {
   const flanker = UNITS[e.defId]?.flanker ?? false;
@@ -18,6 +21,7 @@ export function acquireTarget(state: MatchState, hash: SpatialHash, e: Entity): 
   let bestScore = Infinity;
   hash.query(e.x, e.y, e.aggro, (o) => {
     if (o.team === e.team || !canTarget(state, e, o)) return;
+    if (o.id === e.ignoreId && state.tick < (e.ignoreUntil ?? 0)) return;
     const d = edgeDistance(e, o);
     if (d > e.aggro) return;
     let score = d;
@@ -65,6 +69,23 @@ export function updateUnit(state: MatchState, hash: SpatialHash, e: Entity): voi
     target = next ?? undefined;
     e.targetId = next ? next.id : -1;
   }
+
+  if (target && e.speed > 0) {
+    // Leash: remember where the chase began; give up on a target that would drag the troop back down its lane.
+    if (e.leashX === undefined) {
+      e.leashX = e.x;
+      e.leashY = e.y;
+    }
+    const back = (e.leashX - e.x) * (e.team === 0 ? 1 : -1);
+    if (edgeDistance(e, target) > e.range && (back > CHASE_BACK || D.hypot(e.x - e.leashX, e.y - e.leashY!) > CHASE_LEASH)) {
+      e.ignoreId = target.id;
+      e.ignoreUntil = state.tick + C.sec(4);
+      e.targetId = -1;
+      e.leashX = e.leashY = undefined;
+      target = undefined;
+    }
+  }
+  if (!target) e.leashX = e.leashY = undefined;
 
   if (target) {
     e.marchStartTick = state.tick;
@@ -147,6 +168,17 @@ function moveToward(state: MatchState, e: Entity, gx: number, gy: number, baseSp
 
 function march(state: MatchState, e: Entity): void {
   const path = LANE_PATHS[e.team][e.lane];
+  // A troop that chased a target past its next waypoint must not walk back to it (the "random retreat"): skip every
+  // waypoint it is already level with or beyond along its lane segment.
+  while (e.wp > 0 && e.wp < path.length - 1) {
+    const a = path[e.wp - 1];
+    const b = path[e.wp];
+    const sx = b.x - a.x;
+    const sy = b.y - a.y;
+    const t = ((e.x - a.x) * sx + (e.y - a.y) * sy) / (sx * sx + sy * sy);
+    if (t < 0.97) break;
+    e.wp++;
+  }
   const wp = Math.min(e.wp, path.length - 1);
   const target = path[wp];
   let gx = target.x;
@@ -481,7 +513,8 @@ export function separate(state: MatchState, hash: SpatialHash): void {
   for (const a of state.entities) {
     if (!a.alive || a.kind === 'structure' || a.speed <= 0) continue;
     hash.query(a.x, a.y, a.radius + 1.2, (b) => {
-      if (b === a || !b.alive || b.structureType === 'gate') return;
+      // Gates block with their own rule; player structures are not obstacles (troops spawn beside and walk past them).
+      if (b === a || !b.alive || b.structureType === 'gate' || b.structureType === 'building') return;
       // Champions are never body-blocked by allied troops.
       if (a.team === b.team && (a.kind === 'champion' || b.kind === 'champion')) return;
       const dx = a.x - b.x;

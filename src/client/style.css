@@ -803,3 +803,51 @@ img.arts { width: 20px; height: 20px; vertical-align: middle; }
 .hero-stats span { display: inline-flex; align-items: center; gap: 5px; }
 .hero-stats .gi { width: 17px; height: 17px; color: var(--gold); }
 .hero-stats b { color: #fff; }
+
+/* ── Playtest round 2 ─────────────────────────────────────────────────────────────────────────────── */
+/* Ten command slots (the house joined): five across. */
+.cmdcard { grid-template-columns: repeat(5, 80px); grid-auto-rows: 80px; gap: 8px; }
+/* Nothing in the console reflows when the selection changes: hidden things keep their space. */
+#hud.inspecting-building #quick-lanes { display: flex; visibility: hidden; }
+.c-card, .c-mapwrap { justify-content: flex-start; }
+#console .info { overflow: hidden; }
+/* Role badge on a structure slot: gold for income, a roof for houses, a crown for the keystone. */
+.cmd .badge { position: absolute; left: 3px; bottom: 3px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%;
+  background: #0b0a09e6; border: 1px solid var(--gold-dim); z-index: 2; }
+.cmd .badge .gi { width: 15px; height: 15px; }
+.cmd .badge.income .gi { color: #ffd36a; }
+.cmd .badge.housing .gi { color: #9fd3ff; }
+.cmd .badge.keystone .gi { color: #d6b4ff; }
+/* Tooltips: the troop right under the building name; numbers as icons. */
+#tooltip .tunit { display: flex; align-items: center; gap: 6px; margin: -2px 0 6px; color: #f1e6cf; }
+#tooltip .tunit img { width: 26px; height: 26px; border-radius: 3px; border: 1px solid var(--line); }
+#tooltip .tstats { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 6px; }
+#tooltip .tstats span { display: inline-flex; align-items: center; gap: 3px; }
+#tooltip .tstats .gi { width: 14px; height: 14px; }
+/* Base / recall / commander buttons beside the hero portrait. */
+.hero-actions { position: absolute; left: 6px; bottom: calc(100% + 6px); display: flex; gap: 6px; pointer-events: auto; z-index: 3; }
+.hero-actions button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; cursor: pointer;
+  background: var(--grain), linear-gradient(#2c2620f5, #141211f8); border: 1px solid #735634; color: #f1e6cf; font: 600 14px 'Alegreya Sans', var(--sans); }
+.hero-actions button:hover { border-color: var(--gold); }
+.hero-actions button .gi { width: 18px; height: 18px; color: var(--gold-hi); }
+.hero-actions button .hk { font: 700 12px var(--sans); padding: 0 5px; border: 1px solid rgba(233, 196, 111, 0.55); border-radius: 2px; }
+.hero-actions button.dim { opacity: 0.5; }
+.hero-actions button.ready { border-color: #ffd36a; box-shadow: 0 0 10px rgba(255, 214, 110, 0.6); }
+.hero-actions button.on { background: linear-gradient(#57432a,#322517); }
+/* Duo / commander: the side you don't control is shown, but greyed. */
+#hud.no-economy #console .c-card { opacity: 0.45; pointer-events: none; }
+#hud.no-economy #tierPanel { display: none; }
+#hud.no-hero #console .abar { opacity: 0.45; pointer-events: none; }
+/* Manifest Anchor: how to capture it, over the circle itself. */
+.anchor-label { position: absolute; left: 0; top: 0; display: none; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; z-index: 4;
+  padding: 5px 10px 6px; background: #0b0a10d9; border: 1px solid #a98ad8; border-radius: 3px; color: #eee4ff; font: 500 14px/1.2 'Alegreya Sans', var(--sans);
+  text-align: center; white-space: nowrap; box-shadow: 0 0 12px rgba(180, 140, 255, 0.45); }
+.anchor-label b { font-family: var(--display); color: #e2c8ff; letter-spacing: 0.03em; }
+.anchor-label small { color: #b7a9cf; font-size: 12px; }
+.anchor-label .abar2 { width: 120px; height: 7px; background: #1b1626; border: 1px solid #000; margin-top: 2px; }
+.anchor-label .abar2 i { display: block; height: 100%; background: linear-gradient(90deg, #6fd38a, #c9ffb8); }
+.anchor-label .abar2.foe i { background: linear-gradient(90deg, #d8584a, #ff9c8c); }
+/* Messages sit above the Base / Recall buttons. */
+#messages, #chatBox { bottom: 272px; }
+#chatBox ~ #messages, body:has(#chatBox) #messages { bottom: 318px; }
+#hud > .announce + .announce { margin-top: 64px; }
