@@ -1,3 +1,4 @@
+import { Signatures } from './signatures';
 // Transient visual effects driven by sim events, plus projectile rendering.
 import { Color3, Color4, Mesh, MeshBuilder, ParticleSystem, StandardMaterial, Vector3, type Scene, type Texture } from '@babylonjs/core';
 import { dotTexture } from './battlefield';
@@ -68,8 +69,10 @@ export class FxView {
   private bursts: ParticleSystem[] = [];
   private burstIdx = 0;
   private dot: Texture;
+  private signatures: Signatures;
 
   constructor(private scene: Scene, private entities: EntityView) {
+    this.signatures = new Signatures(scene, (m, duration, update) => this.add(m, duration, update));
     this.dot = dotTexture(scene);
     for (let i = 0; i < 14; i++) {
       const ps = new ParticleSystem(`burst${i}`, 60, scene);
@@ -173,6 +176,7 @@ export class FxView {
   }
 
   handle(ev: GameEvent, state: MatchState): void {
+    this.signatures.handle(ev);
     switch (ev.t) {
       case 'telegraph': {
         const p = toWorld(ev.x, ev.y);
@@ -331,11 +335,6 @@ export class FxView {
       case 'level_up': {
         const p = this.entities.positionOf(ev.id);
         if (p) this.ring(p.x, p.z, 1.6, '#ffe36b', 0.8);
-        break;
-      }
-      case 'cast': {
-        const p = toWorld(ev.x, ev.y);
-        this.ring(p.x, p.z, 1.2, '#ffe9a8', 0.35);
         break;
       }
       case 'attack': {
