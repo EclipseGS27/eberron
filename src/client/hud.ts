@@ -708,7 +708,7 @@ export class Hud {
     this.els.life.style.width = Math.min(100, Math.max(0, pct * 100)) + '%';
     this.els.life.style.backgroundColor = pct > 0.6 ? '#76bf83' : pct > 0.3 ? '#e9bd69' : '#ed7065';
     this.els.pHp.textContent = alive ? `${Math.ceil(hp)} / ${Math.round(maxHp)}` : 'Fallen';
-    this.els.pHp.style.color = pct > 0.6 ? '#3cff4f' : pct > 0.3 ? '#ffe23a' : '#ff3a2a';
+    this.els.pHp.style.color = pct > 0.6 ? '#ace28d' : pct > 0.3 ? '#ffdb74' : '#ff8572';
     if (this.els.pSub.innerHTML !== sub) this.els.pSub.innerHTML = sub;
   }
 
@@ -728,7 +728,7 @@ export class Hud {
       const ch = e.champ!;
       line2 = `Level ${ch.level} ${def.title}`;
       const tals = ch.talents.map((c, tier) => (c >= 0 ? def.talents[tier][c].name : null)).filter(Boolean);
-      extra = `<div class="iline">${e.defId === 'aaren' ? artSmall('workshop') : artSmall('griffon_companion', 'griffon')}<span><b>${def.passive.name}:</b> <span class="muted">${def.passive.description}</span></span></div>${tals.length ? `<div class="iline">${icon('talent')}<span>Talents: <b>${tals.join(', ')}</b></span></div>` : ''}`;
+      extra = `<div class="iline">${e.defId === 'aaren' ? artSmall('workshop') : artSmall('griffon_companion', 'griffon')}<span><b>${def.passive.name}:</b> <span class="muted">${def.passive.description}</span></span></div>${tals.length ? `<div class="iline"><span>Talents: <b>${tals.join(', ')}</b></span></div>` : ''}`;
       if (!e.alive) extra += `<div class="iline bad">Respawning in ${Math.ceil((ch.respawnAt - state.tick) / 20)}s</div>`;
     } else if (e.kind === 'unit') {
       const u = UNITS[e.defId];
@@ -740,8 +740,8 @@ export class Hud {
     this.els.info.innerHTML = `<div class="icol">
       <div class="iname ${mineTeam ? '' : 'enemy'}">${entityName(e)}</div><div class="isub">${line2}</div>
       <div class="stats">
-        ${e.damage > 0 ? `<div class="stat">${icon('damage')}<span><b>${Math.round(e.damage)}</b> ${DMG_NAME[e.damageType]}<small>${dps.toFixed(0)} DPS · range ${e.range.toFixed(1)}</small></span></div>` : ''}
-        <div class="stat">${icon('armor')}<span><b>${ARMOR_NAME[e.armor] ?? e.armor}</b> armor${e.kind !== 'structure' ? `<small>speed ${e.speed.toFixed(1)}</small>` : ''}</span></div>
+        ${e.damage > 0 ? `<div class="stat">${icon('damage')}<span><b>${Math.round(e.damage)}</b> ${DMG_NAME[e.damageType]}<small>${dps.toFixed(0)} DPS<br>Range&nbsp;${e.range.toFixed(1)}</small></span></div>` : ''}
+        <div class="stat">${icon('armor')}<span><b>${ARMOR_NAME[e.armor] ?? e.armor}</b> armor${e.kind !== 'structure' ? `<small>Speed&nbsp;${e.speed.toFixed(1)}</small>` : ''}</span></div>
       </div>
       ${statuses.length ? `<div class="iline buffs">${statuses.map((s) => `<span class="buff">${s}</span>`).join('')}</div>` : ''}</div>
       <div class="icol2">${extra}</div>`;
@@ -930,7 +930,7 @@ export class Hud {
     if (key.startsWith('talent')) {
       const tier = ch.talentPending;
       const opts = CHAMPIONS[p.champion].talents[tier];
-      popup.innerHTML = `<h3>${icon('talent')} Choose a talent <span class="muted">(permanent)</span></h3><div class="choices"></div><div class="ptimer"></div>`;
+      popup.innerHTML = `<h3>Choose a talent <span class="muted">(permanent)</span></h3><div class="choices"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
       opts.forEach((t, i) => {
         const b = h('button', {}, `<div class="dhead"><b><span class="hk">⇧${i + 1}</span> ${t.name}</b></div><span class="muted">${t.description}</span>`);
@@ -940,7 +940,7 @@ export class Hud {
     } else if (key.startsWith('doctrine')) {
       const tier = p.doctrinePending;
       const opts = doctrineChoices(p.faction, tier);
-      popup.innerHTML = `<h3>${icon('tier')} Choose a doctrine <span class="muted">(${['I', 'II', 'III'][tier]} of III · permanent, whole army)</span></h3><div class="choices doctrines"></div><div class="ptimer"></div>`;
+      popup.innerHTML = `<h3>Choose a doctrine <span class="muted">(${['I', 'II', 'III'][tier]} of III · permanent, whole army)</span></h3><div class="choices doctrines"></div><div class="ptimer"></div>`;
       const row = popup.querySelector('.choices')!;
       opts.forEach((d, i) => {
         const own = d.building ? p.buildings.filter((b) => b.defId === d.building).length : -1;

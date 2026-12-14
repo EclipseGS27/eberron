@@ -51,6 +51,7 @@ Forested plateaus rise behind cliffs to the north, west and east. To the south t
 [Opening HUD](docs/hud-opening.png) · [In-match HUD](docs/hud-match.png)
 
 The HUD keeps the wave countdown between both Nexus bars. Lane pressure appears beside the minimap.
+The bronze inlay uses the faction color. Cinzel headings pair with locally bundled [Alegreya Sans](assets/fonts/Alegreya-Sans-OFL.txt) for stats, objectives and ability names.
 The console groups the selection portrait and stats, champion abilities (1–4) and production controls (5–0, C, G). The console is
 accented in red for Karrnath and jade for Talenta. The [40 painted icons](docs/painted-icons.png) in `assets/icons/painted/` cover troops, champions, abilities, companions, faction crests and passives, research, blessings and the Manifest Anchor.
 Production buttons show the troops they train. Income buttons use faction crests and keystones show their powers. Talent and doctrine options use text.
