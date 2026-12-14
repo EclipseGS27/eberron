@@ -16,7 +16,17 @@ import { World } from './render/world';
 const crestUrl = (f: string): string => iconUrl('crest_' + f);
 
 const ui = document.getElementById('ui')!;
-const canvas = document.getElementById('game') as HTMLCanvasElement;
+let canvas = document.getElementById('game') as HTMLCanvasElement;
+
+/** Each match gets a brand-new canvas, and so a brand-new WebGL context. Reusing the old canvas handed the new engine
+ * the disposed engine's context, which left the last frame of the previous fight on screen and the new match frozen. */
+function freshCanvas(): void {
+  const next = document.createElement('canvas');
+  next.id = 'game';
+  next.tabIndex = 0;
+  canvas.replaceWith(next);
+  canvas = next;
+}
 
 const problems = validateContent();
 if (problems.length) console.error('Content validation failed:', problems);
@@ -86,8 +96,14 @@ function teardown(): void {
   lobbyCleanup = null;
   game?.dispose();
   game = null;
-  world?.engine.dispose();
-  world = null;
+  if (world) {
+    const gl = world.engine._gl as WebGLRenderingContext | null;
+    world.engine.stopRenderLoop();
+    world.engine.dispose();
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    world = null;
+    freshCanvas();
+  }
 }
 
 /** Small painted map preview for the lobby. */
