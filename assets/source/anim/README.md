@@ -1,13 +1,14 @@
 # Rebuilding B01
 
-From the repository root, with Blender 4.3.2 and Python 3.10 or newer:
+B01's clips are baked onto **Batch C04's** rebuilds of the A02-A04 models (the art the game ships). From the repository root, with Python 3.13 and `pip install bpy==5.1.2`:
 
 ```sh
-blender -b --python-exit-code 1 --python assets/source/anim/animate.py -- --all
+python assets/source/Batch_C04/build.py              # all 20 models
+python assets/source/Batch_C04/build.py ruehnar      # one model
 python3 tools/validate_anims.py
 ```
 
-Replace `--all` with `--asset ruehnar` to update one model. The batch scripts construct geometry and rigs in memory and now run through the driver. They no longer write intermediate blend files. The driver exports 30 Hz NLA tracks, compacts rigid weights losslessly and updates the three manifests and sidecar. Repeated full builds on the test machine produced matching SHA-256 hashes for all models.
+`Batch_C04/build.py` builds each model, adds B01's extra joints (the heroes' `hand.L/R`, Aaren's `pack`, Rue's `weapon.R`, and the structures' `base`/`detail`/`lever` bones picked by the selectors in `clips_karrnath.py`), then calls `bake()` here. It writes the GLBs, `Batch_C04/manifest.json` and `assets/animation/clips.json`. `animate.py -- --all` forwards to it. The A02-A04 scripts are superseded; running them would overwrite the C04 models. Every clip keys every bone, so a clip never inherits a stale pose from the one before it in Babylon. The C04 turret has no `aim` joint (no clip moves it).
 
 ## Editing motion
 

@@ -35,16 +35,20 @@ def compact(path):
                 )
             ):
                 continue
+            if target["path"] == "scale" and all(
+                abs(x - r) < 1e-5 for v in data for x, r in zip(v, node.get("scale", [1] * 3))
+            ):
+                continue  # scale held at rest carries nothing (the exporter keeps it for every bone)
             tracks.append(c)
         anim["channels"] = tracks
         anim["samplers"] = [anim["samplers"][c["sampler"]] for c in tracks]
         for i, c in enumerate(tracks):
             c["sampler"] = i
-    # UNORM8 stores rigid weights exactly. Preserve floating point hero blends.
-    if path.stem not in ("aaren", "ruehnar"):
-        w = doc["accessors"][
-            doc["meshes"][0]["primitives"][0]["attributes"]["WEIGHTS_0"]
-        ]
+    # UNORM8 stores rigid weights exactly. Preserve floating point blends (the heroes and C04's smooth-weighted
+    # bodies), where rounding to 1/255 would stop the four weights summing to one.
+    wi = doc["meshes"][0]["primitives"][0]["attributes"]["WEIGHTS_0"]
+    w = doc["accessors"][wi]
+    if all(x in (0.0, 1.0) for v in values(doc, buf, wi) for x in v):
         w.update(componentType=5121, normalized=True)
         out = bytearray()
         for i, v in enumerate(doc["bufferViews"]):
