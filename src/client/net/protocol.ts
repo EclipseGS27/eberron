@@ -2,7 +2,7 @@
 import type { ChampionId, Command, FactionId, MatchConfig } from '../../sim/types';
 
 /** Bumped whenever the simulation or protocol changes, so mismatched versions refuse to play instead of desyncing. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2; // 2: the room carries the game mode
 /** The build both players must share (set by Vite to the build time; see vite.config.ts). */
 export const BUILD: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
@@ -12,6 +12,9 @@ export interface Seat {
   champion: ChampionId;
 }
 
+/** Modes two people can play against each other online. */
+export type OnlineMode = 'classic' | 'commander';
+
 export type NetMsg =
   /** Local test transport: a guest announcing itself. */
   | { k: 'knock' }
@@ -20,7 +23,7 @@ export type NetMsg =
   /** Either side changed name, faction or champion in the lobby. */
   | { k: 'seat'; seat: Seat }
   /** Host → guest: the room as it stands. */
-  | { k: 'room'; host: Seat; zones: boolean }
+  | { k: 'room'; host: Seat; zones: boolean; mode: OnlineMode }
   | { k: 'reject'; reason: string }
   /** Host → guest: begin loading this match. The host is player 0, the guest player 1. */
   | { k: 'start'; config: MatchConfig; names: [string, string] }

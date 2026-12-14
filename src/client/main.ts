@@ -7,7 +7,7 @@ import * as C from '../sim/constants';
 import { audio, type AudioSettings } from './audio';
 import { Game, type MatchSummary } from './game';
 import { cleanCode, hostRoom, joinRoom, type Link, type Room } from './net/link';
-import { BUILD, PROTOCOL, cleanName, escapeHtml, type NetMsg, type Seat } from './net/protocol';
+import { BUILD, PROTOCOL, cleanName, escapeHtml, type NetMsg, type OnlineMode, type Seat } from './net/protocol';
 import { fmtTime, iconUrl } from './hud';
 
 import { AssetLibrary } from './render/assets';
@@ -349,6 +349,7 @@ function showOnline(joinCode = ''): void {
   let link: Link | null = null;
   let other: Seat | null = null;
   let zones = !!sel.zones;
+  let mode: OnlineMode = sel.mode === 'commander' ? 'commander' : 'classic';
   let name = myName();
   const seat = (): Seat => ({ name: cleanName(name), faction: sel.faction, champion: sel.champion });
   const say = (text: string, bad = false) => {
@@ -397,7 +398,7 @@ function showOnline(joinCode = ''): void {
           phase = 'room';
           say(`${escapeHtml(other.name)} joined. Press Start Match when you are both ready.`, false);
           audio.ui('level_up', 0.6);
-          l.send({ k: 'room', host: seat(), zones });
+          l.send({ k: 'room', host: seat(), zones, mode });
           render();
           break;
         case 'seat':
@@ -408,6 +409,7 @@ function showOnline(joinCode = ''): void {
           if (role !== 'guest') return;
           other = { ...m.host, name: cleanName(m.host?.name) };
           zones = !!m.zones;
+          mode = m.mode === 'commander' ? 'commander' : 'classic';
           if (phase !== 'room') audio.ui('level_up', 0.6);
           phase = 'room';
           say(`Connected to ${escapeHtml(other.name)}. Waiting for them to start the match…`, false);
@@ -478,6 +480,7 @@ function showOnline(joinCode = ''): void {
     const config: MatchConfig = {
       seed: Math.floor(Math.random() * 1e9),
       manifestZones: zones,
+      mode,
       players: [
         { faction: sel.faction, champion: sel.champion, isBot: false },
         { faction: other.faction, champion: other.champion, isBot: false },
@@ -497,7 +500,7 @@ function showOnline(joinCode = ''): void {
       /* private mode */
     }
     if (!link) return;
-    if (role === 'host') link.send({ k: 'room', host: seat(), zones });
+    if (role === 'host') link.send({ k: 'room', host: seat(), zones, mode });
     else link.send({ k: 'seat', seat: seat() });
   };
 
@@ -521,6 +524,7 @@ function showOnline(joinCode = ''): void {
              <table class="slots"><tr><th>Player</th><th>Faction</th><th>Champion</th></tr>
                ${role === 'host' ? seatRow(seat(), '(you, host)', 'var(--ally)') + seatRow(other, '', 'var(--enemy)') : seatRow(other, '(host)', 'var(--enemy)') + seatRow(seat(), '(you)', 'var(--ally)')}
              </table>
+             <label class="ruleOpt omode">Mode <select id="omode" ${role === 'host' ? '' : 'disabled'}>${([['classic', 'Classic'], ['commander', 'Commander']] as const).map(([v, n]) => `<option value="${v}" ${mode === v ? 'selected' : ''}>${n}</option>`).join('')}</select><small>${mode === 'commander' ? 'You build; summon your champion with gold (E) and it fights on its own.' : 'You build and steer your champion.'}</small></label>
              <label class="ruleOpt"><input type="checkbox" id="ozones" ${zones ? 'checked' : ''} ${role === 'host' ? '' : 'disabled'}> <b>Manifest Zones</b><small>${role === 'host' ? 'Optional rule: planar zones open mid-field.' : 'The host chooses the rules.'}</small></label>
              ${role === 'host' ? '<div class="startRow"><button class="wc-btn" id="ostart">Start Match</button></div>' : '<p class="muted waitline">Waiting for the host to start…</p>'}`;
     o.innerHTML = `<div class="card wc-frame">
@@ -568,6 +572,12 @@ function showOnline(joinCode = ''): void {
       zones = (e.target as HTMLInputElement).checked;
       sel.zones = zones;
       seatChanged();
+    });
+    (o.querySelector('#omode') as HTMLSelectElement | null)?.addEventListener('change', (e) => {
+      mode = (e.target as HTMLSelectElement).value === 'commander' ? 'commander' : 'classic';
+      sel.mode = mode;
+      seatChanged();
+      render();
     });
     (o.querySelector('#ostart') as HTMLButtonElement | null)?.addEventListener('click', () => {
       audio.ui('ui_confirm');

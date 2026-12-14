@@ -85,6 +85,7 @@ export class Game {
   private lastShakeSound = 0;
   /** Commander and duo: the computer plays the half of your side you don't (the champion, or the base). */
   private partner: Bot | null = null;
+  private partnerTick = -1;
   /** What you steer yourself: the champion's orders, its talents and skill points, and the base. */
   readonly control = { hero: true, progress: true, economy: true };
   private lastNoControl = -1e9;
@@ -491,10 +492,15 @@ export class Game {
 
   /** The computer half of your side (commander and duo): it follows the lane you pick under Quick build. */
   private partnerThink(): void {
-    if (!this.partner) return;
+    if (!this.partner || this.partnerTick === this.state.tick) return; // once per tick (online, a stalled tick is retried)
+    this.partnerTick = this.state.tick;
     if (this.state.mode === 'commander') this.partner.laneHint = this.hud.quickLane;
     const cmds = this.partner.think(this.state);
-    for (const cmd of cmds) queueCommand(this.state, cmd);
+    // Online, the pilot's orders travel like yours: through the lockstep, so both machines apply them on the same tick.
+    for (const cmd of cmds) {
+      if (this.net) this.net.issue(cmd);
+      else queueCommand(this.state, cmd);
+    }
   }
 
   /** Why you can't do that yourself in this mode (shown at most every few seconds), or false when you can. */
@@ -565,6 +571,7 @@ export class Game {
     let stalled = false;
     while (this.acc >= C.DT && steps < 8) {
       const t = this.state.tick;
+      this.partnerThink();
       ls.prepare(t);
       if (!ls.ready(t)) {
         stalled = true;
