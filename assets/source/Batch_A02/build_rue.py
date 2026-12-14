@@ -1,6 +1,6 @@
 import bpy as b,math as m,os
 from mathutils import Vector as V
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
+from animate import bake, structure, smooth
 P=b.ops
 def make(r):
  P.wm.read_factory_settings(use_empty=True)
@@ -89,12 +89,13 @@ def make(r):
    l(c,[(44,y,z,w,w),(43,y+4,z-1,w+1,w+1)])
   if False:
    disc(K,44,97,21,10,11);disc(G,44,97,23,9,10);disc('048bac',44,97,25,7,8);disc(A,44,98,27,5,6,1,6)
+  B='hand.'+side;bones[B]=((s*45,86,12),(s*46,75,16),f)
   l('293a37',[(46,69,16,6,7),(47,75,16,10,10),(46,86,12,9,9)])
   for i in range(3):l(L,[(41+i*5,70,21,2,3),(41+i*5,78,22,3,4),(41+i*5,81,22,2,3)],5)
   l(T,[(37,75,19,2,3),(39,82,20,4,5),(41,85,16,3,4)],6)
   if s<0:
    # carried spear aligned with forearm; clearly visible in silhouette
-   B=f
+   B="weapon.R";bones[B]=((-46,77,20),(-46,180,20),"hand.R")
    sweep('312b3a',[(s*46,8,20,2.5,2.5),(s*46,84,20,2.5,2.5),(s*46,180,20,2.5,2.5)],8)
    sweep(G,[(s*46,179,20,3,3),(s*46,187,20,4,4)],8)
    sweep('719b9e',[(s*46,185,20,2,1),(s*46,191,20,9,2),(s*46,211,20,5,2),(s*46,228,20,.2,.15)],4)
@@ -111,28 +112,6 @@ def make(r):
   obj.vertex_groups.new(name=key).add([i for i,w in enumerate(weights) if w==key],1,'REPLACE')
  P.object.mode_set(mode='OBJECT');obj.parent=rig;obj.modifiers.new('skin','ARMATURE').object=rig
  sc=b.context.scene;sc.render.fps=30;rig.animation_data_create()
- for clip,dur in [('idle',60),('run',24),('cast',36),('attack',24)]:
-  act=b.data.actions.new(clip);act.use_fake_user=True;rig.animation_data.action=act
-  for i in range(9):
-   frame=1+i*dur/8;phase=i*m.pi/4;wave=m.sin(phase);pulse=(1-m.cos(phase))/2
-   for p in rig.pose.bones:
-    p.rotation_mode='XYZ';x=y=z=0;s=1 if p.name.endswith('L') else -1;k=p.name.split('.')[0]
-    if clip=='idle':
-     x={'spine':.025,'head':-.04,'arm':.05*s}.get(k,0)*wave
-     if k=='forearm':x=.24+.16*s+.07*wave
-     if k=='arm':x+=.10*s
-     if k=='head':y=.12*wave
-    if clip=='run':x={'thigh':.61*s*wave,'shin':-.88*max(0,s*m.cos(phase)),'arm':-.58*s*wave,'forearm':.62,'spine':.12}.get(k,0)
-    if clip in ('cast','attack'):
-     x={'spine':.13,'arm':1.39 if s>0 else -.42,'forearm':.3 if s>0 else .7,'head':-.17}.get(k,0)*pulse
-     if k=='spine':y=-.28*pulse
-     if clip=='attack' and k=='arm' and s<0:x=1.3*pulse
-     if k=='forearm' and s>0:x+=.58*m.sin(phase)*pulse
-    p.rotation_euler=(x,y,z);p.keyframe_insert('rotation_euler',frame=frame)
-  rig.animation_data.action=None;tr=rig.animation_data.nla_tracks.new();tr.name=clip;tr.strips.new(clip,1,act);tr.mute=True
- for tr in rig.animation_data.nla_tracks:tr.mute=False
- sc.frame_set(1)
- P.wm.save_as_mainfile(filepath=os.path.abspath(name+'.blend'))
- P.export_scene.gltf(filepath=os.path.abspath(name+'.glb'),export_animation_mode='NLA_TRACKS')
- print('DONE',name,len(mesh.polygons))
-for i in (0,):make(i)
+ smooth(obj,rig,weights)
+ bake(name,rig)
+make(0)

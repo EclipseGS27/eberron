@@ -1,0 +1,22 @@
+{
+  "name": "anim-viewer",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "tsc --noEmit --skipLibCheck --target es2022 --module esnext --moduleResolution bundler main.ts",
+    "dev": "vite",
+    "capture": "node capture.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "babylonjs": "^8.56.2",
+    "babylonjs-loaders": "^8.56.2",
+    "playwright": "^1.66.0",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.6"
+  }
+}

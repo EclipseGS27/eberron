@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><link rel="icon" href="data:," /><title>
+    Fractured Age · Motion study
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #101923;
+      color: #e7e3d8;
+      font: 15px system-ui;
+      display: grid;
+      grid-template-columns: 255px auto;
+    }
+    aside {
+      padding: 22px;
+      background: #192635;
+    }
+    small,
+    output {
+      color: #f2bf75;
+      letter-spacing: 2px;
+    }
+    h2 {
+      margin: 6px 0 26px;
+    }
+    button,
+    select,
+    input {
+      background: #263849;
+      color: inherit;
+      border: 1px solid #496070;
+      border-radius: 5px;
+      padding: 8px;
+      accent-color: #ffc472;
+      margin: 4px 0 10px;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover {
+      background: #45637b;
+    }
+    select,
+    input {
+      width: 100%;
+    }
+    canvas {
+      width: 100%;
+      height: 82vh;
+      display: block;
+      outline: none;
+    }
+    main {
+      min-width: 0;
+    }
+    footer {
+      padding: 18px 30px;
+    }
+    #events {
+      position: relative;
+      color: #ffc472;
+      font: 12px monospace;
+    }
+    #events span {
+      position: absolute;
+      border-left: 1px solid;
+      padding: 3px;
+    }
+    #fps {
+      float: right;
+    }
+    label {
+      display: block;
+    }
+  </style>
+  <aside>
+    <small>FRACTURED AGE / B01</small>
+    <h2>Motion study</h2>
+    <label>Model<select id="asset"></select></label
+    ><label>Clip<select id="clip"></select></label>
+    <button id="play">Pause</button> <button id="back">−1</button>
+    <button id="step">+1</button>
+    <label
+      >Playback <output id="rate"></output
+      ><input id="speed" type="range" min=".1" max="2" step=".1" value="1"
+    /></label>
+    <label
+      >Pitch<input id="pitch" type="range" min="5" max="89" value="55"
+    /></label>
+    <label
+      >Yaw<input id="yaw" type="range" min="-180" max="180" value="45"
+    /></label>
+    <button id="walk">Stride test</button>
+    <button id="crowd">Crowd ×240</button>
+    <button id="sync">Ruehnar + griffon</button>
+    <p>Clip changes blend over 120 ms. Select a model to exit a test.</p>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+    <footer>
+      <output id="frame"></output><output id="fps"></output
+      ><input id="time" type="range" min="0" step="1" />
+      <div id="events"></div>
+    </footer>
+  </main>
+  <script type="module" src="/main.ts"></script>
+</html>

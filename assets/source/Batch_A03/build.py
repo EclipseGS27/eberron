@@ -1,7 +1,7 @@
 import bpy as b, math as m, os
 from mathutils import Vector as V
 P=b.ops
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
+from animate import bake, structure, smooth
 def start(name):
  global parts,mat,asset,rig
  P.wm.read_factory_settings(use_empty=True);parts=[];mat={};asset=name;rig=None
@@ -33,7 +33,8 @@ def bones(spec):
   p=arm.edit_bones.new(name);p.head=a;p.tail=z;p.align_roll(V((0,1,0)) if abs((V(z)-V(a)).normalized().y)<.95 else V((0,0,1)))
   if parent:p.parent=arm.edit_bones[parent]
  P.object.mode_set(mode='OBJECT')
-def finish(clips=None):
+def finish():
+ if not rig: structure(asset,parts,bones)
  # vertex colors combine parts into a single mesh with a single material
  for o,bone in parts:
   a=o.data;co=a.materials[0].diffuse_color;col=a.color_attributes.new(name='paint',type='FLOAT_COLOR',domain='POINT')
@@ -49,15 +50,8 @@ def finish(clips=None):
  c=b.data.materials.new('paint');c.use_nodes=True;nt=c.node_tree;n=nt.nodes.new('ShaderNodeVertexColor');n.layer_name='paint';nt.links.new(n.outputs[0],nt.nodes.get('Principled BSDF').inputs[0]);nt.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.85;o.data.materials.append(c)
  if rig:
   o.parent=rig;o.modifiers.new('skin','ARMATURE').object=rig;rig.animation_data_create()
-  for name,dur,fn in clips:
-   act=b.data.actions.new(name);rig.animation_data.action=act;act.use_fake_user=True
-   for i in range(9):
-    t=i/8
-    for p in rig.pose.bones:
-     p.rotation_mode='XYZ';p.rotation_euler=fn(p.name,t);p.keyframe_insert('rotation_euler',frame=1+t*dur)
-   rig.animation_data.action=None;tr=rig.animation_data.nla_tracks.new();tr.name=name;tr.strips.new(name,1,act)
- b.context.scene.render.fps=30
- P.wm.save_as_mainfile(filepath=os.path.abspath(asset+'.blend'));P.export_scene.gltf(filepath=os.path.abspath(asset+'.glb'),export_animation_mode='NLA_TRACKS')
+ bake(asset,rig)
+
 steel='485564';edge='82919e';dark='202935';red='9e2839';cyan='4fe5f2';gold='bc8650';bone='cfc0a3'
 brass='c28a3d';bronze='765038';black='312c37';copper='9c4931';light='e4ba63';blue='52d8ed';jade='486d52'
 def jewel(x,y,z,r,c,bone=None):
@@ -96,14 +90,7 @@ for s in [-1,1]:
   limb((s*.26,y+.06,.44),(s*.25,y-.03,.12),.075,.055,brown if tag=='hind' else yellow,l)
   for i in [-1,0,1]:limb((s*.25+i*.06,y-.03,.1),(s*.25+i*.07,y-.23,.055),.036,.012,darkbrown if tag=='hind' else ivory,l,5)
 bones(spec)
-def griff(n,t,mode):
- k=n.split('.')[0];s=1 if n.endswith('L') else -1;p=m.sin(m.tau*t);q=(1-m.cos(m.tau*t))/2
- if mode=='fly':
-  return (.12*p if k=='neck' else -.42*q if k.startswith(('front','hind')) else 0, s*.65*p if k=='wing' else s*.36*p if k=='wingtip' else 0,0)
- if mode=='dive':return (-.4*q if k in ('neck','head') else -.55*q if k.startswith(('front','hind')) else 0,s*.65*q if k.startswith('wing') else 0,0)
- if mode=='run':return (.55*p*s*(-1 if k.startswith('hind') else 1) if k.startswith(('front','hind')) else .08*p if k=='neck' else 0,0,0)
- return (.04*p if k in ('neck','tail','head') else 0,.09*s*p if k.startswith('wing') else 0,0)
-finish([(n,d,lambda p,t,n=n:griff(p,t,n)) for n,d in [('idle',60),('run',24),('fly',24),('dive',36)]])
+finish()
 # gadget family: each has its own mechanism, shared palette
 start('arcbolt_turret')
 frustum(0,0,0,.37,.37,.14,.31,.31,black,8,'base')
@@ -115,8 +102,8 @@ jewel(0,0,.52,.115,blue,'head')
 for s in [-1,1]:
  limb((s*.12,-.02,.42),(s*.12,-.51,.42),.075,.06,black,'head');limb((s*.12,-.40,.42),(s*.12,-.53,.42),.10,.10,brass,'head')
  limb((s*.12,-.53,.42),(s*.12,-.555,.42),.06,.05,blue,'head')
-bones({'base':((0,0,0),(0,0,.31),None),'head':((0,0,.31),(0,0,.58),'base')})
-finish([('idle',60,lambda n,t:(0,.35*m.sin(m.tau*t) if n=='head' else 0,0)),('attack',16,lambda n,t:(.20*m.sin(m.pi*t) if n=='head' else 0,0,0))])
+bones({'base':((0,0,0),(0,0,.31),None),'aim':((0,0,.31),(0,0,.4),'base'),'head':((0,0,.31),(0,0,.58),'aim')})
+finish()
 start('shield_projector')
 frustum(0,0,0,.34,.34,.10,.30,.30,black,8,'base');frustum(0,0,.10,.29,.29,.18,.14,.14,brass,8,'base')
 frustum(0,0,.28,.13,.13,.43,.10,.10,bronze,8,'base')
@@ -124,7 +111,7 @@ jewel(0,0,.79,.17,blue,'core')
 for i in range(4):
  a=i*m.pi/2;x,y=m.cos(a),m.sin(a);limb((.11*x,.11*y,.32),(.30*x,.30*y,.61),.06,.04,light,'base');limb((.30*x,.30*y,.61),(.30*x,.30*y,.85),.04,.02,light,'base')
 bones({'base':((0,0,0),(0,0,.65),None),'core':((0,0,.79),(0,0,1),'base')})
-finish([('idle',60,lambda n,t:(0,m.tau*t if n=='core' else 0,0))])
+finish()
 def drone(name,war=False):
  start(name);base='body'
  frustum(0,0,.45,.22,.20,.16,.31,.27,black,8,base);frustum(0,0,.61,.31,.27,.17,.21,.19,steel if war else copper,8,base)
@@ -140,7 +127,7 @@ def drone(name,war=False):
   else:
    limb((s*.19,-.07,.51),(s*.22,-.27,.37),.027,.023,brass,base);limb((s*.22,-.27,.37),(s*.09,-.36,.32),.026,.022,brass,base)
  bones(spec)
- finish([('idle',54,lambda n,t:(.07*m.sin(m.tau*t),0,0)),('run',24,lambda n,t:(.20 if n=='body' else -.15,0,0)),('attack' if war else 'repair',24,lambda n,t:(-.22*m.sin(m.pi*t) if n=='body' else .20*m.sin(m.pi*t),0,0))])
+ finish()
 drone('repair_drone');drone('arcbolt_drone',True)
 start('augmented_death_knight')
 spec={'root':((0,0,.70),(0,0,.91),None),'chest':((0,0,.91),(0,0,1.23),'root'),'head':((0,0,1.23),(0,0,1.5),'chest')}
@@ -165,12 +152,7 @@ for s in [-1,1]:
  limb((s*.09,.02,1.48),(s*.23,.03,1.78),.067,.004,edge,'head',5)
 for i in range(3):box(0,-.22,.98+i*.09,.19,.07,.035,cyan,'chest')
 bones(spec)
-def soldier(n,t,mode):
- a=2*m.pi*t;s=1 if n.endswith('L') else -1;part=n.split('.')[0];p=m.sin(a);h=(1-m.cos(a))/2
- if mode=='run':return ({'leg':.67*s*p,'shin':-.8*max(0,m.cos(a)*s),'arm':-.4*s*p,'fore':.27,'chest':.10}.get(part,0),0,0)
- if mode=='attack':return ({'arm':(1.4 if s>0 else .15)*h,'fore':.5*h,'chest':.15*h}.get(part,0),.3*h if part=='chest' else 0,0)
- return (.045*p if part in ('chest','head') else 0,0,0)
-finish([(n,d,lambda p,t,n=n:soldier(p,t,n)) for n,d in [('idle',60),('run',24),('attack',30)]])
+finish()
 start('clanspear')
 spec={'root':((0,0,.70),(0,0,.91),None),'chest':((0,0,.91),(0,0,1.23),'root'),'head':((0,0,1.23),(0,0,1.5),'chest')}
 frustum(0,0,.64,.20,.135,.27,.21,.15,'374c43',bone='root');frustum(0,0,.89,.18,.13,.31,.32,.19,'854c2e',bone='chest');frustum(0,0,1.14,.34,.2,.10,.26,.15,'cfad69',bone='chest');gem(0,-.18,1.05,.085,.16,'cbb369','chest')
@@ -191,12 +173,7 @@ for s in [-1,1]:
 for i in range(5):
  limb((0,.07,1.44+i*.019),(0,.21,1.64+i*.015),.049,.004,'b56e41','head',5)
 bones(spec)
-def soldier(n,t,mode):
- a=2*m.pi*t;s=1 if n.endswith('L') else -1;part=n.split('.')[0];p=m.sin(a);h=(1-m.cos(a))/2
- if mode=='run':return ({'leg':.67*s*p,'shin':-.8*max(0,m.cos(a)*s),'arm':-.4*s*p,'fore':.27,'chest':.10}.get(part,0),0,0)
- if mode=='attack':return ({'arm':(1.4 if s>0 else .15)*h,'fore':.5*h,'chest':.15*h}.get(part,0),.3*h if part=='chest' else 0,0)
- return (.045*p if part in ('chest','head') else 0,0,0)
-finish([(n,d,lambda p,t,n=n:soldier(p,t,n)) for n,d in [('idle',60),('run',24),('attack',30)]])
+finish()
 start('horncrest_charger')
 hide='768853';darkhide='405d43';horn='e3cba4';ridge='a77846'
 spec={'root':((0,0,.78),(0,0,.99),None),'neck':((0,-.34,.92),(0,-.65,.91),'root'),'head':((0,-.65,.91),(0,-.97,.76),'neck'),'tail':((0,.52,.78),(0,1.15,.85),'root')}
@@ -223,7 +200,4 @@ box(0,.06,1.21,.64,.50,.06,'95532f','root')
 for s in [-1,1]:
  box(s*.39,.07,.81,.08,.42,.35,'95532f','root');box(s*.44,.07,.99,.04,.36,.058,'d4a358','root')
 bones(spec)
-def charger(n,t,mode):
- p=m.sin(m.tau*t);q=(1-m.cos(m.tau*t))/2;s=1 if n.endswith('L') else -1;k=n.split('.')[0]
- return ((.53*s*p*(-1 if k.startswith('hind') else 1) if k.startswith(('front','hind')) else .1*p if k=='neck' else 0) if mode=='run' else -.32*q if mode=='attack' and k in ('neck','head') else .05*p if k=='neck' else 0,0,.12*p if k=='tail' else 0)
-finish([(n,d,lambda p,t,n=n:charger(p,t,n)) for n,d in [('idle',60),('run',24),('attack',31)]])
+finish()

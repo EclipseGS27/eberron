@@ -1,7 +1,7 @@
 import bpy as b, math as m, os
 from mathutils import Vector as V
 P=b.ops
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
+from animate import bake, structure, smooth
 def start(name):
  global parts,mat,asset,rig
  P.wm.read_factory_settings(use_empty=True);parts=[];mat={};asset=name;rig=None
@@ -33,7 +33,8 @@ def bones(spec):
   p=arm.edit_bones.new(name);p.head=a;p.tail=z;p.align_roll(V((0,1,0)) if abs((V(z)-V(a)).normalized().y)<.95 else V((0,0,1)))
   if parent:p.parent=arm.edit_bones[parent]
  P.object.mode_set(mode='OBJECT')
-def finish(clips=None):
+def finish():
+ if not rig: structure(asset,parts,bones)
  # vertex colors combine parts into a single mesh with a single material
  for o,bone in parts:
   a=o.data;co=a.materials[0].diffuse_color;col=a.color_attributes.new(name='paint',type='FLOAT_COLOR',domain='POINT')
@@ -49,15 +50,8 @@ def finish(clips=None):
  c=b.data.materials.new('paint');c.use_nodes=True;nt=c.node_tree;n=nt.nodes.new('ShaderNodeVertexColor');n.layer_name='paint';nt.links.new(n.outputs[0],nt.nodes.get('Principled BSDF').inputs[0]);nt.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.85;o.data.materials.append(c)
  if rig:
   o.parent=rig;o.modifiers.new('skin','ARMATURE').object=rig;rig.animation_data_create()
-  for name,dur,fn in clips:
-   act=b.data.actions.new(name);rig.animation_data.action=act;act.use_fake_user=True
-   for i in range(9):
-    t=i/8
-    for p in rig.pose.bones:
-     p.rotation_mode='XYZ';p.rotation_euler=fn(p.name,t);p.keyframe_insert('rotation_euler',frame=1+t*dur)
-   rig.animation_data.action=None;tr=rig.animation_data.nla_tracks.new();tr.name=name;tr.strips.new(name,1,act)
- b.context.scene.render.fps=30
- P.wm.save_as_mainfile(filepath=os.path.abspath(asset+'.blend'));P.export_scene.gltf(filepath=os.path.abspath(asset+'.glb'),export_animation_mode='NLA_TRACKS')
+ bake(asset,rig)
+
 steel='485564';edge='82919e';dark='202935';red='9e2839';cyan='4fe5f2';gold='bc8650';bone='cfc0a3'
 start('undying_legionary')
 spec={'root':((0,0,.70),(0,0,.91),None),'chest':((0,0,.91),(0,0,1.23),'root'),'head':((0,0,1.23),(0,0,1.5),'chest')}
@@ -77,12 +71,7 @@ for s in [-1,1]:
  else:
   frustum(-.46,-.10,.68,.15,.07,.11,.23,.08,red,6,f);frustum(-.46,-.1,.79,.22,.08,.32,.21,.08,red,6,f);box(-.46,-.18,.91,.13,.04,.31,steel,f);gem(-.46,-.22,.98,.07,.13,cyan,f)
 bones(spec)
-def soldier(n,t,mode):
- a=2*m.pi*t;s=1 if n.endswith('L') else -1;part=n.split('.')[0];p=m.sin(a);h=(1-m.cos(a))/2
- if mode=='run':return ({'leg':.67*s*p,'shin':-.8*max(0,m.cos(a)*s),'arm':-.4*s*p,'fore':.27,'chest':.10}.get(part,0),0,0)
- if mode=='attack':return ({'arm':(1.4 if s>0 else .15)*h,'fore':.5*h,'chest':.15*h}.get(part,0),.3*h if part=='chest' else 0,0)
- return (.045*p if part in ('chest','head') else 0,0,0)
-finish([(n,d,lambda p,t,n=n:soldier(p,t,n)) for n,d in [('idle',60),('run',24),('attack',30)]])
+finish()
 start('raptor_scout')
 green='486c46';light='8f9a59';olive='4b5731';claw='e4cb98';orange='c07845'
 spec={'root':((0,0,.85),(0,0,1),None),'neck':((0,-.19,.96),(0,-.55,1.25),'root'),'head':((0,-.55,1.25),(0,-.86,1.22),'neck'),'jaw':((0,-.57,1.19),(0,-.90,1.15),'head'),'tail1':((0,.25,.90),(0,.62,.97),'root'),'tail2':((0,.62,.97),(0,1.06,1.13),'tail1')}
@@ -101,12 +90,7 @@ for i in range(5):
 for i in range(3):
  y=.27+i*.20;z=.82+i*.06;limb((0,y,z),(0,y+.07,z+.10),.156-i*.032,.128-i*.025,olive,'tail1' if i<2 else 'tail2')
 bones(spec)
-def raptor(n,t,mode):
- p=m.sin(m.tau*t);q=(1-m.cos(m.tau*t))/2;s=1 if n.endswith('L') else -1;k=n.split('.')[0]
- if mode=='run':return ({'thigh':.85*p*s,'shin':-.95*max(0,s*p),'foot':.3*s*p,'neck':.10*p,'head':-.09*p}.get(k,0),0,.10*p if n.startswith('tail') else 0)
- if mode=='attack':return ({'neck':-.45*q,'head':.27*q,'jaw':.5*q}.get(k,0),0,0)
- return (.04*p if k=='neck' else 0,0,.12*p if n.startswith('tail') else 0)
-finish([(n,d,lambda p,t,n=n:raptor(p,t,n)) for n,d in [('idle',60),('run',22),('attack',26)]])
+finish()
 start('ossuary_forge')
 stone='3d424d';gray='6a7180';metal='303944'
 frustum(0,0,0,1.7,1.35,.23,1.6,1.24,stone);frustum(0,0,.23,1.52,1.20,.12,1.47,1.15,gray)

@@ -1,0 +1,709 @@
+{
+  "aaren": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 22,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 11
+      }
+    },
+    "attack": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "windup": 3,
+        "release": {
+          "frame": 9,
+          "bone": "forearm.L"
+        },
+        "recover": 15
+      }
+    },
+    "cast": {
+      "frames": 36,
+      "loop": false,
+      "events": {
+        "release": 16
+      }
+    },
+    "cast_q": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "windup": 4,
+        "deploy": {
+          "frame": 14,
+          "bone": "forearm.R"
+        }
+      }
+    },
+    "cast_w": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "windup": 6,
+        "deploy": {
+          "frame": 16,
+          "bone": "root"
+        }
+      }
+    },
+    "cast_e": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "deploy": {
+          "frame": 10,
+          "bone": "spine"
+        }
+      }
+    },
+    "cast_r": {
+      "frames": 40,
+      "loop": false,
+      "events": {
+        "windup": 6,
+        "activate": {
+          "frame": 24,
+          "bone": "spine"
+        }
+      }
+    },
+    "hit": {
+      "frames": 10,
+      "loop": false
+    },
+    "stun": {
+      "frames": 30,
+      "loop": true
+    },
+    "death": {
+      "frames": 40,
+      "loop": false,
+      "events": {
+        "ground": 26
+      }
+    },
+    "spawn": {
+      "frames": 24,
+      "loop": false
+    },
+    "channel": {
+      "frames": 30,
+      "loop": true
+    },
+    "victory": {
+      "frames": 45,
+      "loop": false
+    }
+  },
+  "arcbolt_turret": {
+    "deploy": {
+      "frames": 18,
+      "loop": false
+    },
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "attack": {
+      "frames": 16,
+      "loop": false,
+      "events": {
+        "release": {
+          "frame": 3,
+          "bone": "head"
+        }
+      }
+    },
+    "expire": {
+      "frames": 15,
+      "loop": false
+    }
+  },
+  "shield_projector": {
+    "deploy": {
+      "frames": 15,
+      "loop": false
+    },
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "pulse": {
+      "frames": 12,
+      "loop": false,
+      "events": {
+        "release": {
+          "frame": 4,
+          "bone": "core"
+        }
+      }
+    },
+    "expire": {
+      "frames": 12,
+      "loop": false
+    }
+  },
+  "repair_drone": {
+    "spawn": {
+      "frames": 12,
+      "loop": false
+    },
+    "idle": {
+      "frames": 54,
+      "loop": true
+    },
+    "run": {
+      "frames": 24,
+      "loop": true
+    },
+    "repair": {
+      "frames": 24,
+      "loop": true,
+      "events": {
+        "release": {
+          "frame": 6,
+          "bone": "body"
+        }
+      }
+    },
+    "expire": {
+      "frames": 12,
+      "loop": false
+    }
+  },
+  "ruehnar": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 22,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 11
+      }
+    },
+    "attack": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "windup": 3,
+        "release": {
+          "frame": 9,
+          "bone": "forearm.L"
+        }
+      }
+    },
+    "cast": {
+      "frames": 36,
+      "loop": false,
+      "events": {
+        "release": 16
+      }
+    },
+    "cast_q": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "windup": 5,
+        "release": {
+          "frame": 14,
+          "bone": "forearm.L"
+        }
+      }
+    },
+    "cast_w": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": {
+          "frame": 15,
+          "bone": "forearm.L"
+        }
+      }
+    },
+    "cast_e": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "command": {
+          "frame": 10,
+          "bone": "weapon.R"
+        }
+      }
+    },
+    "cast_r": {
+      "frames": 36,
+      "loop": false,
+      "events": {
+        "windup": 6,
+        "stance_on": 24
+      }
+    },
+    "hit": {
+      "frames": 10,
+      "loop": false
+    },
+    "stun": {
+      "frames": 30,
+      "loop": true
+    },
+    "death": {
+      "frames": 40,
+      "loop": false,
+      "events": {
+        "ground": 26
+      }
+    },
+    "spawn": {
+      "frames": 24,
+      "loop": false
+    },
+    "channel": {
+      "frames": 30,
+      "loop": true
+    },
+    "victory": {
+      "frames": 45,
+      "loop": false
+    },
+    "spear_idle": {
+      "frames": 40,
+      "loop": true
+    },
+    "spear_run": {
+      "frames": 18,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 9
+      }
+    },
+    "spear_attack": {
+      "frames": 22,
+      "loop": false,
+      "events": {
+        "windup": 3,
+        "impact": 8,
+        "recover": 14
+      }
+    },
+    "spear_attack_b": {
+      "frames": 22,
+      "loop": false,
+      "events": {
+        "impact": 8
+      }
+    },
+    "spear_q": {
+      "frames": 26,
+      "loop": false,
+      "events": {
+        "windup": 5,
+        "impact": 12
+      }
+    },
+    "spear_end": {
+      "frames": 12,
+      "loop": false,
+      "events": {
+        "stance_off": 8
+      }
+    }
+  },
+  "griffon": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 24,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 12
+      }
+    },
+    "fly": {
+      "frames": 24,
+      "loop": true
+    },
+    "takeoff": {
+      "frames": 20,
+      "loop": false
+    },
+    "land": {
+      "frames": 20,
+      "loop": false,
+      "events": {
+        "footstep": 12
+      }
+    },
+    "dive": {
+      "frames": 36,
+      "loop": false,
+      "events": {
+        "windup": 6,
+        "impact": 22,
+        "recover": 30
+      }
+    },
+    "strike": {
+      "frames": 18,
+      "loop": false,
+      "events": {
+        "impact": 8
+      }
+    },
+    "spawn": {
+      "frames": 18,
+      "loop": false
+    },
+    "despawn": {
+      "frames": 18,
+      "loop": false
+    }
+  },
+  "undying_legionary": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 24,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 12
+      }
+    },
+    "attack": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "windup": 4,
+        "impact": 10,
+        "recover": 16
+      }
+    },
+    "death": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "ground": 22
+      }
+    },
+    "spawn": {
+      "frames": 18,
+      "loop": false
+    }
+  },
+  "arcbolt_drone": {
+    "idle": {
+      "frames": 54,
+      "loop": true
+    },
+    "run": {
+      "frames": 24,
+      "loop": true
+    },
+    "attack": {
+      "frames": 21,
+      "loop": false,
+      "events": {
+        "release": {
+          "frame": 7,
+          "bone": "pod.L"
+        },
+        "release_b": {
+          "frame": 9,
+          "bone": "pod.R"
+        }
+      }
+    },
+    "death": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "ground": 18
+      }
+    },
+    "spawn": {
+      "frames": 15,
+      "loop": false
+    }
+  },
+  "augmented_death_knight": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 30,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 15
+      }
+    },
+    "attack": {
+      "frames": 36,
+      "loop": false,
+      "events": {
+        "windup": 6,
+        "impact": 17,
+        "recover": 26
+      }
+    },
+    "shield": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "shield_on": 10
+      }
+    },
+    "death": {
+      "frames": 40,
+      "loop": false,
+      "events": {
+        "ground": 30
+      }
+    },
+    "spawn": {
+      "frames": 24,
+      "loop": false
+    }
+  },
+  "clanspear": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 22,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 11
+      }
+    },
+    "attack": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "windup": 3,
+        "impact": 9,
+        "recover": 15
+      }
+    },
+    "death": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "ground": 20
+      }
+    },
+    "spawn": {
+      "frames": 18,
+      "loop": false
+    },
+    "sprint": {
+      "frames": 18,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 9
+      }
+    }
+  },
+  "raptor_scout": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 20,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 10
+      }
+    },
+    "attack": {
+      "frames": 24,
+      "loop": false,
+      "events": {
+        "windup": 3,
+        "release": {
+          "frame": 9,
+          "bone": "head"
+        }
+      }
+    },
+    "death": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "ground": 18
+      }
+    },
+    "spawn": {
+      "frames": 15,
+      "loop": false
+    }
+  },
+  "horncrest_charger": {
+    "idle": {
+      "frames": 60,
+      "loop": true
+    },
+    "run": {
+      "frames": 30,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 15
+      }
+    },
+    "charge": {
+      "frames": 20,
+      "loop": true,
+      "events": {
+        "footstep_l": 0,
+        "footstep_r": 10
+      }
+    },
+    "attack": {
+      "frames": 36,
+      "loop": false,
+      "events": {
+        "windup": 8,
+        "impact": 18,
+        "recover": 28
+      }
+    },
+    "death": {
+      "frames": 45,
+      "loop": false,
+      "events": {
+        "ground": 32
+      }
+    },
+    "spawn": {
+      "frames": 24,
+      "loop": false
+    }
+  },
+  "spirit_lodge": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  },
+  "ledger_annex": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  },
+  "ossuary_forge": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  },
+  "beast_enclosure": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  },
+  "rail_workshop": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  },
+  "hunter_camp": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  },
+  "raptor_pen": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  },
+  "bone_bastion": {
+    "idle": {
+      "frames": 90,
+      "loop": true
+    },
+    "produce": {
+      "frames": 30,
+      "loop": false,
+      "events": {
+        "release": 18
+      }
+    }
+  }
+}

@@ -1,0 +1,199 @@
+{
+  "spirit_lodge": [
+    47124,
+    []
+  ],
+  "ledger_annex": [
+    22764,
+    []
+  ],
+  "ossuary_forge": [
+    57688,
+    []
+  ],
+  "raptor_scout": [
+    132648,
+    [
+      "root",
+      "neck",
+      "head",
+      "jaw",
+      "tail1",
+      "tail2",
+      "thigh.R",
+      "shin.R",
+      "foot.R",
+      "thigh.L",
+      "shin.L",
+      "foot.L"
+    ]
+  ],
+  "arcbolt_turret": [
+    43476,
+    [
+      "base",
+      "head"
+    ]
+  ],
+  "horncrest_charger": [
+    140984,
+    [
+      "root",
+      "neck",
+      "head",
+      "tail",
+      "front.R",
+      "frontlower.R",
+      "hind.R",
+      "hindlower.R",
+      "front.L",
+      "frontlower.L",
+      "hind.L",
+      "hindlower.L"
+    ]
+  ],
+  "griffon": [
+    189668,
+    [
+      "root",
+      "neck",
+      "head",
+      "tail",
+      "wing.R",
+      "wingtip.R",
+      "front.R",
+      "frontlower.R",
+      "hind.R",
+      "hindlower.R",
+      "wing.L",
+      "wingtip.L",
+      "front.L",
+      "frontlower.L",
+      "hind.L",
+      "hindlower.L"
+    ]
+  ],
+  "beast_enclosure": [
+    104944,
+    []
+  ],
+  "ruehnar": [
+    589380,
+    [
+      "root",
+      "spine",
+      "head",
+      "arm.R",
+      "forearm.R",
+      "arm.L",
+      "forearm.L",
+      "thigh.R",
+      "shin.R",
+      "thigh.L",
+      "shin.L"
+    ]
+  ],
+  "undying_legionary": [
+    116116,
+    [
+      "root",
+      "chest",
+      "head",
+      "arm.R",
+      "fore.R",
+      "arm.L",
+      "fore.L",
+      "leg.R",
+      "shin.R",
+      "leg.L",
+      "shin.L"
+    ]
+  ],
+  "augmented_death_knight": [
+    127492,
+    [
+      "root",
+      "chest",
+      "head",
+      "arm.R",
+      "fore.R",
+      "arm.L",
+      "fore.L",
+      "leg.R",
+      "shin.R",
+      "leg.L",
+      "shin.L"
+    ]
+  ],
+  "shield_projector": [
+    40640,
+    [
+      "base",
+      "core"
+    ]
+  ],
+  "repair_drone": [
+    52192,
+    [
+      "body",
+      "pod.R",
+      "pod.L"
+    ]
+  ],
+  "arcbolt_drone": [
+    52196,
+    [
+      "body",
+      "pod.R",
+      "pod.L"
+    ]
+  ],
+  "rail_workshop": [
+    34168,
+    []
+  ],
+  "hunter_camp": [
+    80572,
+    []
+  ],
+  "clanspear": [
+    123572,
+    [
+      "root",
+      "chest",
+      "head",
+      "arm.R",
+      "fore.R",
+      "arm.L",
+      "fore.L",
+      "leg.R",
+      "shin.R",
+      "leg.L",
+      "shin.L"
+    ]
+  ],
+  "aaren": [
+    621452,
+    [
+      "root",
+      "spine",
+      "head",
+      "arm.R",
+      "forearm.R",
+      "arm.L",
+      "forearm.L",
+      "thigh.R",
+      "shin.R",
+      "thigh.L",
+      "shin.L"
+    ]
+  ],
+  "raptor_pen": [
+    106812,
+    []
+  ],
+  "bone_bastion": [
+    33128,
+    []
+  ]
+}

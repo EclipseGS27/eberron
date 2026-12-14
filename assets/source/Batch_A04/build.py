@@ -1,7 +1,7 @@
 import bpy as b, math as m, os
 from mathutils import Vector as V
 P=b.ops
-os.chdir(os.path.dirname(os.path.abspath(__file__)))
+from animate import bake, structure, smooth
 def start(name):
  global parts,mat,asset,rig
  P.wm.read_factory_settings(use_empty=True);parts=[];mat={};asset=name;rig=None
@@ -33,7 +33,8 @@ def bones(spec):
   p=arm.edit_bones.new(name);p.head=a;p.tail=z;p.align_roll(V((0,1,0)) if abs((V(z)-V(a)).normalized().y)<.95 else V((0,0,1)))
   if parent:p.parent=arm.edit_bones[parent]
  P.object.mode_set(mode='OBJECT')
-def finish(clips=None):
+def finish():
+ if not rig: structure(asset,parts,bones)
  # vertex colors combine parts into a single mesh with a single material
  for o,bone in parts:
   a=o.data;co=a.materials[0].diffuse_color;col=a.color_attributes.new(name='paint',type='FLOAT_COLOR',domain='POINT')
@@ -49,15 +50,8 @@ def finish(clips=None):
  c=b.data.materials.new('paint');c.use_nodes=True;nt=c.node_tree;n=nt.nodes.new('ShaderNodeVertexColor');n.layer_name='paint';nt.links.new(n.outputs[0],nt.nodes.get('Principled BSDF').inputs[0]);nt.nodes.get('Principled BSDF').inputs['Roughness'].default_value=.85;o.data.materials.append(c)
  if rig:
   o.parent=rig;o.modifiers.new('skin','ARMATURE').object=rig;rig.animation_data_create()
-  for name,dur,fn in clips:
-   act=b.data.actions.new(name);rig.animation_data.action=act;act.use_fake_user=True
-   for i in range(9):
-    t=i/8
-    for p in rig.pose.bones:
-     p.rotation_mode='XYZ';p.rotation_euler=fn(p.name,t);p.keyframe_insert('rotation_euler',frame=1+t*dur)
-   rig.animation_data.action=None;tr=rig.animation_data.nla_tracks.new();tr.name=name;tr.strips.new(name,1,act)
- b.context.scene.render.fps=30
- P.wm.save_as_mainfile(filepath=os.path.abspath(asset+'.blend'));P.export_scene.gltf(filepath=os.path.abspath(asset+'.glb'),export_animation_mode='NLA_TRACKS')
+ bake(asset,rig)
+
 steel='485564';edge='82919e';dark='202935';red='9e2839';cyan='4fe5f2';gold='bc8650';bone='cfc0a3'
 brass='c28a3d';bronze='765038';black='312c37';copper='9c4931';light='e4ba63';blue='52d8ed';jade='486d52'
 def jewel(x,y,z,r,c,bone=None):

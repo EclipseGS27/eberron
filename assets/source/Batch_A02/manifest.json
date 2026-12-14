@@ -6,9 +6,20 @@
     "animations": [
       "idle",
       "run",
-      "cast"
+      "attack",
+      "cast",
+      "cast_q",
+      "cast_w",
+      "cast_e",
+      "cast_r",
+      "hit",
+      "stun",
+      "death",
+      "spawn",
+      "channel",
+      "victory"
     ],
-    "bytes": 621452,
+    "bytes": 652504,
     "status": "prototype",
     "coordinateSystem": "glTF Y-up",
     "defaultFacing": "+Z"
@@ -17,8 +28,11 @@
     "file": "ossuary_forge.glb",
     "triangles": 784,
     "materials": 1,
-    "animations": [],
-    "bytes": 57688,
+    "animations": [
+      "idle",
+      "produce"
+    ],
+    "bytes": 75132,
     "status": "prototype",
     "coordinateSystem": "glTF Y-up",
     "defaultFacing": "+Z"
@@ -30,10 +44,26 @@
     "animations": [
       "idle",
       "run",
+      "attack",
       "cast",
-      "attack"
+      "cast_q",
+      "cast_w",
+      "cast_e",
+      "cast_r",
+      "hit",
+      "stun",
+      "death",
+      "spawn",
+      "channel",
+      "victory",
+      "spear_idle",
+      "spear_run",
+      "spear_attack",
+      "spear_attack_b",
+      "spear_q",
+      "spear_end"
     ],
-    "bytes": 589380,
+    "bytes": 645152,
     "status": "prototype",
     "coordinateSystem": "glTF Y-up",
     "defaultFacing": "+Z"
@@ -45,9 +75,11 @@
     "animations": [
       "idle",
       "run",
-      "attack"
+      "attack",
+      "death",
+      "spawn"
     ],
-    "bytes": 116116,
+    "bytes": 93716,
     "status": "prototype",
     "coordinateSystem": "glTF Y-up",
     "defaultFacing": "+Z"
@@ -59,9 +91,11 @@
     "animations": [
       "idle",
       "run",
-      "attack"
+      "attack",
+      "death",
+      "spawn"
     ],
-    "bytes": 132648,
+    "bytes": 93788,
     "status": "prototype",
     "coordinateSystem": "glTF Y-up",
     "defaultFacing": "+Z"
@@ -70,8 +104,11 @@
     "file": "hunter_camp.glb",
     "triangles": 1142,
     "materials": 1,
-    "animations": [],
-    "bytes": 80572,
+    "animations": [
+      "idle",
+      "produce"
+    ],
+    "bytes": 100768,
     "status": "prototype",
     "coordinateSystem": "glTF Y-up",
     "defaultFacing": "+Z"

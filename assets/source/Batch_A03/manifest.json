@@ -5,20 +5,24 @@
     "animations": [
       "idle",
       "run",
-      "attack"
+      "attack",
+      "death",
+      "spawn"
     ],
     "materials": 1,
-    "bytes": 52196
+    "bytes": 47136
   },
   {
     "file": "arcbolt_turret.glb",
     "triangles": 352,
     "animations": [
+      "deploy",
       "idle",
-      "attack"
+      "attack",
+      "expire"
     ],
     "materials": 1,
-    "bytes": 43476
+    "bytes": 35816
   },
   {
     "file": "augmented_death_knight.glb",
@@ -26,10 +30,13 @@
     "animations": [
       "idle",
       "run",
-      "attack"
+      "attack",
+      "shield",
+      "death",
+      "spawn"
     ],
     "materials": 1,
-    "bytes": 127492
+    "bytes": 109552
   },
   {
     "file": "clanspear.glb",
@@ -37,10 +44,13 @@
     "animations": [
       "idle",
       "run",
-      "attack"
+      "attack",
+      "death",
+      "spawn",
+      "sprint"
     ],
     "materials": 1,
-    "bytes": 123572
+    "bytes": 103808
   },
   {
     "file": "griffon.glb",
@@ -49,10 +59,15 @@
       "idle",
       "run",
       "fly",
-      "dive"
+      "takeoff",
+      "land",
+      "dive",
+      "strike",
+      "spawn",
+      "despawn"
     ],
     "materials": 1,
-    "bytes": 189668
+    "bytes": 148764
   },
   {
     "file": "horncrest_charger.glb",
@@ -60,29 +75,37 @@
     "animations": [
       "idle",
       "run",
-      "attack"
+      "charge",
+      "attack",
+      "death",
+      "spawn"
     ],
     "materials": 1,
-    "bytes": 140984
+    "bytes": 114528
   },
   {
     "file": "repair_drone.glb",
     "triangles": 376,
     "animations": [
+      "spawn",
       "idle",
       "run",
-      "repair"
+      "repair",
+      "expire"
     ],
     "materials": 1,
-    "bytes": 52192
+    "bytes": 47016
   },
   {
     "file": "shield_projector.glb",
     "triangles": 348,
     "animations": [
-      "idle"
+      "deploy",
+      "idle",
+      "pulse",
+      "expire"
     ],
     "materials": 1,
-    "bytes": 40640
+    "bytes": 34676
   }
 ]

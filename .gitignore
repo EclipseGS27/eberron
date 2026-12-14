@@ -1,0 +1,4 @@
+node_modules/
+__pycache__/
+assets/source/_build/
+dist/
