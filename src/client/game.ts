@@ -35,6 +35,7 @@ export class Game {
   private fx: FxView;
   private hud: Hud;
   private minimap: Minimap;
+  private awaitingOrder = true;
   private speed = 1;
   private paused = false;
   private acc = 0;
@@ -138,7 +139,6 @@ export class Game {
     this.centerOn(spawn.x + 8, spawn.y + 6);
     this.renderObserver = () => this.frame();
     world.scene.onBeforeRenderObservable.add(this.renderObserver);
-    this.hud.message(`Build troop structures in your grid: N rows feed the north lane, S rows the south (press a key twice to quick-build). Waves march every ${C.PULSE_TICKS / C.TICK_RATE}s.`);
   }
 
   // ── Loop ──────────────────────────────────────────────────────────────────
@@ -238,7 +238,7 @@ export class Game {
 
   private frame(): void {
     const dt = Math.min(0.1, this.world.engine.getDeltaTime() / 1000);
-    if (!this.paused && !this.ended) {
+    if (!this.awaitingOrder && !this.paused && !this.ended) {
       this.acc += dt * this.speed;
       let steps = 0;
       while (this.acc >= C.DT && steps < 8) {
@@ -388,6 +388,7 @@ export class Game {
 
   issue(cmd: Command): void {
     if (this.ended) return;
+    this.awaitingOrder = false;
     queueCommand(this.state, cmd);
   }
 
@@ -562,6 +563,10 @@ export class Game {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const me = this.state.players[this.me];
     if (k === 'F10' || k === 'F9' || k === 'F1' || k === 'F2' || k === 'Tab' || k === ' ') e.preventDefault();
+    if (k === 'Tab') {
+      if (!e.repeat) this.hud.toggleScoreboard();
+      return;
+    }
     // While a talent / blessing choice is open, 1 and 2 pick it (it's on screen and labelled).
     if ((k === '1' || k === '2' || k === '3') && this.hud.popupOpen && this.mode.type !== 'build') {
       if (this.hud.choosePopup(Number(k) - 1)) return;
@@ -667,13 +672,11 @@ export class Game {
     this.setMode({ type: 'build', defId });
   }
 
-  /** Place a structure at the free spot nearest the front of the base, in the half whose lane has fewer troop structures. */
+  /** Place a structure at the free spot nearest the front of the base, in the selected lane. */
   private quickBuild(defId: string): void {
     const me = this.state.players[this.me];
     const def = BUILDINGS[defId];
-    const n = [0, 0];
-    for (const b of me.buildings) if (BUILDINGS[b.defId].kind === 'production') n[b.lane]++;
-    const lane: Lane = n[1] < n[0] ? 1 : 0;
+    const lane = this.hud.quickLane;
     const o = GRID_ORIGIN[me.team];
     const fx = me.team === 0 ? 17 : MAP_W - 17;
     const spots: { cx: number; cy: number; d: number }[] = [];
@@ -689,7 +692,7 @@ export class Game {
     for (const { cx, cy } of spots) {
       {
         if (buildError(this.state, me, defId, cx, cy)) continue;
-        this.issue({ type: 'build', player: this.me, defId, cellX: cx, cellY: cy, lane: defaultLane(me, cy, def.size) });
+        this.issue({ type: 'build', player: this.me, defId, cellX: cx, cellY: cy, lane });
         audio.play('build_start', { vol: 0.9, bus: 'ui' });
         const c = cellWorld(me.team, cx, cy, def.size);
         this.floatText(c.x, MAP_H - c.z, def.name, 'good');

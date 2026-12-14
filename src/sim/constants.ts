@@ -5,6 +5,9 @@ export const TICK_RATE = 20;
 export const DT = 1 / TICK_RATE;
 export const sec = (s: number) => Math.round(s * TICK_RATE);
 
+export const LATTICE_CAP = 0.10;
+export const MOMENTUM_BONUS = 1.35;
+export const OPENING_MARCH_TICKS = sec(8);
 export const PREP_TICKS = sec(12);
 export const PULSE_TICKS = sec(15); // 300 ticks
 export const MATCH_CAP_TICKS = sec(16 * 60);

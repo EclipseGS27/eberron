@@ -6,7 +6,7 @@ import { armoryCost, armoryError, buildError, keystoneError, nextPulseTick, tier
 import { incomePerSecond, popUsed } from '../sim/state';
 import { MANIFEST_SITES } from '../sim/map';
 import { overtimeMult, totalShield } from '../sim/combat';
-import type { ArmorType, Building, Entity, MatchState, Player } from '../sim/types';
+import type { ArmorType, Building, Entity, Lane, MatchState, Player } from '../sim/types';
 import { audio } from './audio';
 import { icon } from './icons';
 
@@ -239,19 +239,20 @@ export class Hud {
   private buildObjectives(): void {
     const box = h('div', { id: 'objectives', class: 'wc-frame' });
     box.innerHTML = `<div class="ob-title"><span>${icon('trophy')} Objectives</span><span class="hk">O</span></div>
+      <div class="ob-row" id="opening"></div>
       <div class="ob-row" id="obTier"></div><div class="ob-row" id="obAnchor"></div><div class="ob-row hidden" id="obZone"></div><div class="ob-row" id="obGates"></div><div class="ob-row" id="obNext"></div>`;
     this.root.appendChild(box);
     this.els.objectives = box;
     if (localStorage.getItem('fa_obj_collapsed') === '1') box.classList.add('collapsed');
     (box.querySelector('.ob-title') as HTMLElement).onclick = () => this.toggleObjectives();
-    for (const id of ['obTier', 'obAnchor', 'obZone', 'obGates', 'obNext']) this.els[id] = box.querySelector('#' + id)!;
+    for (const id of ['opening', 'obTier', 'obAnchor', 'obZone', 'obGates', 'obNext']) this.els[id] = box.querySelector('#' + id)!;
     const p = this.player;
     const roman = ['', 'I', 'II', 'III'];
     this.els.obTier.onclick = () => this.cb.tierUnlock();
     this.tip(this.els.obTier, () => {
       if (p.tier >= 3) return `<h4>Tiers</h4>All three tiers unlocked. Spend spare gold on upgrades (U), the Armory (A / D) and your Keystone.`;
       const next = factionBuildings(p.faction).filter((b) => b.tier === p.tier + 1);
-      return `<h4>Unlock Tier ${roman[p.tier + 1]} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Tiers are how your army grows stronger. Buy one whenever you can afford it: teching early means fewer structures now and stronger ones later. Press T, or click the tier button at the top right or this row.\n<b>Tier ${roman[p.tier + 1]} unlocks:</b>\n${next.map((b) => `· ${b.name}${b.kind === 'keystone' ? ` (keystone, from ${fmtTime(C.KEYSTONE_TIME)})` : b.kind === 'income' ? ' (income)' : b.unit ? `: ${UNITS[b.unit].name}` : ''}`).join('\n')}\n· Structure upgrade level ${p.tier} (U on a selected structure)\n· Armory level ${p.tier + 1}\n· ${this.retinueNote(p.tier + 1)}`;
+      return `<h4>Unlock Tier ${roman[p.tier + 1]} <span class="hk">(T)</span></h4>${this.cost(tierUnlockCost(p))}Tiers are how your army grows stronger. Build a front line first. Early research leaves less gold for troops. Press T, or click the tier button at the top right or this row.\n<b>Tier ${roman[p.tier + 1]} unlocks:</b>\n${next.map((b) => `· ${b.name}${b.kind === 'keystone' ? ` (keystone, from ${fmtTime(C.KEYSTONE_TIME)})` : b.kind === 'income' ? ' (income)' : b.unit ? `: ${UNITS[b.unit].name}` : ''}`).join('\n')}\n· Structure upgrade level ${p.tier} (U on a selected structure)\n· Armory level ${p.tier + 1}\n· ${this.retinueNote(p.tier + 1)}`;
     });
     this.tip(this.els.obAnchor, () => `<h4>${icon('anchor')} Manifest Anchor</h4>A rune circle in the middle of the field lights up from ${fmtTime(C.ANCHOR_FIRST)}, then every ${C.ANCHOR_INTERVAL / C.TICK_RATE}s, alternating north and south. It lasts ${C.ANCHOR_LIFETIME / C.TICK_RATE}s.\nStand your <b>champion</b> in it for ${C.ANCHOR_CHANNEL / C.TICK_RATE}s with no enemy champion inside to capture it: <b class="goldtxt">+${C.ANCHOR_GOLD} gold</b> and a blessing for your army:\n· <b>Fury</b>: +${Math.round(C.ANCHOR_BUFF_VALUE * 100)}% attack speed for ${C.ANCHOR_BUFF_TICKS / C.TICK_RATE}s\n· <b>War-horn</b>: one extra troop per structure on the next wave\n<span class="muted">Anchors captured also break ties at the ${fmtTime(C.MATCH_CAP_TICKS)} time limit.</span>`);
     this.tip(this.els.obZone, () => {
@@ -299,6 +300,21 @@ export class Hud {
         el.className = `ob-row ${cls}`;
       }
     };
+    const opening = state.tick < C.sec(40);
+    this.els.objectives.classList.toggle('opening', opening);
+    if (opening) {
+      const producers = p.buildings.filter(b => BUILDINGS[b.defId].kind === 'production');
+      const first = producers[0];
+      const next = factionBuildings(p.faction).find(d => d.hotkey === (first && BUILDINGS[first.defId].hotkey === '1' ? '2' : '1'))!;
+      const lane = this.quickLane === 0 ? 'north' : 'south';
+      const heading = !first ? 'Raise your first wave' : 'Reinforce your line';
+      const instruction = p.gold < next.cost ? `Save ${Math.ceil(next.cost - p.gold)} gold for ${next.name}.`
+        : `Press ${next.hotkey} twice for ${next.name} in the ${lane} lane.`;
+      const guide = producers.length < 2
+        ? `<b>${heading}</b><small>${instruction} ${state.tick === 0 ? 'Your first order starts the clock.' : 'Troops march automatically.'}</small>`
+        : `<b>Lead the charge</b><small>Right-click the minimap to send ${CHAMPIONS[p.champion].name} down the ${first.lane === 0 ? 'north' : 'south'} lane. Hold Space to follow.</small>`;
+      set(this.els.opening, `<div>${guide}</div>`, 'ready');
+    }
     // Tier
     if (p.tier >= 3) set(this.els.obTier, `${icon('tier')}<div><b>Tier III</b> reached<small>All structures unlocked</small></div>`, 'done');
     else {
@@ -362,12 +378,18 @@ export class Hud {
 
   // ── Multiboard (Castle Fight scoreboard) ──────────────────────────────────
 
+  toggleScoreboard(): void {
+    this.els.board.hidden = !this.els.board.hidden;
+  }
+
   private buildMultiboard(): void {
     const mb = h('div', { id: 'multiboard', class: 'wc-frame' });
     mb.innerHTML = `<div class="mb-title"><span>Fractured Crossing</span><span id="mbTime">0:00</span></div>
       <table><thead><tr><th>Player</th><th title="Nexus HP">${icon('crown')}</th><th title="Gates standing">${icon('gate')}</th><th title="Income/s">${icon('income')}</th><th title="Army">${icon('army')}</th><th title="Troops lost">${icon('skull')}</th></tr></thead><tbody id="mbBody"></tbody></table>`;
     const title = mb.querySelector('.mb-title') as HTMLElement;
-    title.onclick = () => mb.classList.toggle('collapsed');
+    this.els.board = mb;
+    mb.hidden = true;
+    title.onclick = () => this.toggleScoreboard();
     this.root.appendChild(mb);
     this.els.mbBody = mb.querySelector('#mbBody')!;
     this.els.mbTime = mb.querySelector('#mbTime')!;
@@ -388,6 +410,8 @@ export class Hud {
 
   // ── Console ───────────────────────────────────────────────────────────────
 
+  quickLane: Lane = 0;
+
   private buildConsole(): HTMLElement {
     const con = h('div', { id: 'console' });
     con.innerHTML = `
@@ -398,6 +422,16 @@ export class Hud {
       </div>
       <div class="c-card"><div class="cmdcard" id="card"></div></div>`;
     this.root.appendChild(con);
+    const lanes = h('div', { id: 'quick-lanes' });
+    lanes.innerHTML = 'Quick build <button aria-pressed="true">North</button><button aria-pressed="false">South</button>';
+    const buttons = lanes.querySelectorAll('button');
+    buttons.forEach((button, index) => {
+      button.onclick = () => {
+        this.quickLane = index as Lane;
+        buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      };
+    });
+    con.appendChild(lanes);
     const card = con.querySelector('#card') as HTMLElement;
     for (let i = 0; i < 12; i++) {
       const btn = h('button', { class: 'cmd empty' });
@@ -505,7 +539,8 @@ export class Hud {
       this.els.clockSub.dataset.sd = `×${+overtimeMult(state.tick).toFixed(2)} dmg`;
     }
     this.els.mbTime.textContent = fmtTime(state.tick);
-    this.els.clockSub.textContent = now < this.waveFlashUntil ? this.waveFlashText : sd ? this.els.clockSub.dataset.sd! : state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;
+    this.els.clockSub.textContent = state.tick === 0 ? 'Planning' : now < this.waveFlashUntil ? this.waveFlashText : sd ? this.els.clockSub.dataset.sd! : state.tick < C.PREP_TICKS ? `first wave ${Math.ceil(pulseIn / 20)}s` : `wave in ${Math.ceil(pulseIn / 20)}s`;
+    this.els.lanes.style.display = state.tick < C.PREP_TICKS ? 'none' : '';
     this.updateLanes(state);
     const nexus = [0, 1].map((t) => state.entities.find((e) => e.structureType === 'nexus' && e.team === t)!);
     const mine = nexus[p.team];
@@ -739,7 +774,7 @@ export class Hud {
       this.setSlot(
         i,
         k,
-        `<img src="${renderUrl(def.model)}" alt=""><span class="hk">${def.hotkey}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? fmtTime(C.KEYSTONE_TIME) : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
+        `<img src="${paintedUrl(def.unit ?? def.id) || renderUrl(def.model)}" alt=""><span class="hk">${def.hotkey}</span><span class="cost">${def.cost}</span>${locked ? `<span class="lock">${def.kind === 'keystone' ? fmtTime(C.KEYSTONE_TIME) : 'Tier ' + ['', 'I', 'II', 'III'][def.tier]}</span>` : ''}`,
         () => this.cb.selectBlueprint(def.id),
         () => buildingTooltip(def, this.player, state),
       );

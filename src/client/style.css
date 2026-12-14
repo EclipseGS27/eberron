@@ -509,3 +509,34 @@ img.arts { width: 1.5em; height: 1.5em; flex: none; border: 1px solid #6d5a33; b
 }
 .cmd.locked .cost { display: none; }
 .overlay { z-index: 50; }
+
+/* Skirmish setup */
+.bg-menu .card { max-width: 1140px; padding: 24px 32px; }
+.bg-menu .lobby { grid-template-columns: 1.9fr 1fr; gap: 28px; }
+.bg-menu .choice { position: relative; display: flex; align-items: center; gap: 13px; padding: 12px; min-height: 144px; font-size: 13px; line-height: 1.45; color: #d3cdc1; }
+.bg-menu .choice img:first-child { width: clamp(68px, 7vw, 104px); height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 3px; }
+.bg-menu .choice strong { font: 700 18px var(--display); color: #fff0ce; display: block; }
+.bg-menu .choice em { display: block; color: #e0bd73; font-size: 12px; margin-bottom: 7px; }
+.bg-menu .choice img.crest { position: absolute; width: 40px; height: 44px; left: 5px; bottom: 9px; }
+.bg-menu .choice.sel { box-shadow: inset 0 0 32px #d8983426; }
+.bg-menu .opponent { display: flex; gap: 8px; }
+.bg-menu .opponent label { flex: 1; text-align: left; color: #ccc3b1; font-size: 12px; }
+.bg-menu .opponent select { display: block; width: 100%; margin-top: 5px; }
+.bg-menu details { margin: 14px 0; text-align: left; font-size: 13px; color: #dac89c; }
+.bg-menu summary { cursor: pointer; margin-bottom: 8px; }
+.bg-menu #start { width: 100%; color: #ffdc80; font-size: 19px; }
+.bg-menu .startRow .alt { font-size: 13px; padding: 7px 14px; }
+@media (max-width: 1050px) {
+  .bg-menu .lobby { grid-template-columns: 1fr; }
+  .bg-menu .mapcard { width: min(100%, 420px); margin: auto; }
+}
+@media (max-width: 630px) { .choiceRow { grid-template-columns: 1fr; } }
+
+/* Resolve units where the local HUD scale is set. */
+#hud { --u: calc(1px * var(--k)); }
+#objectives.opening .ob-row:not(#opening), #objectives:not(.opening) #opening { display: none; }
+#objectives #opening small { color: #ded9cd; font-size: 13px; line-height: 1.45; margin-top: 4px; }
+#quick-lanes { position: absolute; bottom: 202px; right: 6px; zoom: var(--k); width: 260px; display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: #101520ee; color: #cec6b7; font-size: 13px; border: 1px solid #92774b; }
+#quick-lanes button { width: 72px; background: #171d27; }
+#quick-lanes button[aria-pressed=true] { color: #ffe495; border-color: #dfb660; background: #47341d; }
+#tooltip { bottom: 250px; }
