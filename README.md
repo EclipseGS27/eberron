@@ -18,12 +18,15 @@ Balance probes: `npx vite-node tools/army.ts` runs faction army fights by tier, 
 
 ## Controls
 
+The skirmish clock waits for your first order. Choose North or South above the command card, then press 1 twice and 2 twice to send infantry and ranged support together. The first wave leaves at 0:12 and marches at 1.8× speed for its first eight seconds. Later waves march normally.
+
 | Input | Action |
 |---|---|
 | Right-click | Move the champion, or attack what's under the cursor (Shift queues waypoints) |
 | Q W E R | Abilities. Point skills show a target preview; press an ally skill twice to self-cast |
 | S | Stop |
-| 1–8 | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base |
+| 1–8 | Building blueprint; click anywhere on your base plaza to place, right-click to cancel. Press the key twice to quick-build near the front of your base in the selected lane |
+| Tab | Toggle the scoreboard |
 | Click building → U / L / Z / X / Esc | Upgrade / switch lane / hold production / sell / back |
 | Left-click a unit or structure | Inspect it in the console (portrait, HP, damage, armor, buffs) |
 | T | Buy the next tier (Tier II 450 gold, Tier III 800) |

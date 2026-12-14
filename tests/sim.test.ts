@@ -36,6 +36,23 @@ describe('content', () => {
 });
 
 describe('simulation', () => {
+  it('accelerates the first march only, without changing base speed', () => {
+    const distance = (birth: number, elapsed: number) => {
+      const s = newMatch();
+      s.tick = birth;
+      const u = spawnUnit(s, UNITS.undying_legionary, 0, 32, LANE_Y[0], 0);
+      s.tick += elapsed;
+      const { x, y, speed } = u;
+      step(s);
+      expect(u.speed).toBe(speed);
+      return Math.hypot(u.x - x, u.y - y);
+    };
+    const normal = distance(C.PREP_TICKS + C.PULSE_TICKS, 1);
+    expect(normal).toBeGreaterThan(0);
+    expect(distance(C.PREP_TICKS, 1)).toBeCloseTo(normal * 1.8);
+    expect(distance(C.PREP_TICKS, C.OPENING_MARCH_TICKS)).toBeCloseTo(normal);
+  });
+
   it('is deterministic for the same seed', () => {
     const a = runBotMatch(42, ['karrnath', 'talenta'], ['aaren', 'ruehnar'], 'normal', C.sec(360));
     const b = runBotMatch(42, ['karrnath', 'talenta'], ['aaren', 'ruehnar'], 'normal', C.sec(360));
